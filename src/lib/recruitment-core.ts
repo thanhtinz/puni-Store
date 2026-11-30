@@ -3,8 +3,12 @@
 // tuyển (answersJson do phía web ghi lúc nộp) + dựng phần tóm tắt
 // đơn đăng vào kênh ticket phỏng vấn.
 
-/** Khoá loại ticket cho buổi phỏng vấn (cột DiscordTicket.category). */
-export const INTERVIEW_TICKET_CATEGORY = "phongvan";
+/** Nhãn hiển thị của ticket phỏng vấn (tiêu đề embed + topic record).
+ *  Ticket phỏng vấn KHÔNG còn loại riêng: nó là ticket HỖ TRỢ của hệ
+ *  ticket — cột DiscordTicket.category lấy khoá "hotro" của panel
+ *  (Tín chốt 2026-11-30 18:43 "Cái tuyển dụng là mở ticket hỗ trợ");
+ *  khoá lấy từ ticket-core ở recruitment.ts, nhãn này chỉ để nhận diện
+ *  buổi phỏng vấn trong topic/tiêu đề. */
 export const INTERVIEW_TICKET_LABEL = "Phỏng vấn tuyển dụng";
 
 export interface RecruitmentAnswer {

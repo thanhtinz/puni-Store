@@ -3,7 +3,12 @@
 // dựng tóm tắt đơn có chặn độ dài; (2) DB giả + kênh giả: luồng
 // phỏng vấn tạo ĐÚNG 1 kênh — chạy job 2 lần vẫn 1 kênh (idempotent),
 // đơn ghi INTERVIEWING + ticketChannelId; đơn CLOSED trước -> không
-// mở kênh; thiếu cấu hình ticket -> job FAILED, không mở kênh.
+// mở kênh; thiếu cấu hình ticket -> job FAILED, không mở kênh;
+// (3) ticket phỏng vấn LÀ ticket HỖ TRỢ (category "hotro" của panel,
+// Tín chốt 2026-11-30 18:43): tra được bằng findTicketByChannel +
+// đóng được bằng closeTicketRecord như ticket thường; trần 1 ticket
+// mở/người: đang có ticket khác đang mở -> job FAILED lỗi rõ, không
+// tạo lén; đóng ticket kia xong chạy lại -> mở được.
 import * as assert from "assert";
 
 async function main(): Promise<void> {
@@ -46,7 +51,7 @@ async function main(): Promise<void> {
     id: string; applicationId: string; guildId: string; discordId: string;
     status: string; attempts: number; lastError: string | null; ticketId: string | null; channelId: string | null;
   }
-  interface TicketRow { id: string; guildId: string; channelId: string | null; openerId: string; category: string; number: number; topic: string; status: string }
+  interface TicketRow { id: string; guildId: string; channelId: string | null; openerId: string; category: string; number: number; topic: string; status: string; closedAt?: Date | null; closedById?: string | null; deletedAt?: Date | null; deletedById?: string | null }
 
   const post = { id: "post1", title: "Tuyển nhân viên hỗ trợ" };
   const apps: AppRow[] = [
@@ -79,6 +84,8 @@ async function main(): Promise<void> {
     },
     discordTicket: {
       findUnique: async ({ where }: { where: { id: string } }) => tickets.find((t) => t.id === where.id) ?? null,
+      findFirst: async ({ where }: { where: Record<string, unknown> }) =>
+        tickets.find((t) => Object.entries(where).every(([k, v]) => (t as unknown as Record<string, unknown>)[k] === v)) ?? null,
       create: async ({ data }: { data: Omit<TicketRow, "id" | "status"> }) => {
         const row: TicketRow = { id: `t${++seq}`, status: "OPEN", ...data };
         tickets.push(row);
@@ -88,6 +95,20 @@ async function main(): Promise<void> {
         const t = tickets.find((x) => x.id === where.id)!;
         Object.assign(t, data);
         return t;
+      },
+      updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Partial<TicketRow> }) => {
+        let count = 0;
+        for (const t of tickets) {
+          const match = Object.entries(where).every(([k, v]) => {
+            const cur = (t as unknown as Record<string, unknown>)[k];
+            return v === null ? cur === null || cur === undefined : cur === v;
+          });
+          if (match) {
+            Object.assign(t, data);
+            count++;
+          }
+        }
+        return { count };
       },
     },
     ticketCounter: {
@@ -125,8 +146,12 @@ async function main(): Promise<void> {
   assert.strictEqual(apps[0].ticketChannelId, "chan-1");
   assert.strictEqual(jobs[0].status, "DONE");
   assert.strictEqual(tickets.length, 1);
-  assert.strictEqual(tickets[0].category, "phongvan");
-  console.log("PASS recruitment-job: bấm phỏng vấn -> mở đúng 1 kênh + đơn INTERVIEWING + job DONE");
+  // Ticket phỏng vấn LÀ ticket HỖ TRỢ: category = khoá "hotro" của panel.
+  const ticketCore = await import("../src/lib/ticket-core");
+  assert.strictEqual(tickets[0].category, "hotro");
+  assert.strictEqual(tickets[0].category, ticketCore.categoryByKey("hotro")?.key);
+  assert.strictEqual(tickets[0].openerId, "111");
+  console.log("PASS recruitment-job: bấm phỏng vấn -> mở đúng 1 kênh + đơn INTERVIEWING + job DONE (ticket loại HỖ TRỢ)");
 
   // Lần 2 (bấm lại / poller chạy lại): KHÔNG mở kênh thứ hai.
   await rec.processOneRecruitmentInterviewJob(db, jobs[0], deps);
@@ -150,6 +175,47 @@ async function main(): Promise<void> {
   assert.ok((job3.lastError ?? "").includes("cấu hình ticket"));
   assert.strictEqual(openCalls, 1);
   console.log("PASS recruitment-job: thiếu cấu hình ticket -> FAILED kèm lỗi rõ, không mở kênh");
+
+  // Trần 1 ticket mở/người: ứng viên 444 đang có ticket MUA HÀNG đang mở
+  // -> job FAILED lỗi rõ (kèm số ticket đang mở), KHÔNG tạo record/kênh
+  // mới, đơn giữ nguyên PENDING.
+  const app4: AppRow = { id: "app4", postId: "post1", userId: "444", answersJson: "[]", status: "PENDING", ticketId: null, ticketChannelId: null, post };
+  apps.push(app4);
+  const job4: JobRow = { id: "job4", applicationId: "app4", guildId: "g1", discordId: "444", status: "PENDING", attempts: 0, lastError: null, ticketId: null, channelId: null };
+  jobs.push(job4);
+  const otherTicket: TicketRow = { id: "t-other", guildId: "g1", channelId: "chan-other", openerId: "444", category: "muahang", number: 99, topic: "Mua hàng", status: "OPEN" };
+  tickets.push(otherTicket);
+  const ticketCountBefore = tickets.length;
+  await rec.processOneRecruitmentInterviewJob(db, job4, deps);
+  assert.strictEqual(job4.status, "FAILED");
+  assert.ok((job4.lastError ?? "").includes("ticket-0099"), "lỗi phải nêu rõ ticket đang mở của ứng viên");
+  assert.strictEqual(openCalls, 1, "đang có ticket mở -> không mở kênh phỏng vấn");
+  assert.strictEqual(tickets.length, ticketCountBefore, "không tạo lén record ticket thứ hai");
+  assert.strictEqual(app4.status, "PENDING", "đơn giữ nguyên PENDING khi chưa mở được ticket");
+  console.log("PASS recruitment-job: ứng viên đang có ticket khác đang mở -> FAILED lỗi rõ, không tạo lén ticket thứ hai");
+
+  // Đóng ticket kia xong, chạy lại job -> mở được ticket hỗ trợ phỏng vấn.
+  otherTicket.status = "CLOSED";
+  await rec.processOneRecruitmentInterviewJob(db, job4, deps);
+  assert.strictEqual(job4.status, "DONE");
+  assert.strictEqual(openCalls, 2);
+  assert.strictEqual(app4.status, "INTERVIEWING");
+  const interviewTicket2 = tickets[tickets.length - 1];
+  assert.strictEqual(interviewTicket2.category, "hotro");
+  assert.strictEqual(interviewTicket2.openerId, "444");
+  console.log("PASS recruitment-job: đóng ticket cũ -> chạy lại mở được ticket hỗ trợ phỏng vấn");
+
+  // Đóng như ticket thường: handler đóng của bot ticket tra record theo
+  // KÊNH (findTicketByChannel) + chốt nguyên tử (closeTicketRecord) —
+  // chạy đúng trên record của ticket phỏng vấn (đơn app1, kênh chan-1).
+  const ticketLib = await import("../src/lib/ticket");
+  const byChannel = await ticketLib.findTicketByChannel(db, "chan-1");
+  assert.strictEqual(byChannel?.id, tickets[0].id);
+  assert.strictEqual(byChannel?.category, "hotro");
+  assert.strictEqual(await ticketLib.closeTicketRecord(db, tickets[0].id, "staff1"), true);
+  assert.strictEqual(await ticketLib.closeTicketRecord(db, tickets[0].id, "staff2"), false, "đóng lần 2 phải thua (đã CLOSED)");
+  assert.strictEqual(await ticketLib.findOpenTicket(db, "g1", "111"), null, "đóng xong -> người đó mở ticket mới được");
+  console.log("PASS recruitment-job: ticket phỏng vấn tra theo kênh + đóng nguyên tử như ticket thường");
 
   console.log("ALL PASS recruitment");
 }

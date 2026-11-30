@@ -2,36 +2,51 @@
 // 2026-11-30): admin bấm nút Phỏng vấn trong Mini App -> web ghi
 // 1 job RecruitmentInterviewJob PENDING vào DB puni_store -> poller
 // của bot bán hàng quét mỗi 30s (cùng nhịp StockTicketJob) -> mở
-// kênh ticket RIÊNG cho ứng viên qua đúng cơ chế ticket đợt 4
+// ticket HỖ TRỢ cho ứng viên qua đúng lõi ticket đợt 4
 // (claimTicketNumber + createTicketRecord + buildChannelOverwrites,
 // danh mục ticket hiện có, ping role Nhân viên), đăng tin tóm tắt
 // đơn, ghi ngược ticketId/ticketChannelId + trạng thái
 // INTERVIEWING vào đơn.
 //
+// Ticket phỏng vấn LÀ ticket hỗ trợ (Tín chốt 2026-11-30 18:43):
+// record DiscordTicket mang category "hotro" của panel như ticket
+// hỗ trợ mở từ panel — đóng (tk:close) + xoá (tk:delete) chạy qua
+// đúng handler của bot ticket, không có đường riêng.
+//
 // Chống mở trùng (idempotent): applicationId @unique ở job; trước
 // khi tạo kênh luôn kiểm đơn — đơn đã có ticketChannelId hoặc job
 // đã gắn ticket có kênh thì dùng lại, KHÔNG tạo kênh thứ hai; đơn
 // đã CLOSED (admin đóng trước khi job chạy) thì job DONE không mở.
+//
+// Trần 1 ticket mở/người (đúng luật panel): ứng viên đang có ticket
+// KHÁC đang mở thì job FAILED kèm lỗi rõ (hiện ở Mini App admin) +
+// tự thử lại sau 1 giờ — KHÔNG tạo lén ticket thứ hai; trạng thái
+// đơn giữ nguyên PENDING cho tới khi mở được ticket thật.
 import { ChannelType, EmbedBuilder, PermissionFlagsBits, type Client, type TextChannel } from "discord.js";
 import type { PrismaClient } from "@prisma/client";
 import { requirePrisma } from "./db";
 import { getConfig } from "./env";
 import { error as logError, log } from "./logger";
-import { claimTicketNumber, createTicketRecord, getTicketConfig } from "./ticket";
+import { claimTicketNumber, createTicketRecord, findOpenTicket, getTicketConfig } from "./ticket";
 import {
   TICKET_PANEL_ACCENT,
   buildChannelName,
   buildChannelOverwrites,
   buildCloseRow,
+  categoryByKey,
   type TicketGuildConfig,
 } from "./ticket-core";
 import {
-  INTERVIEW_TICKET_CATEGORY,
   INTERVIEW_TICKET_LABEL,
   buildInterviewSummaryLines,
   parseRecruitmentAnswers,
   type RecruitmentAnswer,
 } from "./recruitment-core";
+
+/** Khoá loại HỖ TRỢ của panel — category của mọi ticket phỏng vấn.
+ *  Lấy từ TICKET_CATEGORIES (nguồn sự thật duy nhất của hệ ticket);
+ *  "hotro" là khoá đã chốt trong ticket-core. */
+const SUPPORT_TICKET_CATEGORY_KEY = categoryByKey("hotro")?.key ?? "hotro";
 
 const SCOPE = "recruitment";
 
@@ -125,13 +140,33 @@ export async function processOneRecruitmentInterviewJob(
     });
     return;
   }
+  // Trần 1 ticket mở/người (luật panel): ứng viên đang có ticket
+  // KHÁC đang mở -> FAILED lỗi rõ cho admin, tự thử lại sau 1 giờ;
+  // ticket của CHÍNH đơn này (tạo dở lần trước) thì đi tiếp resume.
+  const openTicket = await findOpenTicket(db, job.guildId, job.discordId);
+  const ownTicketId = ticket?.id ?? application.ticketId ?? null;
+  if (openTicket && openTicket.id !== ownTicketId) {
+    await db.recruitmentInterviewJob.update({
+      where: { id: job.id },
+      data: {
+        status: "FAILED",
+        attempts: job.attempts + 1,
+        lastError:
+          `Ứng viên đang có ticket khác đang mở (${buildChannelName(openTicket.number)}) — ` +
+          "đóng ticket đó trước rồi bấm Phỏng vấn lại (job cũng tự thử lại sau 1 giờ)",
+        nextRetryAt: new Date(Date.now() + 3600_000),
+      },
+    });
+    return;
+  }
+
   if (!ticket) {
     const number = await claimTicketNumber(db, job.guildId);
     ticket = await createTicketRecord(db, {
       guildId: job.guildId,
       channelId: null,
       openerId: job.discordId,
-      category: INTERVIEW_TICKET_CATEGORY,
+      category: SUPPORT_TICKET_CATEGORY_KEY,
       number,
       topic: `${INTERVIEW_TICKET_LABEL} — ${application.post.title}`.slice(0, 200),
     });
