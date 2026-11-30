@@ -32,7 +32,8 @@
     "test:ticket": "tsx tests/ticket.test.ts",
     "test:stock": "tsx tests/stock.test.ts",
     "test:giveaway": "tsx tests/giveaway.test.ts",
-    "test:autoresponder": "tsx tests/autoresponder.test.ts"
+    "test:autoresponder": "tsx tests/autoresponder.test.ts",
+    "test:taodon": "tsx tests/taodon.test.ts"
   },
   "type": "commonjs",
   "version": "0.1.0"

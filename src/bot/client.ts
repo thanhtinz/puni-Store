@@ -24,7 +24,7 @@ export const SHOP_COMMANDS = [
   ...buildShopCommands(),
 ];
 
-/** Tạo client bot bán hàng: /ping + /user (Mini App người dùng) + mặt khách /taodon, /huydon (lib/shop-commands)
+/** Tạo client bot bán hàng: /ping + /user (Mini App người dùng) + /taodon (staff tạo đơn hộ khách), /huydon (lib/shop-commands)
  *  + poller giao đơn đã thanh toán / huỷ đơn hết hạn + giveaway
  *  (slash/prefix/reaction/poller) + autoresponder (cuối pipeline
  *  messageCreate + sweep hàng đợi bền). */
@@ -92,7 +92,7 @@ export function createShopBot(): Client {
           await replyCommandNotReady(
             interaction,
             "bot",
-            "Hiện bot mới đang chạy: /taodon, /huydon, /user, /ping (và /admin cho quản trị).",
+            "Hiện bot mới đang chạy: /huydon, /user, /ping (và /admin, /taodon cho quản trị).",
           );
         }
         return;

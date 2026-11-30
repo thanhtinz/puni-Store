@@ -4,7 +4,7 @@
 //    quản trị server mới thấy lệnh — tầng 1).
 //  - Handler kiểm lại qua cầu nối web (tầng 2): allowlist admin dùng
 //    chung dashboard + công tắc Mini App + ghi launch intent đích
-//    "admin" (hạn 120 giây) — web làm bằng lib discord-activity gốc.
+//    "admin" (hạn 10 phút) — web làm bằng lib discord-activity gốc.
 //  - Đạt mới trả LAUNCH_ACTIVITY qua interaction.launchActivity().
 // Mọi lỗi đều trả lời ẩn thân thiện, không làm sập handler của bot.
 import { ChatInputCommandInteraction, SlashCommandBuilder } from "discord.js";

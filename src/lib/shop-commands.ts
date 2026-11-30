@@ -1,8 +1,10 @@
-// Mặt khách của bot Puni Store trên Discord: /taodon (tạo đơn tay) +
-// /huydon (huỷ đơn của mình) + poller giao đơn/hết hạn. Lệnh /shop và
-// /orders ĐÃ GỠ (Tín lệnh 2026-11-30 08:53 EST): khách mua qua
-// /taodon / board Stock / ticket, xem đơn trong Mini App người dùng
-// (lệnh /user). KHÔNG có lệnh admin ở đây — quản trị làm trong Mini App.
+// Mặt lệnh bán hàng của bot Puni Store trên Discord: /taodon
+// (công cụ STAFF tạo đơn HỘ khách — cơ chế bot cũ, Tín chốt lại
+// 2026-11-30 10:12 EST: "Lệnh tạo đơn là của admin"; khách mua
+// hàng bằng cách MỞ TICKET Mua hàng ở panel, KHÔNG tự tạo đơn
+// bằng lệnh) + /huydon (khách huỷ đơn của mình) + poller giao
+// đơn/hết hạn. Lệnh /shop và /orders ĐÃ GỠ (Tín lệnh 2026-11-30
+// 08:53 EST): khách xem đơn trong Mini App người dùng (/user).
 // THANH TOÁN TRỰC TIẾP từng đơn (không số dư): tạo đơn AWAITING_PAYMENT + giữ kho ->
 // khách trả qua MỘT cổng duy nhất có hai nhà cung cấp (SePay: chuyển khoản theo mã
 // đơn; BNT Pay: thanh toán bằng USDT qua trang thanh toán của cổng) -> tiền về được xác nhận
@@ -13,18 +15,25 @@
 // chỉ còn: hướng dẫn thanh toán (chữ + QR) lúc tạo đơn và nội dung hàng
 // lúc giao. Order.dmMessageId giữ inert trong schema, bot không ghi nữa.
 import {
+  ActionRowBuilder,
   AttachmentBuilder,
   EmbedBuilder,
+  PermissionFlagsBits,
   SlashCommandBuilder,
+  StringSelectMenuBuilder,
   type SlashCommandOptionsOnlyBuilder,
+  type APIInteractionGuildMember,
   type AutocompleteInteraction,
   type ButtonInteraction,
   type ChatInputCommandInteraction,
+  type GuildMember,
   type StringSelectMenuInteraction,
   type TextChannel,
   type User,
 } from "discord.js";
 import { requirePrisma } from "./db";
+import { getSetting } from "./settings";
+import { isStaffMember, parseTicketConfig, ticketConfigKey } from "./ticket-core";
 import { formatVnd, formatVnDateTime } from "./format";
 import { renderSuccessInvoice } from "./invoice";
 import { error as logError } from "./logger";
@@ -47,13 +56,20 @@ const MAX_QTY = 10;
 
 export function buildShopCommands(): (SlashCommandBuilder | SlashCommandOptionsOnlyBuilder)[] {
   return [
-    // Đợt 5 (theo kiểm kê B4/B5): tạo đơn tay + huỷ đơn của chính mình.
+    // /taodon: công cụ STAFF tạo đơn HỘ khách (cơ chế bot cũ B4:
+    // lệnh admin, ẩn với người thường bằng default_member_permissions
+    // "0" như /admin; handler còn cổng staff riêng — xem isTaodonStaff).
+    // /huydon: khách huỷ đơn của chính mình (kiểm kê B5).
     // (/shop + /orders đã gỡ 2026-11-30 — khách xem đơn ở Mini App /user.)
     new SlashCommandBuilder()
       .setName("taodon")
-      .setDescription("Tạo đơn mua hàng trực tiếp bằng lệnh")
+      .setDescription("Tạo đơn cho khách (chỉ staff/admin)")
+      .setDefaultMemberPermissions(0)
+      .addUserOption((o) =>
+        o.setName("customer").setDescription("Khách được tạo đơn hộ").setRequired(true),
+      )
       .addStringOption((o) =>
-        o.setName("product").setDescription("Tìm sản phẩm / gói muốn mua").setRequired(true).setAutocomplete(true),
+        o.setName("product").setDescription("Tìm sản phẩm khách mua").setRequired(true).setAutocomplete(true),
       )
       .addIntegerOption((o) =>
         o.setName("quantity").setDescription("Số lượng (mặc định 1)").setRequired(false).setMinValue(1).setMaxValue(MAX_QTY),
@@ -98,15 +114,15 @@ export async function renderOrderInvoice(
 }
 
 /** Trình bày thanh toán CHUYỂN KHOẢN cho 1 đơn vừa tạo: gửi DM
- *  hướng dẫn thanh toán (chữ — KHÔNG kèm ảnh hoá đơn theo luật
- *  2026-11-30) và trả embed tóm tắt (kèm QR VietQR) cho nơi gọi
- *  hiện tại chỗ. /taodon dùng; nút trong ticket Stock tự trình bày
- *  theo cùng mẫu này. */
+ *  hướng dẫn thanh toán TỚI KHÁCH (args.user — chữ, KHÔNG kèm ảnh
+ *  hoá đơn theo luật 2026-11-30) và trả embed tóm tắt (kèm QR
+ *  VietQR) + cờ dmSent cho nơi gọi. Luồng /taodon (staff tạo hộ)
+ *  dùng; nút trong ticket Stock tự trình bày theo cùng mẫu này. */
 export async function presentSepayPayment(args: {
   user: User;
   guildName?: string;
   result: PendingOrderResult;
-}): Promise<EmbedBuilder> {
+}): Promise<{ embed: EmbedBuilder; dmSent: boolean }> {
   const db = requirePrisma();
   const { result } = args;
   const cfg = await getPayConfig(db);
@@ -135,7 +151,7 @@ export async function presentSepayPayment(args: {
     .setTitle(`Đơn ${result.orderCode} — chờ thanh toán`)
     .setDescription(payLines + (dmSent ? "\n\n📩 Đã gửi kèm vào DM của bạn." : "\n\n⚠️ Không mở được DM của bạn — lưu lại thông tin thanh toán ở đây nhé."));
   if (qr) emb.setImage(qr);
-  return emb;
+  return { embed: emb, dmSent };
 }
 const STATUS_LABEL: Record<string, string> = {
   PENDING: "⏳ Đang xử lý",
@@ -191,7 +207,7 @@ export async function updateTicketInvoiceMessage(
   }
 }
 
-// ---------- /taodon + /huydon (đợt 5) ----------
+// ---------- /taodon (STAFF tạo đơn hộ khách) + /huydon ----------
 
 /** Bỏ dấu tiếng Việt để khớp tìm kiếm không dấu (như board bản cũ). */
 function stripDiacritics(s: string): string {
@@ -203,24 +219,83 @@ function stripDiacritics(s: string): string {
     .toLowerCase();
 }
 
+/** Role ID của member trong interaction (bản guild member đầy đủ
+ *  hoặc bản API rút gọn — cùng cách ticket.ts đọc). */
+function memberRoleIdsOf(member: unknown): string[] {
+  const m = member as GuildMember | APIInteractionGuildMember | null;
+  if (!m) return [];
+  if (Array.isArray((m as APIInteractionGuildMember).roles)) {
+    return [...(m as APIInteractionGuildMember).roles];
+  }
+  return [...(m as GuildMember).roles.cache.keys()];
+}
+
+/** Quyết định THUẦN "có phải staff được dùng /taodon" — tách ra
+ *  để test không cần Discord:
+ *   - quyền Administrator hoặc ManageGuild (định nghĩa staff của
+ *     giveaway) -> staff;
+ *   - nếu không, phải mang ít nhất 1 role trong staffRoleIds của
+ *     cấu hình ticket guild (role Nhân viên/Quản lý — định nghĩa
+ *     staff của ticket). staffRoleIds null = guild chưa cấu hình
+ *     ticket -> chỉ còn đường quyền ở trên. */
+export function taodonStaffAllowed(args: {
+  isAdminPerm: boolean;
+  isManageGuildPerm: boolean;
+  memberRoleIds: readonly string[];
+  staffRoleIds: readonly string[] | null;
+}): boolean {
+  if (args.isAdminPerm || args.isManageGuildPerm) return true;
+  if (!args.staffRoleIds || args.staffRoleIds.length === 0) return false;
+  return isStaffMember(args.memberRoleIds, args.staffRoleIds);
+}
+
+/** Cổng staff của /taodon (nhiều lớp như bot cũ: lệnh đã ẩn ở
+ *  tầng đăng ký bằng default_member_permissions "0", handler kiểm
+ *  lại ở đây — người thường gọi thẳng vẫn bị chặn rõ ràng). */
+async function isTaodonStaff(
+  interaction: ChatInputCommandInteraction | StringSelectMenuInteraction | AutocompleteInteraction,
+): Promise<boolean> {
+  const perms = interaction.memberPermissions;
+  let staffRoleIds: string[] | null = null;
+  if (interaction.guildId) {
+    const cfg = parseTicketConfig(
+      await getSetting(ticketConfigKey(interaction.guildId)).catch(() => null),
+      interaction.guildId,
+    );
+    staffRoleIds = cfg ? cfg.staffRoleIds : null;
+  }
+  return taodonStaffAllowed({
+    isAdminPerm: !!perms?.has(PermissionFlagsBits.Administrator),
+    isManageGuildPerm: !!perms?.has(PermissionFlagsBits.ManageGuild),
+    memberRoleIds: memberRoleIdsOf(interaction.member),
+    staffRoleIds,
+  });
+}
+
+const TAODON_DENIED = "❌ Lệnh tạo đơn chỉ dành cho staff/admin của shop — khách mua hàng bằng cách mở ticket Mua hàng ở kênh ticket nhé.";
+
 async function handleTaodonAutocomplete(interaction: AutocompleteInteraction): Promise<void> {
   try {
+    // Autocomplete cũng qua cổng staff: người thường không dò
+    // được danh mục qua lệnh của staff.
+    if (!(await isTaodonStaff(interaction))) {
+      await interaction.respond([]);
+      return;
+    }
     const db = requirePrisma();
     const focused = stripDiacritics(interaction.options.getFocused() || "");
     const words = focused.split(/\s+/).filter(Boolean);
     const products = await listCatalog(db);
     const choices: { name: string; value: string }[] = [];
     for (const p of products) {
-      for (const v of p.variants) {
-        if (v.available <= 0) continue;
-        const hay = stripDiacritics(`${p.name} ${v.name}`);
-        if (words.length && !words.every((w) => hay.includes(w))) continue;
-        choices.push({
-          name: `${p.name} — ${v.name} — ${formatVnd(v.priceVnd)}`.slice(0, 100),
-          value: v.id,
-        });
-        if (choices.length >= 25) break;
-      }
+      if (!p.variants.length) continue;
+      const hay = stripDiacritics(p.name);
+      if (words.length && !words.every((w) => hay.includes(w))) continue;
+      const minPrice = p.variants.reduce((m, v) => (v.priceVnd < m ? v.priceVnd : m), p.variants[0].priceVnd);
+      choices.push({
+        name: `${p.name} — từ ${formatVnd(minPrice)}`.slice(0, 100),
+        value: p.id,
+      });
       if (choices.length >= 25) break;
     }
     await interaction.respond(choices);
@@ -229,31 +304,96 @@ async function handleTaodonAutocomplete(interaction: AutocompleteInteraction): P
   }
 }
 
-/** /taodon — khách tạo đơn tay cho chính mình: engine đơn chung +
- *  trình bày thanh toán presentSepayPayment (đơn AWAITING_PAYMENT
- *  + giữ kho + DM hướng dẫn chuyển khoản). */
+/** /taodon — STAFF tạo đơn HỘ khách (đúng cơ chế bot cũ B4):
+ *  staff chọn khách (option customer) + sản phẩm (autocomplete)
+ *  + số lượng -> bot trả menu chọn gói (ephemeral, customId
+ *  tdv:<id khách>:<số lượng> như bản cũ) -> staff chọn gói mới
+ *  tạo đơn THẬT cho khách ở bước menu (handleTaodonVariantMenu). */
 async function handleTaodonCommand(interaction: ChatInputCommandInteraction): Promise<void> {
-  const variantId = interaction.options.getString("product", true);
+  if (!(await isTaodonStaff(interaction))) {
+    await interaction.reply({ content: TAODON_DENIED, ephemeral: true });
+    return;
+  }
+  const customer = interaction.options.getUser("customer", true);
+  if (customer.bot) {
+    await interaction.reply({ content: "❌ Không tạo đơn cho tài khoản bot được.", ephemeral: true });
+    return;
+  }
+  const productId = interaction.options.getString("product", true);
   const qty = interaction.options.getInteger("quantity") ?? 1;
-  await interaction.deferReply({ ephemeral: true });
+  const db = requirePrisma();
+  const products = await listCatalog(db);
+  const product = products.find((p) => p.id === productId);
+  if (!product || product.variants.length === 0) {
+    await interaction.reply({ content: "❌ Sản phẩm không tồn tại hoặc đã ngưng bán.", ephemeral: true });
+    return;
+  }
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId(`tdv:${customer.id}:${qty}`)
+    .setPlaceholder("Chọn gói")
+    .addOptions(
+      product.variants.slice(0, 25).map((v) => ({
+        label: (v.available > 0
+          ? `${v.name} — ${formatVnd(v.priceVnd)} · còn ${v.available}`
+          : `${v.name} — Hết hàng`).slice(0, 100),
+        value: v.id,
+      })),
+    );
+  await interaction.reply({
+    content: `Tạo đơn **${product.name}** cho <@${customer.id}> — chọn gói:`,
+    components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)],
+    ephemeral: true,
+  });
+}
+
+/** Bước 2 của /taodon: staff chọn gói trong menu tdv: -> tạo đơn
+ *  CHO KHÁCH (createPendingOrder với danh tính khách) + DM hướng
+ *  dẫn thanh toán tới KHÁCH (presentSepayPayment), staff nhận xác
+ *  nhận ẩn. Kiểm lại cổng staff ở bước này (bảo vệ nhiều lớp —
+ *  menu là ephemeral của staff nhưng không dựa vào đó). */
+async function handleTaodonVariantMenu(interaction: StringSelectMenuInteraction): Promise<void> {
+  const [, buyerId, qtyRaw] = interaction.customId.split(":");
+  const qty = Math.min(Math.max(parseInt(qtyRaw || "1", 10) || 1, 1), MAX_QTY);
+  const variantId = interaction.values[0];
+  if (!(await isTaodonStaff(interaction))) {
+    await interaction.reply({ content: TAODON_DENIED, ephemeral: true });
+    return;
+  }
+  if (!buyerId || !variantId) {
+    await interaction.update({ content: "❌ Dữ liệu chọn gói không hợp lệ — chạy lại /taodon nhé.", components: [] });
+    return;
+  }
+  const buyer = await interaction.client.users.fetch(buyerId).catch(() => null);
+  if (!buyer || buyer.bot) {
+    await interaction.update({ content: "❌ Không tìm thấy khách để tạo đơn.", components: [] });
+    return;
+  }
+  await interaction.update({ content: "Đang tạo đơn…", components: [] });
   const db = requirePrisma();
   try {
     const result = await createPendingOrder(db, {
-      userId: interaction.user.id,
-      username: interaction.user.username,
-      globalName: interaction.user.globalName,
+      userId: buyer.id,
+      username: buyer.username,
+      globalName: buyer.globalName,
       variantId,
       quantity: qty,
       payMethod: "SEPAY",
     });
-    const emb = await presentSepayPayment({
-      user: interaction.user,
+    const { dmSent } = await presentSepayPayment({
+      user: buyer,
       guildName: interaction.guild?.name ?? undefined,
       result,
     });
-    await interaction.editReply({ embeds: [emb] });
+    await interaction.editReply({
+      content:
+        `✅ Đã tạo đơn **${result.orderCode}** — ${result.productName} (${result.variantName}) x${result.quantity} — **${formatVnd(result.totalVnd)}** cho <@${buyer.id}>.` +
+        (dmSent
+          ? " Hướng dẫn thanh toán đã gửi vào DM của khách."
+          : " ⚠️ Không mở được DM của khách — báo khách mở DM hoặc xem đơn trong Mini App (lệnh /user)."),
+      components: [],
+    });
   } catch (err) {
-    await interaction.editReply({ content: shopErrorText(err) });
+    await interaction.editReply({ content: shopErrorText(err), components: [] });
   }
 }
 
@@ -299,8 +439,12 @@ export async function handleShopInteraction(
       if (interaction.commandName === "huydon") { await handleHuydonCommand(interaction); return true; }
       return false;
     }
-    // Nút/menu của bot shop: hiện không còn — các nút mua trong ticket
-    // Stock do handleStockInteraction (stock-commands) xử lý trước.
+    if (interaction.isStringSelectMenu() && interaction.customId.startsWith("tdv:")) {
+      await handleTaodonVariantMenu(interaction);
+      return true;
+    }
+    // Nút/menu còn lại của bot shop: hiện không còn — các nút mua trong
+    // ticket Stock do handleStockInteraction (stock-commands) xử lý trước.
     return false;
   } catch (err) {
     logError("shop", "Handler shop lỗi", err);

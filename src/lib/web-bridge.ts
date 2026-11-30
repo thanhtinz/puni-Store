@@ -90,7 +90,7 @@ export type UserLaunchVerdict = "ok" | "disabled" | "unavailable";
 
 /** Nhờ web ghi launch intent cho lệnh /user (Mini App NGƯỜI DÙNG).
  *  Khác /admin: MỌI user đều mở được — web KHÔNG kiểm allowlist, chỉ
- *  giữ công tắc Mini App + ghi intent đích "user" (hạn 120 giây).
+ *  giữ công tắc Mini App + ghi intent đích "user" (hạn 10 phút).
  *  Cầu nối chết / chưa cấu hình -> "unavailable" để handler báo lỗi
  *  mềm, không mở bừa. */
 export async function requestUserLaunch(discordId: string): Promise<UserLaunchVerdict> {

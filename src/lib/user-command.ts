@@ -3,8 +3,8 @@
 // bảng xếp hạng...; khung tab mở rộng được về sau).
 //  - Lệnh HIỆN cho mọi thành viên (không default_member_permissions
 //    như /admin) — khách nào cũng bấm được.
-//  - Handler nhờ cầu nối web ghi launch intent đích "user" (hạn 120
-//    giây): web KHÔNG kiểm allowlist admin, chỉ giữ công tắc Mini App
+//  - Handler nhờ cầu nối web ghi launch intent đích "user" (hạn 10
+//    phút): web KHÔNG kiểm allowlist admin, chỉ giữ công tắc Mini App
 //    (tắt = không mở, fail-closed như /admin). Dữ liệu mặt khách
 //    được bảo vệ ở tầng API web (phiên Activity + khoá theo Discord
 //    ID của phiên), không dựa vào intent này.
