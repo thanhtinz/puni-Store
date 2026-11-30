@@ -2,7 +2,7 @@ import * as crypto from "crypto";
 import { getEncKey } from "./env";
 
 // Mã hoá AES-256-GCM cho dữ liệu nhạy cảm lưu trong DB của Puni Store
-// (dữ liệu stock, token boost, URL webhook...). Định dạng: v1.<iv b64>.<tag b64>.<cipher b64>
+// (dữ liệu stock, URL webhook...). Định dạng: v1.<iv b64>.<tag b64>.<cipher b64>
 const PREFIX = "v1.";
 
 export function encryptSecret(plain: string): string {

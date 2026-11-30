@@ -14,7 +14,6 @@ async function main(): Promise<void> {
   const cfg = getConfig();
   assert.strictEqual(cfg.shopBotToken, null, "không token -> shopBotToken phải là null");
   assert.strictEqual(cfg.ticketBotToken, null, "không token -> ticketBotToken phải là null");
-  assert.strictEqual(cfg.boostWorkerEnabled, false, "mặc định boost worker phải tắt");
   assert.ok(getEncKey() && getEncKey()!.length === 32, "APP_ENC_KEY hex 64 ký tự -> 32 byte");
   console.log("PASS env: thiếu token an toàn, APP_ENC_KEY hợp lệ");
 
