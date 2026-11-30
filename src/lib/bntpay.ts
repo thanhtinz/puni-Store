@@ -124,3 +124,16 @@ export async function bntPayCreateOrder(
     expiresAt: data?.time?.expireTimestamp ? new Date(Number(data.time.expireTimestamp)) : undefined,
   };
 }
+
+/**
+ * Nội dung mã hoá vào QR THANH TOÁN gửi cho khách: hợp đồng BNT Pay
+ * không có trường QR/payload riêng trong phản hồi tạo đơn, nên ưu
+ * tiên checkoutUrl — trang thanh toán của cổng chứa sẵn địa chỉ ví +
+ * số USDT chính xác của đơn. Chỉ khi cổng không trả checkoutUrl mới
+ * lùi về địa chỉ ví (ví quét QR địa chỉ vẫn nạp được, khách tự điền
+ * số tiền theo dòng chữ kèm theo). Cả hai đều trống -> null (không
+ * gửi QR).
+ */
+export function bntPayQrPayload(created: BntPayCreated): string | null {
+  return created.checkoutUrl || created.paymentAddress || null;
+}

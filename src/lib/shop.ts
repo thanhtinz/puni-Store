@@ -160,7 +160,7 @@ export async function createPendingOrder(
             totalVnd: total,
             expiresAt,
             // Đường thanh toán khách đã chọn trong cổng duy nhất
-            // (SEPAY mặc định; BNTPAY khi khách bấm trả Crypto).
+            // (SEPAY mặc định; BNTPAY khi khách chọn thanh toán bằng USDT).
             payMethod: input.payMethod === "BNTPAY" ? "BNTPAY" : "SEPAY",
           },
         });
