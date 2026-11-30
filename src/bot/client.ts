@@ -1,10 +1,14 @@
 import { Client, Events, GatewayIntentBits } from "discord.js";
 import { log } from "../lib/logger";
 import { buildPingCommand, handlePing } from "../lib/ping";
+import { buildShopCommands, handleShopInteraction } from "../lib/shop-commands";
 
-export const SHOP_COMMANDS = [buildPingCommand("ping", "Kiểm tra bot Puni Store còn sống")];
+export const SHOP_COMMANDS = [
+  buildPingCommand("ping", "Kiểm tra bot Puni Store còn sống"),
+  ...buildShopCommands(),
+];
 
-/** Tạo client bot bán hàng. Handler đợt 1: /ping. Các module bán hàng sẽ gắn thêm ở đợt sau. */
+/** Tạo client bot bán hàng: /ping + mặt khách /shop, /balance, /orders (lib/shop-commands). */
 export function createShopBot(): Client {
   const client = new Client({
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
@@ -17,9 +21,16 @@ export function createShopBot(): Client {
   });
 
   client.on(Events.InteractionCreate, async (interaction) => {
-    if (!interaction.isChatInputCommand()) return;
-    if (interaction.commandName === "ping") {
+    if (interaction.isChatInputCommand() && interaction.commandName === "ping") {
       await handlePing(interaction);
+      return;
+    }
+    if (
+      interaction.isChatInputCommand() ||
+      interaction.isButton() ||
+      interaction.isStringSelectMenu()
+    ) {
+      await handleShopInteraction(interaction);
     }
   });
 

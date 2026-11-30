@@ -29,8 +29,9 @@ model DiscordUser {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  orders  Order[]
-  tickets Ticket[]
+  orders      Order[]
+  tickets     Ticket[]
+  balanceLogs BalanceLog[]
 }
 
 // ---------- Catalog ----------
@@ -96,6 +97,7 @@ model StockItem {
 
 // ---------- Đơn hàng ----------
 enum OrderStatus {
+  PENDING
   AWAITING_PAYMENT
   PAID
   DELIVERED
@@ -106,12 +108,20 @@ enum OrderStatus {
 
 model Order {
   id        String      @id @default(cuid())
-  code      String      @unique // vd PUNI100001 — sinh ở tầng ứng dụng
+  // Số thứ tự tăng dần toàn cục — mã đơn = PUNI<100000 + seq>, sinh nguyên tử trong transaction mua.
+  seq       Int         @unique @default(autoincrement())
+  code      String      @unique // vd PUNI100001 — sinh ở tầng ứng dụng từ seq
   userId    String
   user      DiscordUser @relation(fields: [userId], references: [id])
   status    OrderStatus @default(AWAITING_PAYMENT)
   totalVnd  BigInt      @default(0)
   note      String?
+  // Luật gửi hoá đơn (mẫu Tín duyệt ở bot cũ): mỗi đơn đúng 1 tin ảnh ở DM +
+  // 1 tin ảnh ở kênh ticket; đổi trạng thái thì SỬA các tin đã lưu này, không đăng mới.
+  // Đợt 3 chưa có kênh ticket của bot mới -> ticket* để trống, DM dùng trước.
+  dmMessageId      String?
+  ticketChannelId  String?
+  ticketMessageId  String?
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
   items     OrderItem[]
@@ -133,6 +143,28 @@ model OrderItem {
   deliveryData String? // dữ liệu đã giao (mã hoá nếu nhạy cảm)
 
   @@index([orderId])
+}
+
+// ---------- Sổ cái số dư (mọi biến động tiền đều ghi 1 dòng, không sửa/xoá) ----------
+enum BalanceLogKind {
+  ADMIN_ADJUST // admin cộng/trừ tay
+  PURCHASE // trừ tiền khi mua hàng
+  REFUND // hoàn tiền (đợt sau dùng)
+}
+
+model BalanceLog {
+  id           String         @id @default(cuid())
+  userId       String
+  user         DiscordUser    @relation(fields: [userId], references: [id])
+  kind         BalanceLogKind
+  deltaVnd     BigInt // số tiền thay đổi: cộng = dương, trừ = âm
+  balanceAfter BigInt // số dư ngay sau giao dịch — đối soát được toàn bộ lịch sử
+  actorId      String? // Discord id của admin thực hiện (ADMIN_ADJUST); null = hệ thống
+  orderCode    String? // mã đơn liên quan (PURCHASE/REFUND)
+  reason       String?
+  createdAt    DateTime       @default(now())
+
+  @@index([userId, createdAt])
 }
 
 // ---------- Ticket (yêu cầu hỗ trợ trong DB) ----------
