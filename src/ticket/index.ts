@@ -7,6 +7,7 @@ import { getConfig } from "../lib/env";
 import { error, log, warn } from "../lib/logger";
 import { buildPingCommand, handlePing } from "../lib/ping";
 import { registerCommands } from "../lib/register-commands";
+import { startWebHeartbeat } from "../lib/web-bridge";
 
 const TICKET_COMMANDS = [buildPingCommand("ping", "Kiểm tra bot ticket Puni Store còn sống")];
 
@@ -27,6 +28,7 @@ async function main(): Promise<void> {
 
   client.once(Events.ClientReady, (c) => {
     log("ticket", `Đăng nhập thành công: ${c.user.tag}`);
+    startWebHeartbeat(c, "ticket", "ticket");
   });
 
   client.on(Events.InteractionCreate, async (interaction) => {

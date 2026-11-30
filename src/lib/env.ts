@@ -35,6 +35,8 @@ export interface AppConfig {
   ticketClientId: string | null;
   guildId: string | null;
   boostWorkerEnabled: boolean;
+  webBridgeUrl: string;
+  botBridgeSecret: string | null;
 }
 
 function clean(v: string | undefined): string | null {
@@ -54,6 +56,8 @@ export function getConfig(): AppConfig {
     ticketClientId: clean(process.env.TICKET_CLIENT_ID),
     guildId: clean(process.env.DISCORD_GUILD_ID),
     boostWorkerEnabled: (process.env.BOOST_WORKER_ENABLED ?? "").trim().toLowerCase() === "true",
+    webBridgeUrl: (clean(process.env.WEB_BRIDGE_URL) ?? "https://store.puni.bot").replace(/\/+$/, ""),
+    botBridgeSecret: clean(process.env.BOT_BRIDGE_SECRET),
   };
 }
 
