@@ -1,4 +1,4 @@
-import { REST, Routes, SlashCommandBuilder } from "discord.js";
+import { REST, Routes, type SlashCommandBuilder, type SlashCommandOptionsOnlyBuilder } from "discord.js";
 import { log, warn } from "./logger";
 
 /** Đăng ký slash commands cho một app Discord. guildId có -> đăng ký theo guild (tức thì), không -> global. */
@@ -6,7 +6,7 @@ export async function registerCommands(opts: {
   token: string;
   clientId: string | null;
   guildId: string | null;
-  commands: SlashCommandBuilder[];
+  commands: (SlashCommandBuilder | SlashCommandOptionsOnlyBuilder)[];
   scope: string;
 }): Promise<boolean> {
   if (!opts.clientId) {

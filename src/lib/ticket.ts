@@ -86,7 +86,8 @@ export async function createTicketRecord(
   db: Db,
   data: {
     guildId: string;
-    channelId: string;
+    /** Kênh Discord của ticket; null khi record tạo trước kênh (job Stock Sale đợt 5 gắn kênh sau). */
+    channelId: string | null;
     openerId: string;
     category: string;
     number: number;

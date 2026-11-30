@@ -102,14 +102,32 @@ export interface PendingOrderResult {
   expiresAt: Date;
 }
 
-async function withSerializableRetry<T>(fn: () => Promise<T>): Promise<T> {
+/** Xung đột serialize của Postgres có 2 mặt qua Prisma: P2034
+ *  (transaction conflict) và P2010 bọc lỗi raw với meta.code 40001
+ *  (serialization_failure — gặp ở $queryRaw FOR UPDATE khi đua
+ *  pick Stock Sale). Cả hai đều an toàn để chạy lại transaction. */
+function isSerializationConflict(err: unknown): boolean {
+  const e = err as { code?: string; meta?: { code?: string } };
+  if (e?.code === "P2034") return true;
+  if (e?.code === "P2010" && e?.meta?.code === "40001") return true;
+  return false;
+}
+
+/** Chạy lại transaction Serializable khi vướng xung đột ghi
+ *  — dùng chung cho các engine khác (stock-sale đợt 5). Có
+ *  backoff + jitter: nhiều transaction đua nhau trên cùng một
+ *  dòng nóng (campaign/counter) mà chạy lại ngay lập tức thì lại
+ *  đâm nhau tiếp; giãn ra ngẫu nhiên mới lần lượt qua được. */
+export async function withSerializableRetry<T>(fn: () => Promise<T>): Promise<T> {
   let lastErr: unknown;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 10; attempt++) {
     try {
       return await fn();
     } catch (err) {
       lastErr = err;
-      if ((err as { code?: string })?.code !== "P2034") throw err;
+      if (!isSerializationConflict(err)) throw err;
+      const backoff = Math.min(500, 25 * 2 ** attempt) + Math.floor(Math.random() * 40);
+      await new Promise((r) => setTimeout(r, backoff));
     }
   }
   throw lastErr;

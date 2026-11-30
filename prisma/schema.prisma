@@ -70,6 +70,7 @@ model Variant {
   updatedAt DateTime    @updatedAt
   stock     StockItem[]
   items     OrderItem[]
+  campaigns StockCampaign[]
 
   @@index([productId])
 }
@@ -139,6 +140,8 @@ model Order {
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
   items     OrderItem[]
+  stockOrder StockOrder?
+  stockPickLogs StockPickLog[]
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
@@ -157,6 +160,211 @@ model OrderItem {
   deliveryData String? // dữ liệu đã giao (mã hoá nếu nhạy cảm)
 
   @@index([orderId])
+}
+
+// ---------- Stock Sale (đợt 5 — thay Flash Sale, dựng lại theo cơ chế bot cũ) ----------
+// Campaign bán stock theo LƯỢT PICK: pick thành công trừ nguyên tử
+// availableStock + quota tuần (theo role) + tạo Order (giá campaign
+// KHOÁ CỨNG) + StockOrder (mã PUNISALE) + StockTicketJob (hàng đợi
+// tạo ticket cho đơn). Huỷ đơn CHƯA thanh toán -> releaseStockForOrder
+// trả stock + lượt (idempotent). Admin quản ở Mini App (đợt web riêng);
+// cấu hình nạp thẳng vào DB này như ticket đợt 4.
+
+model StockCampaign {
+  id               String   @id @default(cuid())
+  name             String
+  description      String?
+  guildId          String
+  variantId        String
+  variant          Variant  @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  productName      String // snapshot lúc tạo campaign
+  variantName      String // snapshot lúc tạo campaign
+  originalPriceVnd BigInt // giá gốc hiển thị
+  discountPriceVnd BigInt // giá pick thực tế — KHOÁ CỨNG vào đơn, không recompute/không mã giảm
+  totalStock       Int // tổng phát hành
+  availableStock   Int // còn lại — trừ nguyên tử trong transaction pick
+  maxPerUser       Int? // trần cả chiến dịch/người cho user KHÔNG có rule role; null = không giới hạn
+  startsAt         DateTime
+  endsAt           DateTime
+  timezone         String   @default("Asia/Ho_Chi_Minh") // múi giờ tính tuần quota
+  status           String   @default("DRAFT") // DRAFT | ACTIVE | PAUSED | CANCELLED (SCHEDULED/SOLD_OUT/EXPIRED là trạng thái SUY RA)
+  boardChannelId   String?
+  boardMessageId   String?
+  boardHash        String?
+  createdBy        String // Discord id người tạo
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  roleQuotas    StockRoleQuota[]
+  userQuotas    StockUserQuota[]
+  pickLogs      StockPickLog[]
+  stockOrders   StockOrder[]
+  inventoryLogs StockInventoryLog[]
+  bans          StockPickBan[]
+  ticketJobs    StockTicketJob[]
+
+  @@index([guildId, status])
+  @@index([startsAt, endsAt])
+}
+
+// Lượt pick theo ROLE — cấu hình CHUNG một lần cho mọi campaign
+// (campaignId NULL = rule chung; engine CHỈ đọc rule chung). Role
+// priority cao nhất thắng và MỌI giới hạn lấy từ role thắng. Trần
+// campaign của role CỐ ĐỊNH = 1 (chốt C-3, đợt cuối 2026-11-29):
+// mọi đường ghi chuẩn hoá maxPerUser của rule role về 1, engine áp
+// cap=1 ở cả 3 điểm phân giải (quote / quota view / allocate).
+// Postgres coi NULL là khác nhau nên @@unique không chặn trùng rule
+// chung ở mức DB — chống trùng nằm ở đường ghi (thay toàn bộ 1 lượt).
+model StockRoleQuota {
+  id          String         @id @default(cuid())
+  campaignId  String?
+  campaign    StockCampaign? @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  roleId      String
+  roleName    String?
+  weeklyLimit Int? // số LƯỢNG pick tối đa/tuần; null = không giới hạn tuần
+  maxPerUser  Int? // trần cả campaign cho role này — đường ghi LUÔN ghi 1 (chốt C-3)
+  priority    Int            @default(0) // cao hơn = thắng
+
+  @@unique([campaignId, roleId])
+  @@index([campaignId, priority])
+}
+
+// Quota tuần đã dùng, vật chất hoá theo (campaign, user, đầu tuần
+// thứ Hai 00:00 theo timezone campaign) — cập nhật trong CÙNG
+// transaction pick nên không có đường đua. Tuần mới = hàng mới.
+model StockUserQuota {
+  id         String        @id @default(cuid())
+  campaignId String
+  campaign   StockCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  discordId  String
+  roleId     String? // role thắng ở lượt pick gần nhất
+  weekStart  DateTime
+  usedQty    Int           @default(0)
+  updatedAt  DateTime      @updatedAt
+
+  @@unique([campaignId, discordId, weekStart])
+  @@index([discordId, weekStart])
+}
+
+// Nhật ký mọi lượt pick: ALLOCATED (thành công, gắn orderId), FAILED
+// (kèm mã lý do — không trừ gì), RELEASED (đơn huỷ -> trả stock,
+// lật từ ALLOCATED), ADJUST (admin chỉnh tay). Idempotent theo
+// interaction key: replay trả đúng outcome cũ.
+model StockPickLog {
+  id             String        @id @default(cuid())
+  campaignId     String
+  campaign       StockCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  discordId      String
+  discordName    String?
+  qty            Int
+  status         String // ALLOCATED | FAILED | RELEASED | ADJUST
+  reason         String? // mã lý do FAILED / ghi chú
+  roleId         String? // role thắng đã áp
+  weekStart      DateTime?
+  orderId        String?
+  order          Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  idempotencyKey String?       @unique
+  actorId        String? // admin khi ADJUST
+  createdAt      DateTime      @default(now())
+  stockOrder     StockOrder?
+  ticketJob      StockTicketJob?
+
+  @@index([campaignId, discordId, status])
+  @@index([campaignId, createdAt])
+  @@index([orderId])
+}
+
+// Lớp liên kết giữa Order (đơn tiền thật, mã PUNI) với campaign +
+// lượt pick; số đơn riêng PUNISALE-<năm>-<6 số> (chỉ hiển thị nội
+// bộ/admin — bề mặt khách dùng mã đơn chính PUNI như luật hoá đơn).
+model StockOrder {
+  id          String        @id @default(cuid())
+  orderNumber String        @unique
+  orderId     String        @unique
+  order       Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  campaignId  String
+  campaign    StockCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  pickLogId   String        @unique
+  pickLog     StockPickLog  @relation(fields: [pickLogId], references: [id], onDelete: Restrict)
+  discordId   String
+  qty         Int
+  unitPriceVnd BigInt // giá campaign tại lúc pick
+  totalVnd    BigInt
+  ticketId    String? // DiscordTicket của đơn (job tạo xong mới có)
+  createdAt   DateTime      @default(now())
+
+  @@index([campaignId, createdAt])
+  @@index([discordId, createdAt])
+}
+
+// Bộ đếm số đơn PUNISALE toàn cục — tăng nguyên tử trong transaction pick.
+model StockOrderCounter {
+  id    String @id // "global"
+  value Int    @default(0)
+}
+
+// Lịch sử kho campaign: mọi biến động availableStock/totalStock.
+model StockInventoryLog {
+  id         String        @id @default(cuid())
+  campaignId String
+  campaign   StockCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  action     String // INIT | ADD | REMOVE | SET | ALLOCATE | RELEASE
+  qtyDelta   Int // thay đổi availableStock
+  totalDelta Int           @default(0) // thay đổi totalStock
+  beforeQty  Int
+  afterQty   Int
+  actorId    String // Discord id admin | "system" | Discord id khách (ALLOCATE)
+  note       String?
+  createdAt  DateTime      @default(now())
+
+  @@index([campaignId, createdAt])
+}
+
+// Ban pick: toàn cục (campaignId null) hoặc theo campaign; TIMED tự
+// hết hạn tại thời điểm kiểm tra / PERMANENT; GIỮ lịch sử (gỡ ban =
+// ghi liftedAt/liftedBy, không xoá cứng).
+model StockPickBan {
+  id           String         @id @default(cuid())
+  discordId    String
+  discordName  String?
+  campaignId   String?
+  campaign     StockCampaign? @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  kind         String // TIMED | PERMANENT
+  expiresAt    DateTime? // TIMED bắt buộc có
+  reason       String?
+  showReason   Boolean        @default(false) // admin chọn hiện lý do cho khách khi bị chặn
+  bannedBy     String
+  bannedByName String?
+  createdAt    DateTime       @default(now())
+  liftedAt     DateTime?
+  liftedBy     String?
+
+  @@index([discordId, campaignId, liftedAt])
+  @@index([createdAt])
+}
+
+// Hàng đợi tạo ticket cho đơn Stock: pick thành công -> job PENDING;
+// bot quét theo backoff, tạo ticket qua cơ chế ticket đợt 4. Discord
+// lỗi lúc tạo -> job retry sau, đơn/stock đã phân bổ GIỮ NGUYÊN.
+model StockTicketJob {
+  id          String        @id @default(cuid())
+  pickLogId   String        @unique
+  pickLog     StockPickLog  @relation(fields: [pickLogId], references: [id], onDelete: Cascade)
+  orderId     String
+  campaignId  String
+  campaign    StockCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  guildId     String
+  discordId   String // khách
+  status      String        @default("PENDING") // PENDING | DONE | FAILED
+  attempts    Int           @default(0)
+  lastError   String?
+  ticketId    String? // DiscordTicket
+  channelId   String?
+  nextRetryAt DateTime      @default(now())
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([status, nextRetryAt])
 }
 
 // ---------- Sổ cái số dư (mọi biến động tiền đều ghi 1 dòng, không sửa/xoá) ----------

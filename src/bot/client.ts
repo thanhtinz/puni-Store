@@ -4,6 +4,7 @@ import { buildAdminCommand, handleAdminCommand } from "../lib/admin-command";
 import { attachClientDiagnostics, replyCommandNotReady, replyEphemeralSafe } from "../lib/interaction";
 import { buildPingCommand, handlePing } from "../lib/ping";
 import { buildShopCommands, handleShopInteraction, startOrderPoller } from "../lib/shop-commands";
+import { handleStockInteraction, startStockPoller } from "../lib/stock-commands";
 import { startWebHeartbeat } from "../lib/web-bridge";
 
 export const SHOP_COMMANDS = [
@@ -24,6 +25,7 @@ export function createShopBot(): Client {
     const guilds = c.guilds.cache.map((g) => g.name).join(", ") || "(chưa vào server nào)";
     log("bot", `Đăng nhập thành công: ${c.user.tag} — server: ${guilds}`);
     startOrderPoller(c);
+    startStockPoller(c);
     startWebHeartbeat(c, "shop", "bot");
   });
 
@@ -36,6 +38,13 @@ export function createShopBot(): Client {
     // Discord báo "Ứng dụng không phản hồi", lỗi lọt qua các handler
     // con -> bắt ở đây + trả lời lỗi mềm (bảo vệ nhiều lớp).
     try {
+      if (interaction.isAutocomplete()) {
+        const handled = await handleShopInteraction(interaction);
+        if (!handled) {
+          await interaction.respond([]).catch(() => {});
+        }
+        return;
+      }
       if (interaction.isChatInputCommand()) {
         log("bot", `Nhận lệnh /${interaction.commandName} từ ${interaction.user.tag}`);
         if (interaction.commandName === "ping") {
@@ -52,12 +61,14 @@ export function createShopBot(): Client {
           await replyCommandNotReady(
             interaction,
             "bot",
-            "Hiện bot mới đang chạy: /shop, /orders, /ping (và /admin cho quản trị).",
+            "Hiện bot mới đang chạy: /shop, /orders, /taodon, /huydon, /ping (và /admin cho quản trị).",
           );
         }
         return;
       }
       if (interaction.isButton() || interaction.isStringSelectMenu()) {
+        const handledStock = await handleStockInteraction(interaction);
+        if (handledStock) return;
         const handled = await handleShopInteraction(interaction);
         if (!handled) {
           warn("bot", `Component không rõ nguồn (customId=${interaction.customId}) — bỏ qua`);

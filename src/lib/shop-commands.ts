@@ -14,11 +14,15 @@ import {
   ButtonStyle,
   EmbedBuilder,
   SlashCommandBuilder,
+  type SlashCommandOptionsOnlyBuilder,
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
+  type AutocompleteInteraction,
   type ButtonInteraction,
   type ChatInputCommandInteraction,
   type StringSelectMenuInteraction,
+  type TextChannel,
+  type User,
 } from "discord.js";
 import { requirePrisma } from "./db";
 import { formatVnd, formatVnDateTime } from "./format";
@@ -38,7 +42,9 @@ import {
   listMyOrders,
   listPaidOrderIds,
   type CatalogProduct,
+  type PendingOrderResult,
 } from "./shop";
+import { cancelOrderAndReleaseStock, releaseStockForOrder } from "./stock-sale";
 import { bntpayReady, getBntPaySecrets, getPayConfig, sepayReady, vietqrUrl } from "./pay-config";
 import { BntPayError, bntPayCreateOrder, bntPayExpiryMinutes, bntPayQrPayload, usdtAmountFor } from "./bntpay";
 import { renderPaymentQrPng } from "./pay-qr";
@@ -47,10 +53,26 @@ import type { Client } from "discord.js";
 const BRAND_COLOR = 0x7c3aed; // tím Puni Store
 const MAX_QTY = 10;
 
-export function buildShopCommands(): SlashCommandBuilder[] {
+export function buildShopCommands(): (SlashCommandBuilder | SlashCommandOptionsOnlyBuilder)[] {
   return [
     new SlashCommandBuilder().setName("shop").setDescription("Xem cửa hàng Puni Store và mua hàng"),
     new SlashCommandBuilder().setName("orders").setDescription("Xem các đơn hàng gần đây của bạn"),
+    // Đợt 5 (theo kiểm kê B4/B5): tạo đơn tay + huỷ đơn của chính mình.
+    new SlashCommandBuilder()
+      .setName("taodon")
+      .setDescription("Tạo đơn mua hàng trực tiếp bằng lệnh")
+      .addStringOption((o) =>
+        o.setName("product").setDescription("Tìm sản phẩm / gói muốn mua").setRequired(true).setAutocomplete(true),
+      )
+      .addIntegerOption((o) =>
+        o.setName("quantity").setDescription("Số lượng (mặc định 1)").setRequired(false).setMinValue(1).setMaxValue(MAX_QTY),
+      ),
+    new SlashCommandBuilder()
+      .setName("huydon")
+      .setDescription("Huỷ đơn của bạn đang chờ thanh toán")
+      .addStringOption((o) =>
+        o.setName("order").setDescription("Mã đơn (vd PUNI100001)").setRequired(true),
+      ),
   ];
 }
 
@@ -256,9 +278,9 @@ async function handleQtySelect(interaction: StringSelectMenuInteraction): Promis
   });
 }
 
-async function renderOrderInvoice(
+export async function renderOrderInvoice(
   orderCode: string,
-  status: "awaiting" | "success" | "failed",
+  status: "awaiting" | "success" | "failed" | "canceled",
   methodLabel: string,
   lines: { name: string; qty: number; unitVnd: number }[],
   shopName?: string,
@@ -298,6 +320,56 @@ async function renderBntPayQrPng(
   }
 }
 
+/** Trình bày thanh toán CHUYỂN KHOẢN cho 1 đơn vừa tạo: gửi DM
+ *  (đường chính thức — hướng dẫn + ảnh hoá đơn awaiting, lưu
+ *  dmMessageId để poller sửa khi đổi trạng thái) và trả embed tóm
+ *  tắt cho nơi gọi hiện tại chỗ. Dùng chung cho nút Mua của /shop
+ *  và lệnh /taodon (đợt 5). */
+export async function presentSepayPayment(args: {
+  user: User;
+  guildName?: string;
+  result: PendingOrderResult;
+}): Promise<EmbedBuilder> {
+  const db = requirePrisma();
+  const { result } = args;
+  const cfg = await getPayConfig(db);
+  const qr = vietqrUrl(cfg, result.totalVnd, result.orderCode);
+  const methodLabel = cfg.provider ? `Chuyển khoản (${cfg.provider})` : "Chuyển khoản";
+  const invoiceFile = await renderOrderInvoice(
+    result.orderCode,
+    "awaiting",
+    methodLabel,
+    [{ name: `${result.productName} — ${result.variantName}`, qty: result.quantity, unitVnd: Number(result.unitVnd) }],
+    args.guildName,
+  );
+
+  const payLines = [
+    `🧾 **Đơn ${result.orderCode} — ${result.productName} (${result.variantName}) x${result.quantity}**`,
+    `Số tiền cần chuyển: **${formatVnd(result.totalVnd)}**`,
+    `Ngân hàng: **${cfg.bankCode}** — Số tài khoản: **${cfg.bankAccount}**${cfg.bankHolder ? ` — Chủ TK: **${cfg.bankHolder}**` : ""}`,
+    `Nội dung chuyển khoản (bắt buộc đúng): **${result.orderCode}**`,
+    `⏰ Hạn thanh toán: **${formatVnDateTime(result.expiresAt)}** — quá hạn đơn tự huỷ và kho được nhả lại.`,
+    "Hàng sẽ tự giao vào DM này ngay khi tiền về được xác nhận.",
+  ].join("\n");
+
+  let dmSent = false;
+  try {
+    const dm = await args.user.createDM();
+    const msg = await dm.send({ content: payLines, files: invoiceFile ? [invoiceFile] : [] });
+    await db.order.update({ where: { code: result.orderCode }, data: { dmMessageId: msg.id } });
+    dmSent = true;
+  } catch (err) {
+    logError("shop", `Gửi DM hướng dẫn thanh toán ${result.orderCode} thất bại`, err);
+  }
+
+  const emb = new EmbedBuilder()
+    .setColor(BRAND_COLOR)
+    .setTitle(`Đơn ${result.orderCode} — chờ thanh toán`)
+    .setDescription(payLines + (dmSent ? "\n\n📩 Đã gửi kèm vào DM của bạn." : "\n\n⚠️ Không mở được DM của bạn — lưu lại thông tin thanh toán ở đây nhé."));
+  if (qr) emb.setImage(qr);
+  return emb;
+}
+
 async function handleBuyButton(interaction: ButtonInteraction): Promise<void> {
   const [, , variantId, qtyStr, ownerId] = interaction.customId.split(":");
   if (!isOwner(ownerId, interaction.user.id)) return denyForeign(interaction);
@@ -313,43 +385,11 @@ async function handleBuyButton(interaction: ButtonInteraction): Promise<void> {
       quantity: qty,
       payMethod: "SEPAY",
     });
-    const cfg = await getPayConfig(db);
-    const qr = vietqrUrl(cfg, result.totalVnd, result.orderCode);
-    const methodLabel = cfg.provider ? `Chuyển khoản (${cfg.provider})` : "Chuyển khoản";
-    const invoiceFile = await renderOrderInvoice(
-      result.orderCode,
-      "awaiting",
-      methodLabel,
-      [{ name: `${result.productName} — ${result.variantName}`, qty: result.quantity, unitVnd: Number(result.unitVnd) }],
-      interaction.guild?.name ?? undefined,
-    );
-
-    const payLines = [
-      `🧾 **Đơn ${result.orderCode} — ${result.productName} (${result.variantName}) x${result.quantity}**`,
-      `Số tiền cần chuyển: **${formatVnd(result.totalVnd)}**`,
-      `Ngân hàng: **${cfg.bankCode}** — Số tài khoản: **${cfg.bankAccount}**${cfg.bankHolder ? ` — Chủ TK: **${cfg.bankHolder}**` : ""}`,
-      `Nội dung chuyển khoản (bắt buộc đúng): **${result.orderCode}**`,
-      `⏰ Hạn thanh toán: **${formatVnDateTime(result.expiresAt)}** — quá hạn đơn tự huỷ và kho được nhả lại.`,
-      "Hàng sẽ tự giao vào DM này ngay khi tiền về được xác nhận.",
-    ].join("\n");
-
-    // DM là đường chính thức: gửi hướng dẫn + ảnh hoá đơn awaiting, lưu messageId
-    // để poller SỬA tin này khi đơn đổi trạng thái (giao hàng / hết hạn).
-    let dmSent = false;
-    try {
-      const dm = await interaction.user.createDM();
-      const msg = await dm.send({ content: payLines, files: invoiceFile ? [invoiceFile] : [] });
-      await db.order.update({ where: { code: result.orderCode }, data: { dmMessageId: msg.id } });
-      dmSent = true;
-    } catch (err) {
-      logError("shop", `Gửi DM hướng dẫn thanh toán ${result.orderCode} thất bại`, err);
-    }
-
-    const emb = new EmbedBuilder()
-      .setColor(BRAND_COLOR)
-      .setTitle(`Đơn ${result.orderCode} — chờ thanh toán`)
-      .setDescription(payLines + (dmSent ? "\n\n📩 Đã gửi kèm vào DM của bạn." : "\n\n⚠️ Không mở được DM của bạn — lưu lại thông tin thanh toán ở đây nhé."));
-    if (qr) emb.setImage(qr);
+    const emb = await presentSepayPayment({
+      user: interaction.user,
+      guildName: interaction.guild?.name ?? undefined,
+      result,
+    });
     await interaction.editReply({ embeds: [emb], files: [] });
   } catch (err) {
     await interaction.editReply({ content: shopErrorText(err) });
@@ -515,14 +555,183 @@ async function handleOrdersCommand(interaction: ChatInputCommandInteraction): Pr
   await interaction.reply({ embeds: [emb], ephemeral: true });
 }
 
+// ---------- Sửa tin hoá đơn đã lưu khi đơn đổi trạng thái ----------
+// Luật gửi (mẫu đã duyệt): mỗi đơn đúng 1 tin ảnh ở DM + 1 tin ở
+// kênh ticket; đổi trạng thái thì SỬA đúng tin đã lưu, không đăng mới.
+
+type InvoiceSurfaceStatus = "success" | "failed" | "canceled";
+
+async function renderStoredInvoice(
+  order: { code: string; payMethod: string | null; createdAt: Date; paidAt: Date | null; items: { productName: string; variantName: string; quantity: number; priceVnd: bigint }[] },
+  status: InvoiceSurfaceStatus,
+): Promise<AttachmentBuilder | null> {
+  const item = order.items[0];
+  return renderOrderInvoice(
+    order.code,
+    status,
+    order.payMethod === "BNTPAY" ? "USDT (BNT Pay)" : "Chuyển khoản",
+    item ? [{ name: `${item.productName} — ${item.variantName}`, qty: item.quantity, unitVnd: Number(item.priceVnd) }] : [],
+    undefined,
+    status === "success" ? (order.paidAt ?? new Date()) : order.createdAt,
+  );
+}
+
+/** Sửa tin hoá đơn ở KÊNH TICKET của đơn (đơn Stock Sale — đợt 5).
+ *  Đơn không có ticket/tin thì bỏ qua. Lỗi chỉ log, không throw. */
+export async function updateTicketInvoiceMessage(
+  client: Client,
+  orderId: string,
+  status: InvoiceSurfaceStatus,
+  content: string,
+): Promise<void> {
+  try {
+    const db = requirePrisma();
+    const order = await db.order.findUnique({ where: { id: orderId }, include: { items: true } });
+    if (!order?.ticketChannelId || !order.ticketMessageId) return;
+    const channel = await client.channels.fetch(order.ticketChannelId).catch(() => null);
+    if (!channel || !channel.isTextBased()) return;
+    const msg = await (channel as TextChannel).messages.fetch(order.ticketMessageId).catch(() => null);
+    if (!msg) return;
+    const invoiceFile = await renderStoredInvoice(order, status);
+    await msg.edit({ content, files: invoiceFile ? [invoiceFile] : [] });
+  } catch (err) {
+    logError("shop", `Sửa hoá đơn ticket của đơn ${orderId} thất bại`, err);
+  }
+}
+
+/** Sửa tin hoá đơn ở DM của khách (đường huỷ tay — poller có đường
+ *  riêng cho giao/hết hạn). Lỗi chỉ log, không throw. */
+export async function updateDmInvoiceMessage(
+  client: Client,
+  orderId: string,
+  status: InvoiceSurfaceStatus,
+  content: string,
+): Promise<void> {
+  try {
+    const db = requirePrisma();
+    const order = await db.order.findUnique({ where: { id: orderId }, include: { items: true } });
+    if (!order?.dmMessageId) return;
+    const user = await client.users.fetch(order.userId).catch(() => null);
+    if (!user) return;
+    const dm = await user.createDM();
+    const msg = await dm.messages.fetch(order.dmMessageId).catch(() => null);
+    if (!msg) return;
+    const invoiceFile = await renderStoredInvoice(order, status);
+    await msg.edit({ content, files: invoiceFile ? [invoiceFile] : [] });
+  } catch (err) {
+    logError("shop", `Sửa hoá đơn DM của đơn ${orderId} thất bại`, err);
+  }
+}
+
+// ---------- /taodon + /huydon (đợt 5) ----------
+
+/** Bỏ dấu tiếng Việt để khớp tìm kiếm không dấu (như board bản cũ). */
+function stripDiacritics(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .toLowerCase();
+}
+
+async function handleTaodonAutocomplete(interaction: AutocompleteInteraction): Promise<void> {
+  try {
+    const db = requirePrisma();
+    const focused = stripDiacritics(interaction.options.getFocused() || "");
+    const words = focused.split(/\s+/).filter(Boolean);
+    const products = await listCatalog(db);
+    const choices: { name: string; value: string }[] = [];
+    for (const p of products) {
+      for (const v of p.variants) {
+        if (v.available <= 0) continue;
+        const hay = stripDiacritics(`${p.name} ${v.name}`);
+        if (words.length && !words.every((w) => hay.includes(w))) continue;
+        choices.push({
+          name: `${p.name} — ${v.name} — ${formatVnd(v.priceVnd)}`.slice(0, 100),
+          value: v.id,
+        });
+        if (choices.length >= 25) break;
+      }
+      if (choices.length >= 25) break;
+    }
+    await interaction.respond(choices);
+  } catch {
+    await interaction.respond([]).catch(() => {});
+  }
+}
+
+/** /taodon — khách tạo đơn tay cho chính mình: cùng engine + cùng
+ *  trình bày thanh toán như nút Mua của /shop (đơn AWAITING_PAYMENT
+ *  + giữ kho + DM hướng dẫn chuyển khoản). */
+async function handleTaodonCommand(interaction: ChatInputCommandInteraction): Promise<void> {
+  const variantId = interaction.options.getString("product", true);
+  const qty = interaction.options.getInteger("quantity") ?? 1;
+  await interaction.deferReply({ ephemeral: true });
+  const db = requirePrisma();
+  try {
+    const result = await createPendingOrder(db, {
+      userId: interaction.user.id,
+      username: interaction.user.username,
+      globalName: interaction.user.globalName,
+      variantId,
+      quantity: qty,
+      payMethod: "SEPAY",
+    });
+    const emb = await presentSepayPayment({
+      user: interaction.user,
+      guildName: interaction.guild?.name ?? undefined,
+      result,
+    });
+    await interaction.editReply({ embeds: [emb] });
+  } catch (err) {
+    await interaction.editReply({ content: shopErrorText(err) });
+  }
+}
+
+/** /huydon — khách huỷ đơn CỦA CHÍNH MÌNH đang chờ thanh toán:
+ *  huỷ + nhả kho; đơn Stock Sale thì hoàn slot + lượt qua
+ *  releaseStockForOrder (điểm lệch C-2: áp hành vi bot cũ — hoàn). */
+async function handleHuydonCommand(interaction: ChatInputCommandInteraction): Promise<void> {
+  const code = (interaction.options.getString("order", true) || "").trim().toUpperCase();
+  await interaction.deferReply({ ephemeral: true });
+  const db = requirePrisma();
+  const order = await db.order.findFirst({ where: { code, userId: interaction.user.id } });
+  if (!order) {
+    await interaction.editReply({ content: `Không tìm thấy đơn **${code}** của bạn.` });
+    return;
+  }
+  if (order.status !== "AWAITING_PAYMENT") {
+    await interaction.editReply({
+      content: `Đơn **${code}** đang ở trạng thái ${STATUS_LABEL[order.status] ?? order.status} — chỉ huỷ được đơn đang chờ thanh toán.`,
+    });
+    return;
+  }
+  const canceled = await cancelOrderAndReleaseStock(db, order.id);
+  if (!canceled) {
+    await interaction.editReply({ content: `Đơn **${code}** vừa đổi trạng thái — không huỷ được nữa.` });
+    return;
+  }
+  const note = `🚫 **Đơn ${order.code} đã huỷ** theo yêu cầu của bạn — kho đã được nhả lại.`;
+  await updateDmInvoiceMessage(interaction.client, order.id, "canceled", note);
+  await updateTicketInvoiceMessage(interaction.client, order.id, "canceled", note);
+  await interaction.editReply({ content: `Đã huỷ đơn **${code}**. Kho (và lượt pick nếu là đơn Stock Sale) đã được hoàn lại.` });
+}
+
 /** Điểm vào duy nhất cho interaction của bot shop (sau /ping). Trả true nếu đã xử lý. */
 export async function handleShopInteraction(
-  interaction: ChatInputCommandInteraction | ButtonInteraction | StringSelectMenuInteraction,
+  interaction: ChatInputCommandInteraction | ButtonInteraction | StringSelectMenuInteraction | AutocompleteInteraction,
 ): Promise<boolean> {
   try {
+    if (interaction.isAutocomplete()) {
+      if (interaction.commandName === "taodon") { await handleTaodonAutocomplete(interaction); return true; }
+      return false;
+    }
     if (interaction.isChatInputCommand()) {
       if (interaction.commandName === "shop") { await handleShopCommand(interaction); return true; }
       if (interaction.commandName === "orders") { await handleOrdersCommand(interaction); return true; }
+      if (interaction.commandName === "taodon") { await handleTaodonCommand(interaction); return true; }
+      if (interaction.commandName === "huydon") { await handleHuydonCommand(interaction); return true; }
       return false;
     }
     if (interaction.isStringSelectMenu()) {
@@ -611,12 +820,27 @@ export function startOrderPoller(client: Client): void {
         } catch (err) {
           logError("shop", `DM giao hàng ${delivered.orderCode} thất bại (đơn đã DELIVERED, xem nội dung ở Mini App)`, err);
         }
+        // Đơn có kênh ticket (Stock Sale): sửa tin hoá đơn trong
+        // ticket sang success — luật 1 đơn 1 tin/bề mặt.
+        await updateTicketInvoiceMessage(
+          client, id, "success",
+          `✅ **Đơn ${delivered.orderCode} đã thanh toán** — hàng đã giao vào DM của khách.`,
+        );
       }
 
       for (const id of await listExpiredOrderIds(db)) {
         const done = await expireOrder(db, id).catch(() => false);
         if (!done) continue;
+        // Đơn Stock Sale: hết hạn phiên CŨNG hoàn slot + lượt pick
+        // (releaseStockForOrder — hành vi engine bản cũ, điểm C-2/C5).
+        await releaseStockForOrder(db, id).catch(() => ({ released: false }));
         const order = await db.order.findUnique({ where: { id }, include: { items: true } });
+        if (order) {
+          await updateTicketInvoiceMessage(
+            client, id, "failed",
+            `⌛ **Đơn ${order.code} đã hết hạn thanh toán** và tự huỷ — slot và lượt pick (nếu có) đã được hoàn lại.`,
+          );
+        }
         if (!order?.dmMessageId) continue;
         try {
           const user = await client.users.fetch(order.userId);

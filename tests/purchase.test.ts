@@ -22,7 +22,17 @@ async function main(): Promise<void> {
   const { renderSuccessInvoice } = await import("../src/lib/invoice");
   const { PAY_KEYS } = await import("../src/lib/pay-config");
 
-  // Dọn sạch + gieo dữ liệu mẫu
+  // Dọn sạch + gieo dữ liệu mẫu (gồm họ Stock Sale đợt 5 — FK
+  // StockCampaign -> Variant phải dọn trước khi xoá variant)
+  await db.stockTicketJob.deleteMany();
+  await db.stockOrder.deleteMany();
+  await db.stockPickLog.deleteMany();
+  await db.stockInventoryLog.deleteMany();
+  await db.stockPickBan.deleteMany();
+  await db.stockUserQuota.deleteMany();
+  await db.stockRoleQuota.deleteMany();
+  await db.stockCampaign.deleteMany();
+  await db.stockOrderCounter.deleteMany();
   await db.balanceLog.deleteMany();
   await db.orderItem.deleteMany();
   await db.order.deleteMany();

@@ -29,7 +29,8 @@
     "worker:boost": "tsx src/worker/boost-worker.ts",
     "test:shop": "tsx tests/purchase.test.ts",
     "test:bntpay": "tsx tests/bntpay.test.ts",
-    "test:ticket": "tsx tests/ticket.test.ts"
+    "test:ticket": "tsx tests/ticket.test.ts",
+    "test:stock": "tsx tests/stock.test.ts"
   },
   "type": "commonjs",
   "version": "0.1.0"
