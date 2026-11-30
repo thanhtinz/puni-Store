@@ -3,10 +3,12 @@
 // THANH TOÁN TRỰC TIẾP từng đơn (không số dư): tạo đơn AWAITING_PAYMENT + giữ kho ->
 // khách trả qua MỘT cổng duy nhất có hai nhà cung cấp (SePay: chuyển khoản theo mã
 // đơn; BNT Pay: thanh toán bằng USDT qua trang thanh toán của cổng) -> tiền về được xác nhận
-// (webhook của nhà cung cấp tương ứng / admin) -> poller giao hàng qua DM kèm ẢNH
-// HOÁ ĐƠN đúng mẫu đã duyệt (lib/invoice).
-// messageId của tin DM lưu ở Order.dmMessageId — luật: mỗi đơn đúng 1 tin DM (+ 1 tin
-// kênh ticket ở đợt ticket), đổi trạng thái thì SỬA tin đã lưu, không đăng mới.
+// (webhook của nhà cung cấp tương ứng / admin) -> poller giao hàng qua DM.
+// LUẬT GỬI HOÁ ĐƠN (Tín sửa 2026-11-30 08:12 EST): ảnh hoá đơn CHỈ ở kênh
+// ticket của đơn (bề mặt staff, tin lưu ở Order.ticketMessageId, đổi trạng
+// thái thì sửa đúng tin đó). DM của khách KHÔNG nhận ảnh hoá đơn nữa — DM
+// chỉ còn: hướng dẫn thanh toán (chữ + QR) lúc tạo đơn và nội dung hàng
+// lúc giao. Order.dmMessageId giữ inert trong schema, bot không ghi nữa.
 import {
   ActionRowBuilder,
   AttachmentBuilder,
@@ -321,10 +323,9 @@ async function renderBntPayQrPng(
 }
 
 /** Trình bày thanh toán CHUYỂN KHOẢN cho 1 đơn vừa tạo: gửi DM
- *  (đường chính thức — hướng dẫn + ảnh hoá đơn awaiting, lưu
- *  dmMessageId để poller sửa khi đổi trạng thái) và trả embed tóm
- *  tắt cho nơi gọi hiện tại chỗ. Dùng chung cho nút Mua của /shop
- *  và lệnh /taodon (đợt 5). */
+ *  hướng dẫn thanh toán (chữ — KHÔNG kèm ảnh hoá đơn theo luật
+ *  2026-11-30) và trả embed tóm tắt (kèm QR VietQR) cho nơi gọi
+ *  hiện tại chỗ. Dùng chung cho nút Mua của /shop và /taodon. */
 export async function presentSepayPayment(args: {
   user: User;
   guildName?: string;
@@ -334,14 +335,6 @@ export async function presentSepayPayment(args: {
   const { result } = args;
   const cfg = await getPayConfig(db);
   const qr = vietqrUrl(cfg, result.totalVnd, result.orderCode);
-  const methodLabel = cfg.provider ? `Chuyển khoản (${cfg.provider})` : "Chuyển khoản";
-  const invoiceFile = await renderOrderInvoice(
-    result.orderCode,
-    "awaiting",
-    methodLabel,
-    [{ name: `${result.productName} — ${result.variantName}`, qty: result.quantity, unitVnd: Number(result.unitVnd) }],
-    args.guildName,
-  );
 
   const payLines = [
     `🧾 **Đơn ${result.orderCode} — ${result.productName} (${result.variantName}) x${result.quantity}**`,
@@ -355,8 +348,7 @@ export async function presentSepayPayment(args: {
   let dmSent = false;
   try {
     const dm = await args.user.createDM();
-    const msg = await dm.send({ content: payLines, files: invoiceFile ? [invoiceFile] : [] });
-    await db.order.update({ where: { code: result.orderCode }, data: { dmMessageId: msg.id } });
+    await dm.send({ content: payLines });
     dmSent = true;
   } catch (err) {
     logError("shop", `Gửi DM hướng dẫn thanh toán ${result.orderCode} thất bại`, err);
@@ -465,15 +457,10 @@ async function handleBuyUsdtButton(interaction: ButtonInteraction): Promise<void
     pendingOrderId = null;
 
     const exactAmount = created.cryptoAmount ?? String(amountUsdt);
-    const invoiceFile = await renderOrderInvoice(
-      result.orderCode,
-      "awaiting",
-      "USDT (BNT Pay)",
-      [{ name: `${result.productName} — ${result.variantName}`, qty: result.quantity, unitVnd: Number(result.unitVnd) }],
-      interaction.guild?.name ?? undefined,
-    );
     // QR thanh toán: mã hoá checkoutUrl (trang của cổng đã có sẵn ví
     // + số USDT chính xác) — ngang hàng QR VietQR của đường SePay.
+    // DM chỉ kèm QR này + chữ hướng dẫn, KHÔNG kèm ảnh hoá đơn
+    // (luật 2026-11-30: ảnh hoá đơn chỉ ở kênh ticket).
     const qrPayload = bntPayQrPayload(created);
     const qrPng = qrPayload
       ? await renderBntPayQrPng(result.orderCode, qrPayload, `${exactAmount} USDT`, cfg.bntpay.defaultNetwork)
@@ -497,12 +484,8 @@ async function handleBuyUsdtButton(interaction: ButtonInteraction): Promise<void
     let dmSent = false;
     try {
       const dm = await interaction.user.createDM();
-      const dmFiles = [
-        ...(invoiceFile ? [invoiceFile] : []),
-        ...(qrPng ? [new AttachmentBuilder(qrPng, { name: qrName })] : []),
-      ];
-      const msg = await dm.send({ content: payLines, files: dmFiles, components: payRow ? [payRow] : [] });
-      await db.order.update({ where: { code: result.orderCode }, data: { dmMessageId: msg.id } });
+      const dmFiles = [...(qrPng ? [new AttachmentBuilder(qrPng, { name: qrName })] : [])];
+      await dm.send({ content: payLines, files: dmFiles, components: payRow ? [payRow] : [] });
       dmSent = true;
     } catch (err) {
       logError("shop", `Gửi DM hướng dẫn thanh toán BNT Pay ${result.orderCode} thất bại`, err);
@@ -555,9 +538,10 @@ async function handleOrdersCommand(interaction: ChatInputCommandInteraction): Pr
   await interaction.reply({ embeds: [emb], ephemeral: true });
 }
 
-// ---------- Sửa tin hoá đơn đã lưu khi đơn đổi trạng thái ----------
-// Luật gửi (mẫu đã duyệt): mỗi đơn đúng 1 tin ảnh ở DM + 1 tin ở
-// kênh ticket; đổi trạng thái thì SỬA đúng tin đã lưu, không đăng mới.
+// ---------- Sửa tin hoá đơn ở kênh ticket khi đơn đổi trạng thái ----------
+// Luật gửi (Tín sửa 2026-11-30): ảnh hoá đơn CHỈ sống ở kênh ticket
+// của đơn — mỗi đơn đúng 1 tin ảnh ở đó, đổi trạng thái thì SỬA đúng
+// tin đã lưu, không đăng mới. DM khách không còn tin hoá đơn nào.
 
 type InvoiceSurfaceStatus = "success" | "failed" | "canceled";
 
@@ -596,30 +580,6 @@ export async function updateTicketInvoiceMessage(
     await msg.edit({ content, files: invoiceFile ? [invoiceFile] : [] });
   } catch (err) {
     logError("shop", `Sửa hoá đơn ticket của đơn ${orderId} thất bại`, err);
-  }
-}
-
-/** Sửa tin hoá đơn ở DM của khách (đường huỷ tay — poller có đường
- *  riêng cho giao/hết hạn). Lỗi chỉ log, không throw. */
-export async function updateDmInvoiceMessage(
-  client: Client,
-  orderId: string,
-  status: InvoiceSurfaceStatus,
-  content: string,
-): Promise<void> {
-  try {
-    const db = requirePrisma();
-    const order = await db.order.findUnique({ where: { id: orderId }, include: { items: true } });
-    if (!order?.dmMessageId) return;
-    const user = await client.users.fetch(order.userId).catch(() => null);
-    if (!user) return;
-    const dm = await user.createDM();
-    const msg = await dm.messages.fetch(order.dmMessageId).catch(() => null);
-    if (!msg) return;
-    const invoiceFile = await renderStoredInvoice(order, status);
-    await msg.edit({ content, files: invoiceFile ? [invoiceFile] : [] });
-  } catch (err) {
-    logError("shop", `Sửa hoá đơn DM của đơn ${orderId} thất bại`, err);
   }
 }
 
@@ -713,7 +673,6 @@ async function handleHuydonCommand(interaction: ChatInputCommandInteraction): Pr
     return;
   }
   const note = `🚫 **Đơn ${order.code} đã huỷ** theo yêu cầu của bạn — kho đã được nhả lại.`;
-  await updateDmInvoiceMessage(interaction.client, order.id, "canceled", note);
   await updateTicketInvoiceMessage(interaction.client, order.id, "canceled", note);
   await interaction.editReply({ content: `Đã huỷ đơn **${code}**. Kho (và lượt pick nếu là đơn Stock Sale) đã được hoàn lại.` });
 }
@@ -780,37 +739,11 @@ export function startOrderPoller(client: Client): void {
           return null;
         });
         if (!delivered) continue;
-        const order = await db.order.findUnique({ where: { id } });
         try {
           const user = await client.users.fetch(delivered.userId);
           const dm = await user.createDM();
-          const unit = delivered.quantity > 0 ? Number(delivered.totalVnd) / delivered.quantity : Number(delivered.totalVnd);
-          const invoiceFile = await renderOrderInvoice(
-            delivered.orderCode,
-            "success",
-            order?.payMethod === "BNTPAY" ? "USDT (BNT Pay)" : "Chuyển khoản",
-            [{ name: `${delivered.productName} — ${delivered.variantName}`, qty: delivered.quantity, unitVnd: Math.round(unit) }],
-            undefined,
-            order?.paidAt ?? new Date(),
-          );
-          let edited = false;
-          if (order?.dmMessageId) {
-            try {
-              const old = await dm.messages.fetch(order.dmMessageId);
-              await old.edit({
-                content: `✅ **Đơn ${delivered.orderCode} đã thanh toán** — hàng ở tin nhắn ngay dưới đây.`,
-                files: invoiceFile ? [invoiceFile] : [],
-              });
-              edited = true;
-            } catch { /* tin cũ bị xoá — gửi tin mới bên dưới */ }
-          }
-          if (!edited) {
-            const m = await dm.send({
-              content: `✅ **Đơn ${delivered.orderCode} đã thanh toán** — hàng ở tin nhắn ngay dưới đây.`,
-              files: invoiceFile ? [invoiceFile] : [],
-            });
-            await db.order.update({ where: { id }, data: { dmMessageId: m.id } });
-          }
+          // DM giao hàng CHỈ gồm nội dung hàng — không kèm ảnh hoá
+          // đơn (luật 2026-11-30: ảnh hoá đơn chỉ ở kênh ticket).
           await dm.send({
             content: [
               `📦 **Nội dung đơn ${delivered.orderCode} — ${delivered.productName} (${delivered.variantName}) x${delivered.quantity}**`,
@@ -841,25 +774,8 @@ export function startOrderPoller(client: Client): void {
             `⌛ **Đơn ${order.code} đã hết hạn thanh toán** và tự huỷ — slot và lượt pick (nếu có) đã được hoàn lại.`,
           );
         }
-        if (!order?.dmMessageId) continue;
-        try {
-          const user = await client.users.fetch(order.userId);
-          const dm = await user.createDM();
-          const old = await dm.messages.fetch(order.dmMessageId);
-          const item = order.items[0];
-          const invoiceFile = await renderOrderInvoice(
-            order.code,
-            "failed",
-            order.payMethod === "BNTPAY" ? "USDT (BNT Pay)" : "Chuyển khoản",
-            item ? [{ name: `${item.productName} — ${item.variantName}`, qty: item.quantity, unitVnd: Number(item.priceVnd) }] : [],
-            undefined,
-            order.createdAt,
-          );
-          await old.edit({
-            content: `⌛ **Đơn ${order.code} đã hết hạn thanh toán** và tự huỷ — kho đã được nhả lại. Gõ /shop để đặt đơn mới nhé.`,
-            files: invoiceFile ? [invoiceFile] : [],
-          });
-        } catch { /* DM đóng/tin bị xoá — bỏ qua, trạng thái DB đã đúng */ }
+        // Không báo DM khi đơn hết hạn nữa (luật 2026-11-30: DM
+        // không còn tin hoá đơn/trạng thái — khách xem ở /orders).
       }
     } catch (err) {
       logError("shop", "Poller đơn hàng lỗi", err);

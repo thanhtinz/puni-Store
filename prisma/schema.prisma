@@ -131,9 +131,10 @@ model Order {
   // paymentAddress + network + checkoutUrl — webhook khớp số này).
   payMethod String?
   payMeta   String?
-  // Luật gửi hoá đơn (mẫu Tín duyệt ở bot cũ): mỗi đơn đúng 1 tin ảnh ở DM +
-  // 1 tin ảnh ở kênh ticket; đổi trạng thái thì SỬA các tin đã lưu này, không đăng mới.
-  // Đợt 3 chưa có kênh ticket của bot mới -> ticket* để trống, DM dùng trước.
+  // Luật gửi hoá đơn (Tín sửa 2026-11-30): ảnh hoá đơn CHỈ ở kênh ticket
+  // của đơn (ticketMessageId) — đổi trạng thái thì SỬA tin đã lưu, không
+  // đăng mới. DM khách KHÔNG nhận ảnh hoá đơn nữa nên dmMessageId giữ
+  // INERT (bot không ghi/đọc nữa; giữ cột để không phá dữ liệu cũ).
   dmMessageId      String?
   ticketChannelId  String?
   ticketMessageId  String?

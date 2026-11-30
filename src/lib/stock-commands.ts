@@ -39,7 +39,7 @@ import { bntpayReady, getBntPaySecrets, getPayConfig, sepayReady, vietqrUrl } fr
 import { BntPayError, bntPayCreateOrder, bntPayExpiryMinutes, bntPayQrPayload, usdtAmountFor } from "./bntpay";
 import { renderPaymentQrPng } from "./pay-qr";
 import { attachOrderPayMeta } from "./shop";
-import { renderOrderInvoice, updateDmInvoiceMessage, updateTicketInvoiceMessage } from "./shop-commands";
+import { renderOrderInvoice, updateTicketInvoiceMessage } from "./shop-commands";
 import {
   allocateStockPick,
   cancelOrderAndReleaseStock,
@@ -306,7 +306,6 @@ type OrderWithItems = {
   expiresAt: Date | null;
   ticketChannelId: string | null;
   ticketMessageId: string | null;
-  dmMessageId: string | null;
   items: { productName: string; variantName: string; quantity: number; priceVnd: bigint }[];
 };
 
@@ -362,10 +361,10 @@ function stockTicketEmbed(
     .setFooter({ text: "Puni Store • Đơn Stock Sale" });
 }
 
-/** Ảnh hoá đơn của đơn stock: đúng 1 tin ở ticket + 1 tin ở DM,
- *  lưu message id vào đơn để các bước sau SỬA đúng tin đó. */
-async function postStockInvoiceImages(
-  client: Client,
+/** Ảnh hoá đơn của đơn stock: đúng 1 tin ở KÊNH TICKET của đơn,
+ *  lưu ticketMessageId để các bước sau SỬA đúng tin đó. DM khách
+ *  KHÔNG nhận ảnh hoá đơn (luật Tín sửa 2026-11-30). */
+async function postStockTicketInvoice(
   channel: TextChannel,
   order: OrderWithItems,
 ): Promise<void> {
@@ -375,8 +374,8 @@ async function postStockInvoiceImages(
   const note = status === "success"
     ? `✅ **Đơn ${order.code} đã thanh toán** — hàng đã giao vào DM của khách.`
     : `💳 **Đơn ${order.code} — chờ thanh toán**\nChọn cách thanh toán bằng các nút ở tin đơn phía trên.`;
-  const makeFile = async (): Promise<AttachmentBuilder | null> =>
-    renderOrderInvoice(
+  if (!order.ticketMessageId) {
+    const f = await renderOrderInvoice(
       order.code,
       status,
       order.payMethod === "BNTPAY" ? "USDT (BNT Pay)" : "Chuyển khoản",
@@ -384,30 +383,10 @@ async function postStockInvoiceImages(
       undefined,
       new Date(),
     );
-
-  if (!order.ticketMessageId) {
-    const f = await makeFile();
     if (f) {
       const msg = await channel.send({ content: note, files: [f] });
       await db.order.update({ where: { id: order.id }, data: { ticketMessageId: msg.id } });
       order.ticketMessageId = msg.id;
-    }
-  }
-  if (!order.dmMessageId) {
-    const user = await client.users.fetch(order.userId).catch(() => null);
-    if (user) {
-      const f = await makeFile();
-      if (f) {
-        const dm = await user.createDM();
-        const msg = await dm.send({
-          content: `🧾 Hoá đơn đơn **${order.code}** — xem và thanh toán trong ticket của đơn trên server nhé.`,
-          files: [f],
-        }).catch(() => null);
-        if (msg) {
-          await db.order.update({ where: { id: order.id }, data: { dmMessageId: msg.id } });
-          order.dmMessageId = msg.id;
-        }
-      }
     }
   }
 }
@@ -550,7 +529,7 @@ async function processOneStockTicketJob(
     });
   }
 
-  await postStockInvoiceImages(client, channel, order);
+  await postStockTicketInvoice(channel, order);
 
   await db.stockTicketJob.update({
     where: { id: job.id },
@@ -739,12 +718,12 @@ async function handlePayCancelButton(interaction: ButtonInteraction, code: strin
     await replyEphemeralSafe(interaction, `Đơn **${code}** vừa đổi trạng thái — không huỷ được nữa.`, SCOPE);
     return;
   }
-  // Gỡ nút khỏi tin đơn + sửa 2 tin hoá đơn sang canceled.
+  // Gỡ nút khỏi tin đơn + sửa tin hoá đơn trong ticket sang canceled
+  // (DM không còn tin hoá đơn để sửa — luật 2026-11-30).
   await interaction.message
     .edit({ components: [], content: `${interaction.message.content}\n🚫 Đơn đã huỷ bởi khách — slot và lượt pick đã hoàn lại.` })
     .catch(() => {});
   const note = `🚫 **Đơn ${order.code} đã huỷ** theo yêu cầu của bạn — kho, slot và lượt pick đã được hoàn lại.`;
-  await updateDmInvoiceMessage(interaction.client, order.id, "canceled", note);
   await updateTicketInvoiceMessage(interaction.client, order.id, "canceled", note);
   await replyEphemeralSafe(interaction, `Đã huỷ đơn **${code}**.`, SCOPE);
 }
