@@ -5,11 +5,14 @@
  * đồng envelope của order/create (code===200 mới thành công, số USDT
  * phải trả lấy nguyên văn từ payment.amount).
  * Chạy: npx tsx tests/bntpay.test.ts */
+import * as fs from "fs";
+import * as path from "path";
 import {
-  bntPayApiNetwork, bntPayCreateOrder, bntPayExpiryMinutes, bntPaySign,
+  bntPayApiNetwork, bntPayCreateOrder, bntPayExpiryMinutes, bntPayQrPayload, bntPaySign,
   usdtAmountFor, BntPayError,
 } from "../src/lib/bntpay";
 import { parseBntPayNetworks } from "../src/lib/pay-config";
+import { renderPaymentQrPng } from "../src/lib/pay-qr";
 
 let pass = 0, fail = 0;
 function check(name: string, cond: boolean, extra?: unknown) {
@@ -75,6 +78,30 @@ async function main() {
     check("create: header có key + timestamp + signature đúng công thức",
       lastInit.headers["X-BntPay-Key"] === "KEY" &&
       lastInit.headers["X-BntPay-Signature"] === bntPaySign("SEC", lastInit.headers["X-BntPay-Timestamp"], lastInit.body));
+
+    // 6. QR thanh toán: payload = checkoutUrl (cổng không có trường
+    // QR riêng); lùi về địa chỉ ví khi thiếu checkoutUrl; cả hai
+    // trống -> null. Ảnh QR phải sinh được từ payload của đơn mock.
+    check("qr: payload ưu tiên checkoutUrl", bntPayQrPayload(created) === "https://pay.example/co/tok123");
+    check("qr: thiếu checkoutUrl -> lùi về địa chỉ ví",
+      bntPayQrPayload({ orderToken: "t", paymentAddress: "TAddr123" }) === "TAddr123");
+    check("qr: cả hai trống -> null",
+      bntPayQrPayload({ orderToken: "t" }) === null);
+    const qrPng = await renderPaymentQrPng({
+      payload: bntPayQrPayload(created) as string,
+      amountLabel: `${created.cryptoAmount} USDT`,
+      networkLabel: "TRON",
+      orderCode: "PUNI100001",
+    });
+    check("qr: sinh được ảnh PNG hợp lệ từ payload đơn mock",
+      Buffer.isBuffer(qrPng) && qrPng.length > 5000 &&
+      qrPng[0] === 0x89 && qrPng[1] === 0x50 && qrPng[2] === 0x4e && qrPng[3] === 0x47,
+      qrPng.length);
+
+    // 7. Nhãn mặt khách: trả BẰNG USDT, không còn "Mua Crypto".
+    const shopCmdSrc = fs.readFileSync(path.join(__dirname, "../src/lib/shop-commands.ts"), "utf8");
+    check("label: nút là 'Thanh toán bằng USDT'", shopCmdSrc.includes("Thanh toán bằng USDT —"));
+    check("label: không còn chuỗi 'Mua Crypto' ở mặt khách", !shopCmdSrc.includes("Mua Crypto"));
 
     // HTTP 401 -> BntPayError.
     globalThis.fetch = (async () => ({ ok: false, status: 401, text: async () => JSON.stringify({ message: "bad key" }) } as Response)) as typeof fetch;
