@@ -216,19 +216,31 @@ model TicketMessage {
 
 // ---------- Ticket trên Discord (kênh riêng từng ticket) ----------
 model DiscordTicket {
-  id         String       @id @default(cuid())
-  guildId    String
-  channelId  String       @unique
-  openerId   String // Discord user id người mở
-  topic      String?
-  status     TicketStatus @default(OPEN)
-  claimedBy  String?
-  transcript String? // nội dung/đường dẫn transcript khi đóng
-  createdAt  DateTime     @default(now())
-  closedAt   DateTime?
+  id          String       @id @default(cuid())
+  guildId     String
+  channelId   String?      @unique // null sau khi kênh đã bị xoá (record giữ nguyên)
+  openerId    String // Discord user id người mở
+  category    String       @default("hotro") // muahang | baohanh | hotro (khoá loại của panel)
+  number      Int          @default(0) // số ticket-XXXX theo guild, cấp từ TicketCounter
+  topic       String?
+  status      TicketStatus @default(OPEN)
+  claimedBy   String?
+  transcript  String? // nội dung/đường dẫn transcript khi đóng
+  createdAt   DateTime     @default(now())
+  closedAt    DateTime?
+  closedById  String?
+  deletedAt   DateTime?
+  deletedById String?
 
   @@index([guildId, status])
   @@index([openerId, status])
+  @@index([guildId, number])
+}
+
+// Bộ đếm số ticket theo guild (ticket-0001, ticket-0002, ...) — tăng nguyên tử trong transaction.
+model TicketCounter {
+  guildId String @id
+  value   Int    @default(0)
 }
 
 // ---------- Giveaway ----------

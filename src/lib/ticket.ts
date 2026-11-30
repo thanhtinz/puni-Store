@@ -1,0 +1,453 @@
+// Handler ticket bản ĐƠN GIẢN (đợt 4) — bot ticket riêng phục vụ:
+//   /ticketpanel (admin): đăng panel V2 vào kênh panel, sửa tại chỗ.
+//   Nút panel tkp:open:*:* -> mở kênh ticket riêng tư (trần 1/người).
+//   Nút tk:close trong kênh -> CHỈ staff đóng được (chốt bản cũ).
+//   Nút tk:delete (ephemeral của người đóng) -> xác nhận 2 chạm -> xoá kênh,
+//   record giữ nguyên (channelId -> null) đúng luật bản cũ.
+// Mọi handler đều trả lời rõ ràng — không im lặng (bài học dispatch 2026-11-30).
+import * as fs from "fs";
+import * as path from "path";
+import type { PrismaClient } from "@prisma/client";
+import {
+  AttachmentBuilder,
+  ButtonInteraction,
+  ChannelType,
+  ChatInputCommandInteraction,
+  EmbedBuilder,
+  MessageFlags,
+  SlashCommandBuilder,
+  TextChannel,
+  type APIInteractionGuildMember,
+  type GuildMember,
+  type MessageCreateOptions,
+  type MessageEditOptions,
+} from "discord.js";
+import { requirePrisma } from "./db";
+import { error, log } from "./logger";
+import { replyEphemeralSafe } from "./interaction";
+import { getSetting, setSetting } from "./settings";
+import {
+  CLOSE_BUTTON_CUSTOM_ID,
+  TICKET_BANNER_FILENAME,
+  TICKET_PANEL_ACCENT,
+  buildChannelName,
+  buildChannelOverwrites,
+  buildCloseRow,
+  buildDeleteConfirmRow,
+  buildDeleteRow,
+  buildOpenPing,
+  buildPanelContainer,
+  isStaffMember,
+  parseDeleteCustomId,
+  parseOpenCustomId,
+  parseTicketConfig,
+  serializeTicketConfig,
+  ticketConfigKey,
+  type TicketGuildConfig,
+} from "./ticket-core";
+
+const SCOPE = "ticket";
+
+type Db = PrismaClient;
+
+// ---------- DB (export để harness test bằng DB giả) ----------
+
+export async function getTicketConfig(guildId: string): Promise<TicketGuildConfig | null> {
+  const raw = await getSetting(ticketConfigKey(guildId));
+  return parseTicketConfig(raw, guildId);
+}
+
+export async function findOpenTicket(db: Db, guildId: string, openerId: string) {
+  return db.discordTicket.findFirst({
+    where: { guildId, openerId, status: "OPEN" },
+    orderBy: { createdAt: "asc" },
+  });
+}
+
+export async function findTicketByChannel(db: Db, channelId: string) {
+  return db.discordTicket.findFirst({ where: { channelId } });
+}
+
+export async function findTicketById(db: Db, id: string) {
+  return db.discordTicket.findUnique({ where: { id } });
+}
+
+/** Cấp số ticket tiếp theo của guild — upsert increment là 1 câu lệnh nguyên tử. */
+export async function claimTicketNumber(db: Db, guildId: string): Promise<number> {
+  const counter = await db.ticketCounter.upsert({
+    where: { guildId },
+    create: { guildId, value: 1 },
+    update: { value: { increment: 1 } },
+  });
+  return counter.value;
+}
+
+export async function createTicketRecord(
+  db: Db,
+  data: {
+    guildId: string;
+    channelId: string;
+    openerId: string;
+    category: string;
+    number: number;
+    topic: string;
+  },
+) {
+  return db.discordTicket.create({
+    data: {
+      guildId: data.guildId,
+      channelId: data.channelId,
+      openerId: data.openerId,
+      category: data.category,
+      number: data.number,
+      topic: data.topic,
+      status: "OPEN",
+    },
+  });
+}
+
+/** Đóng nguyên tử: chỉ thắng khi ticket còn OPEN — bên thua không gây hiệu ứng phụ. */
+export async function closeTicketRecord(db: Db, ticketId: string, closedById: string): Promise<boolean> {
+  const r = await db.discordTicket.updateMany({
+    where: { id: ticketId, status: "OPEN" },
+    data: { status: "CLOSED", closedAt: new Date(), closedById },
+  });
+  return r.count === 1;
+}
+
+/** Đánh dấu đã xoá kênh nguyên tử: chỉ khi đang CLOSED và chưa xoá. Record giữ nguyên. */
+export async function markTicketDeleted(db: Db, ticketId: string, deletedById: string): Promise<boolean> {
+  const r = await db.discordTicket.updateMany({
+    where: { id: ticketId, status: "CLOSED", deletedAt: null },
+    data: { deletedAt: new Date(), deletedById, channelId: null },
+  });
+  return r.count === 1;
+}
+
+// ---------- Tiện ích ----------
+
+function memberRoleIds(interaction: ButtonInteraction): string[] {
+  const m = interaction.member as GuildMember | APIInteractionGuildMember | null;
+  if (!m) return [];
+  if (Array.isArray((m as APIInteractionGuildMember).roles)) {
+    return [...(m as APIInteractionGuildMember).roles];
+  }
+  return [...(m as GuildMember).roles.cache.keys()];
+}
+
+// Khoá theo người mở: 2 lần bấm liên tiếp không tạo 2 kênh (idempotent ở tầng tiến trình,
+// cộng với kiểm trần trong DB bên dưới).
+const openerLocks = new Map<string, Promise<unknown>>();
+function withOpenerLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const prev = openerLocks.get(key) ?? Promise.resolve();
+  const next = prev.then(fn, fn);
+  openerLocks.set(
+    key,
+    next.then(
+      () => undefined,
+      () => undefined,
+    ),
+  );
+  return next;
+}
+
+// ---------- Mở ticket (nút trên panel) ----------
+
+export async function handleTicketOpenButton(interaction: ButtonInteraction): Promise<boolean> {
+  const parsed = parseOpenCustomId(interaction.customId);
+  if (!parsed) return false;
+  if (!interaction.inGuild() || !interaction.guild) {
+    await replyEphemeralSafe(interaction, "Nút này chỉ dùng được trong server.", SCOPE);
+    return true;
+  }
+  await interaction.deferReply({ ephemeral: true }).catch(() => {});
+  const respond = async (content: string) => {
+    await interaction.editReply({ content }).catch(() => {});
+  };
+
+  const cfg = await getTicketConfig(interaction.guildId);
+  if (!cfg) {
+    await respond("⚠️ Ticket chưa được cấu hình cho server này — báo admin giúp nhé.");
+    return true;
+  }
+  const db = requirePrisma();
+  const guild = interaction.guild;
+
+  await withOpenerLock(`${interaction.guildId}:${interaction.user.id}`, async () => {
+    const existing = await findOpenTicket(db, cfg.guildId, interaction.user.id);
+    if (existing) {
+      await respond(
+        existing.channelId
+          ? `Bạn đang có 1 ticket đang mở: <#${existing.channelId}> — đóng ticket đó trước khi mở ticket mới nhé.`
+          : "Bạn đang có 1 ticket đang mở — đóng ticket đó trước khi mở ticket mới nhé.",
+      );
+      return;
+    }
+
+    const parent = await guild.channels.fetch(cfg.parentCategoryId).catch(() => null);
+    if (!parent || parent.type !== ChannelType.GuildCategory) {
+      await respond("⚠️ Danh mục chứa ticket trong cấu hình không còn đúng — báo admin giúp nhé.");
+      return;
+    }
+    const roles = await guild.roles.fetch().catch(() => null);
+    const staffRoles = cfg.staffRoleIds.filter((id) => roles?.has(id));
+    if (!roles?.has(cfg.pingRoleId) || staffRoles.length === 0) {
+      await respond("⚠️ Role nhân viên trong cấu hình không còn đúng — báo admin giúp nhé.");
+      return;
+    }
+
+    const number = await claimTicketNumber(db, cfg.guildId);
+    const name = buildChannelName(number);
+    let channel: TextChannel;
+    try {
+      channel = await guild.channels.create({
+        name,
+        type: ChannelType.GuildText,
+        parent: parent.id,
+        topic: `Ticket ${parsed.category.label} — mở bởi ${interaction.user.tag}`,
+        permissionOverwrites: buildChannelOverwrites({
+          everyoneRoleId: guild.id,
+          openerId: interaction.user.id,
+          staffRoleIds: staffRoles,
+          botUserId: interaction.client.user.id,
+        }),
+      });
+    } catch (e) {
+      error(SCOPE, "Tạo kênh ticket thất bại", e);
+      await respond("❌ Chưa tạo được kênh ticket — thử lại sau ít phút nhé.");
+      return;
+    }
+
+    try {
+      await createTicketRecord(db, {
+        guildId: cfg.guildId,
+        channelId: channel.id,
+        openerId: interaction.user.id,
+        category: parsed.category.key,
+        number,
+        topic: parsed.category.label,
+      });
+    } catch (e) {
+      error(SCOPE, "Ghi record ticket thất bại — xoá kênh vừa tạo để không mồ côi", e);
+      await channel.delete("Ghi record ticket thất bại").catch(() => {});
+      await respond("❌ Có lỗi khi mở ticket — thử lại sau ít phút nhé.");
+      return;
+    }
+
+    const embed = new EmbedBuilder()
+      .setColor(TICKET_PANEL_ACCENT)
+      .setTitle(`🎫 ${name} — ${parsed.category.label}`)
+      .setDescription(
+        `Xin chào <@${interaction.user.id}>! Đây là kênh hỗ trợ riêng của bạn cho mục **${parsed.category.label}**.\n` +
+          "Hãy mô tả nhu cầu của bạn — đội ngũ hỗ trợ sẽ vào xử lý ngay.\n\n" +
+          "Chỉ nhân viên mới đóng được ticket; khi xong việc, nhân viên sẽ bấm **Đóng ticket** ở tin này.",
+      );
+    await channel
+      .send({ embeds: [embed], components: [buildCloseRow()], allowedMentions: { parse: [] } })
+      .catch((e) => error(SCOPE, "Gửi tin chào ticket thất bại", e));
+    await channel
+      .send({
+        content: buildOpenPing(parsed.category, cfg.pingRoleId),
+        allowedMentions: { parse: [], roles: [cfg.pingRoleId], users: [] },
+      })
+      .catch((e) => error(SCOPE, "Gửi tin ping staff thất bại", e));
+
+    log(SCOPE, `Mở ticket ${name} (${parsed.category.key}) cho ${interaction.user.tag} — kênh ${channel.id}`);
+    await respond(`Đã mở ticket ${name}: <#${channel.id}>`);
+  });
+  return true;
+}
+
+// ---------- Đóng ticket (nút trong kênh) ----------
+
+export async function handleTicketCloseButton(interaction: ButtonInteraction): Promise<boolean> {
+  if (interaction.customId !== CLOSE_BUTTON_CUSTOM_ID) return false;
+  if (!interaction.inGuild()) {
+    await replyEphemeralSafe(interaction, "Nút này chỉ dùng được trong server.", SCOPE);
+    return true;
+  }
+  const cfg = await getTicketConfig(interaction.guildId);
+  if (!cfg) {
+    await replyEphemeralSafe(interaction, "⚠️ Ticket chưa được cấu hình cho server này.", SCOPE);
+    return true;
+  }
+  // Cổng quyền đóng: CHỈ staff (chốt bản cũ — khách bấm nhận đúng câu này).
+  if (!isStaffMember(memberRoleIds(interaction), cfg.staffRoleIds)) {
+    await replyEphemeralSafe(interaction, "Chỉ nhân viên mới có thể đóng ticket.", SCOPE);
+    return true;
+  }
+  const db = requirePrisma();
+  const ticket = await findTicketByChannel(db, interaction.channelId);
+  if (!ticket) {
+    await replyEphemeralSafe(interaction, "Kênh này không gắn với ticket nào trong hệ thống.", SCOPE);
+    return true;
+  }
+  if (ticket.status === "CLOSED") {
+    await replyEphemeralSafe(interaction, "Ticket này đã đóng rồi.", SCOPE);
+    return true;
+  }
+  const won = await closeTicketRecord(db, ticket.id, interaction.user.id);
+  if (!won) {
+    await replyEphemeralSafe(interaction, "Ticket vừa được đóng bởi người khác.", SCOPE);
+    return true;
+  }
+
+  // Sau đóng: thu quyền xem của người mở — chỉ staff còn thấy kênh.
+  const channel = interaction.channel as TextChannel | null;
+  if (channel && typeof channel.permissionOverwrites?.delete === "function") {
+    await channel.permissionOverwrites.delete(ticket.openerId).catch(() => {});
+    await channel
+      .send({
+        content: `🔒 Ticket đã đóng bởi <@${interaction.user.id}>.`,
+        allowedMentions: { parse: [] },
+      })
+      .catch(() => {});
+  }
+  log(SCOPE, `Đóng ticket ${buildChannelName(ticket.number)} (kênh ${ticket.channelId}) bởi ${interaction.user.tag}`);
+  // Nút Xoá chỉ gắn vào tin ephemeral của CHÍNH người đóng (chốt bản cũ).
+  await interaction
+    .reply({
+      content: "Đã đóng ticket. Nếu cần dọn kênh, bấm nút bên dưới (chỉ bạn thấy nút này).",
+      components: [buildDeleteRow(ticket.id)],
+      ephemeral: true,
+    })
+    .catch(() => {});
+  return true;
+}
+
+// ---------- Xoá kênh (2 chạm, từ ephemeral của người đóng) ----------
+
+export async function handleTicketDeleteButton(interaction: ButtonInteraction): Promise<boolean> {
+  const parsed = parseDeleteCustomId(interaction.customId);
+  if (!parsed) return false;
+  if (!interaction.inGuild()) {
+    await replyEphemeralSafe(interaction, "Nút này chỉ dùng được trong server.", SCOPE);
+    return true;
+  }
+  const cfg = await getTicketConfig(interaction.guildId);
+  if (!cfg) {
+    await replyEphemeralSafe(interaction, "⚠️ Ticket chưa được cấu hình cho server này.", SCOPE);
+    return true;
+  }
+  // Kiểm quyền staff ở CẢ 2 chạm (chốt bản cũ).
+  if (!isStaffMember(memberRoleIds(interaction), cfg.staffRoleIds)) {
+    await replyEphemeralSafe(interaction, "Chỉ nhân viên mới có thể xoá ticket.", SCOPE);
+    return true;
+  }
+  const db = requirePrisma();
+  const ticket = await findTicketById(db, parsed.ticketId);
+  if (!ticket || ticket.guildId !== interaction.guildId) {
+    await replyEphemeralSafe(interaction, "Không tìm thấy ticket này.", SCOPE);
+    return true;
+  }
+
+  if (!parsed.confirm) {
+    if (ticket.status !== "CLOSED" || ticket.deletedAt || !ticket.channelId) {
+      await replyEphemeralSafe(
+        interaction,
+        "Ticket này chưa đóng hoặc kênh đã bị xoá — không xoá được.",
+        SCOPE,
+      );
+      return true;
+    }
+    await interaction
+      .reply({
+        content: `Xoá hẳn kênh <#${ticket.channelId}>? Kênh sẽ biến mất, không khôi phục được (hồ sơ ticket vẫn giữ).`,
+        components: [buildDeleteConfirmRow(ticket.id)],
+        ephemeral: true,
+      })
+      .catch(() => {});
+    return true;
+  }
+
+  // Chạm xác nhận: chốt nguyên tử trước, xoá kênh sau.
+  if (!ticket.channelId) {
+    await replyEphemeralSafe(interaction, "Kênh của ticket này đã bị xoá rồi.", SCOPE);
+    return true;
+  }
+  const channelId = ticket.channelId;
+  const won = await markTicketDeleted(db, ticket.id, interaction.user.id);
+  if (!won) {
+    await replyEphemeralSafe(
+      interaction,
+      "Ticket đã bị xoá hoặc đã đổi trạng thái — không xoá nữa.",
+      SCOPE,
+    );
+    return true;
+  }
+  const ch = await interaction.guild?.channels.fetch(channelId).catch(() => null);
+  if (ch) await ch.delete("Ticket đã đóng — nhân viên xoá kênh").catch(() => {});
+  log(SCOPE, `Xoá kênh ticket ${buildChannelName(ticket.number)} (kênh ${channelId}) bởi ${interaction.user.tag}`);
+  await interaction
+    .update({ content: "Đã xoá kênh ticket.", components: [] })
+    .catch(async () => {
+      await replyEphemeralSafe(interaction, "Đã xoá kênh ticket.", SCOPE);
+    });
+  return true;
+}
+
+/** Route mọi nút của hệ ticket. Trả false khi custom_id không thuộc hệ ticket. */
+export async function handleTicketButton(interaction: ButtonInteraction): Promise<boolean> {
+  if (interaction.customId.startsWith("tkp:open:")) return handleTicketOpenButton(interaction);
+  if (interaction.customId === CLOSE_BUTTON_CUSTOM_ID) return handleTicketCloseButton(interaction);
+  if (interaction.customId.startsWith("tk:delete")) return handleTicketDeleteButton(interaction);
+  return false;
+}
+
+// ---------- Lệnh /ticketpanel (admin đặt panel) ----------
+
+export function buildTicketPanelCommand(): SlashCommandBuilder {
+  return new SlashCommandBuilder()
+    .setName("ticketpanel")
+    .setDescription("Đăng hoặc cập nhật panel Ticket hỗ trợ vào kênh panel (chỉ admin)")
+    // "0" = ẩn khỏi thành viên thường; handler vẫn dựa vào cấu hình + kênh panel cố định.
+    .setDefaultMemberPermissions(0);
+}
+
+export async function handleTicketPanelCommand(interaction: ChatInputCommandInteraction): Promise<void> {
+  if (!interaction.inGuild() || !interaction.guild) {
+    await replyEphemeralSafe(interaction, "Lệnh này chỉ dùng được trong server.", SCOPE);
+    return;
+  }
+  await interaction.deferReply({ ephemeral: true }).catch(() => {});
+  const respond = async (content: string) => {
+    await interaction.editReply({ content }).catch(() => {});
+  };
+  const cfg = await getTicketConfig(interaction.guildId);
+  if (!cfg) {
+    await respond("⚠️ Server này chưa có cấu hình ticket — nạp cấu hình trước rồi chạy lại lệnh.");
+    return;
+  }
+  const channel = await interaction.guild.channels.fetch(cfg.panelChannelId).catch(() => null);
+  if (!channel || channel.type !== ChannelType.GuildText) {
+    await respond("⚠️ Kênh panel trong cấu hình không còn đúng — kiểm tra lại cấu hình ticket.");
+    return;
+  }
+  const bannerPath = path.resolve(__dirname, "../../assets", TICKET_BANNER_FILENAME);
+  if (!fs.existsSync(bannerPath)) {
+    await respond("⚠️ Thiếu file banner panel trong repo (assets) — chưa đăng được panel.");
+    return;
+  }
+  const payload: MessageCreateOptions = {
+    components: [buildPanelContainer()],
+    flags: MessageFlags.IsComponentsV2,
+    files: [new AttachmentBuilder(bannerPath, { name: TICKET_BANNER_FILENAME })],
+    allowedMentions: { parse: [] },
+  };
+
+  // Có message id đã lưu + tin còn đó và là của bot -> SỬA TẠI CHỖ (không đăng trùng).
+  if (cfg.panelMessageId) {
+    const existing = await channel.messages.fetch(cfg.panelMessageId).catch(() => null);
+    if (existing && existing.author.id === interaction.client.user.id) {
+      await existing.edit(payload as MessageEditOptions);
+      log(SCOPE, `Cập nhật panel tại chỗ (message ${existing.id}) ở kênh ${channel.id}`);
+      await respond(`Đã cập nhật panel Ticket hỗ trợ tại chỗ: ${existing.url}`);
+      return;
+    }
+  }
+  const sent = await channel.send(payload);
+  cfg.panelMessageId = sent.id;
+  await setSetting(ticketConfigKey(cfg.guildId), serializeTicketConfig(cfg));
+  log(SCOPE, `Đăng panel Ticket hỗ trợ mới (message ${sent.id}) ở kênh ${channel.id}`);
+  await respond(`Đã đăng panel Ticket hỗ trợ: ${sent.url}`);
+}

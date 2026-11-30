@@ -8,9 +8,13 @@ import { error, log, warn } from "../lib/logger";
 import { attachClientDiagnostics, replyCommandNotReady, replyEphemeralSafe } from "../lib/interaction";
 import { buildPingCommand, handlePing } from "../lib/ping";
 import { registerCommands } from "../lib/register-commands";
+import { buildTicketPanelCommand, handleTicketButton, handleTicketPanelCommand } from "../lib/ticket";
 import { startWebHeartbeat } from "../lib/web-bridge";
 
-const TICKET_COMMANDS = [buildPingCommand("ping", "Kiểm tra bot ticket Puni Store còn sống")];
+const TICKET_COMMANDS = [
+  buildPingCommand("ping", "Kiểm tra bot ticket Puni Store còn sống"),
+  buildTicketPanelCommand(),
+];
 
 async function main(): Promise<void> {
   const cfg = getConfig();
@@ -35,24 +39,39 @@ async function main(): Promise<void> {
   attachClientDiagnostics(client, "ticket");
 
   client.on(Events.InteractionCreate, async (interaction) => {
-    if (!interaction.isChatInputCommand()) return;
-    // Log mọi lệnh + lệnh chưa có handler (vd /ticket của hệ cũ còn
-    // sót đăng ký) phải nhận câu trả lời rõ ràng, không im lặng.
+    // Log mọi lệnh/nút + thứ chưa có handler phải nhận câu trả lời rõ
+    // ràng, không im lặng (dispatch đã cứng hoá — bài học 2026-11-30).
     try {
-      log("ticket", `Nhận lệnh /${interaction.commandName} từ ${interaction.user.tag}`);
-      if (interaction.commandName === "ping") {
-        await handlePing(interaction);
+      if (interaction.isChatInputCommand()) {
+        log("ticket", `Nhận lệnh /${interaction.commandName} từ ${interaction.user.tag}`);
+        if (interaction.commandName === "ping") {
+          await handlePing(interaction);
+          return;
+        }
+        if (interaction.commandName === "ticketpanel") {
+          await handleTicketPanelCommand(interaction);
+          return;
+        }
+        warn("ticket", `Lệnh /${interaction.commandName} chưa có handler — đã trả lời chờ dựng`);
+        await replyCommandNotReady(
+          interaction,
+          "ticket",
+          "Hiện bot ticket đang chạy: panel Ticket hỗ trợ (nút trong kênh ticket), /ticketpanel cho admin và /ping.",
+        );
         return;
       }
-      warn("ticket", `Lệnh /${interaction.commandName} chưa có handler — đã trả lời chờ dựng`);
-      await replyCommandNotReady(
-        interaction,
-        "ticket",
-        "Panel ticket sẽ mở lại ở đợt dựng ticket kế tiếp; hiện bot ticket mới có /ping để kiểm tra bot còn sống.",
-      );
+      if (interaction.isButton()) {
+        log("ticket", `Nhận nút ${interaction.customId} từ ${interaction.user.tag}`);
+        const handled = await handleTicketButton(interaction);
+        if (!handled) {
+          warn("ticket", `Nút không rõ nguồn (customId=${interaction.customId}) — bỏ qua`);
+        }
+      }
     } catch (err) {
       error("ticket", "InteractionCreate lỗi ngoài dự kiến", err);
-      await replyEphemeralSafe(interaction, "❌ Có lỗi xảy ra, thử lại sau ít phút nhé.", "ticket");
+      if (interaction.isChatInputCommand() || interaction.isButton()) {
+        await replyEphemeralSafe(interaction, "❌ Có lỗi xảy ra, thử lại sau ít phút nhé.", "ticket");
+      }
     }
   });
 
