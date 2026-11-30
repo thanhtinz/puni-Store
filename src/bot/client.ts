@@ -6,6 +6,7 @@ import { attachClientDiagnostics, replyCommandNotReady, replyEphemeralSafe } fro
 import { buildPingCommand, handlePing } from "../lib/ping";
 import { buildShopCommands, handleShopInteraction, startOrderPoller } from "../lib/shop-commands";
 import { handleStockInteraction, startStockPoller } from "../lib/stock-commands";
+import { startRecruitmentPoller } from "../lib/recruitment";
 import { startWebHeartbeat } from "../lib/web-bridge";
 import {
   buildGiveawayCommand,
@@ -54,6 +55,7 @@ export function createShopBot(): Client {
     log("bot", `Đăng nhập thành công: ${c.user.tag} — server: ${guilds}`);
     startOrderPoller(c);
     startStockPoller(c);
+    startRecruitmentPoller(c);
     startGiveawayPoller(c);
     startArPendingSweep(c);
     startWebHeartbeat(c, "shop", "bot");

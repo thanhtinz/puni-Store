@@ -651,7 +651,9 @@ model AutoresponderPending {
   @@index([responderId, userId, status])
 }
 
-// ---------- Boost ----------
+// ---------- Boost (INERT — tool Boost đã gỡ hết 2026-11-30 theo lệnh Tín) ----------
+// Không còn worker/code nào đọc ghi 2 bảng này; model giữ lại CHỈ để
+// schema khớp bảng vật lý trong DB (dữ liệu để nguyên, không xoá).
 enum BoostJobStatus {
   QUEUED
   RUNNING
@@ -675,6 +677,70 @@ model BoostJob {
   updatedAt     DateTime       @updatedAt
 
   @@index([status, createdAt])
+}
+
+// ---------- Tuyển dụng (Tín lệnh 2026-11-30) ----------
+// Admin đăng bài trong Mini App admin (nội dung HTML đã sanitize phía
+// web trước khi lưu), user đọc + nộp đơn trong Mini App /user, admin
+// bấm PHỎNG VẤN -> job RecruitmentInterviewJob -> bot tự mở kênh
+// ticket phỏng vấn riêng cho ứng viên (cùng cơ chế hàng đợi job như
+// StockTicketJob của Stock Sale).
+model RecruitmentPost {
+  id           String   @id @default(cuid())
+  guildId      String
+  title        String
+  contentHtml  String // HTML đã làm sạch phía web (sanitizeHtml) — render nguyên trong app
+  questionsJson String  @default("[]") // [{key,label,type:"text"|"textarea",required}] — rỗng = form mặc định phía web
+  status       String   @default("OPEN") // OPEN (đang tuyển) | CLOSED (đã đóng)
+  createdById  String // Discord id của admin đăng bài
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  applications RecruitmentApplication[]
+
+  @@index([guildId, status, createdAt])
+}
+
+model RecruitmentApplication {
+  id              String   @id @default(cuid())
+  postId          String
+  post            RecruitmentPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId          String // Discord id của người nộp (không FK DiscordUser: khách có thể chưa có dòng user phía bot)
+  answersJson     String // [{key,label,value}] — chụp cả nhãn câu hỏi tại lúc nộp
+  status          String   @default("PENDING") // PENDING | INTERVIEWING | CLOSED
+  ticketId        String? // DiscordTicket đã mở cho buổi phỏng vấn
+  ticketChannelId String? // kênh Discord của ticket phỏng vấn
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  interviewJob RecruitmentInterviewJob?
+
+  @@unique([postId, userId]) // 1 người chỉ nộp 1 đơn cho 1 bài
+  @@index([postId, status, createdAt])
+  @@index([userId, createdAt])
+}
+
+// Hàng đợi mở ticket phỏng vấn: admin bấm nút trong Mini App -> web
+// tạo job PENDING; bot quét mỗi 30s, mở kênh qua cơ chế ticket đợt 4,
+// ghi ngược ticketId/ticketChannelId + trạng thái INTERVIEWING vào
+// đơn. applicationId @unique + kiểm trạng thái đơn trước khi tạo =
+// bấm lại không mở trùng kênh.
+model RecruitmentInterviewJob {
+  id            String   @id @default(cuid())
+  applicationId String   @unique
+  application   RecruitmentApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  guildId       String
+  discordId     String // ứng viên
+  status        String   @default("PENDING") // PENDING | DONE | FAILED
+  attempts      Int      @default(0)
+  lastError     String?
+  ticketId      String?
+  channelId     String?
+  nextRetryAt   DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([status, nextRetryAt])
 }
 
 enum BoostTokenStatus {
