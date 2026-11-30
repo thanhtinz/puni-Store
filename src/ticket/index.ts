@@ -5,6 +5,7 @@ import "../lib/tz";
 import { Client, Events, GatewayIntentBits } from "discord.js";
 import { getConfig } from "../lib/env";
 import { error, log, warn } from "../lib/logger";
+import { attachClientDiagnostics, replyCommandNotReady, replyEphemeralSafe } from "../lib/interaction";
 import { buildPingCommand, handlePing } from "../lib/ping";
 import { registerCommands } from "../lib/register-commands";
 import { startWebHeartbeat } from "../lib/web-bridge";
@@ -31,9 +32,28 @@ async function main(): Promise<void> {
     startWebHeartbeat(c, "ticket", "ticket");
   });
 
+  attachClientDiagnostics(client, "ticket");
+
   client.on(Events.InteractionCreate, async (interaction) => {
     if (!interaction.isChatInputCommand()) return;
-    if (interaction.commandName === "ping") await handlePing(interaction);
+    // Log mọi lệnh + lệnh chưa có handler (vd /ticket của hệ cũ còn
+    // sót đăng ký) phải nhận câu trả lời rõ ràng, không im lặng.
+    try {
+      log("ticket", `Nhận lệnh /${interaction.commandName} từ ${interaction.user.tag}`);
+      if (interaction.commandName === "ping") {
+        await handlePing(interaction);
+        return;
+      }
+      warn("ticket", `Lệnh /${interaction.commandName} chưa có handler — đã trả lời chờ dựng`);
+      await replyCommandNotReady(
+        interaction,
+        "ticket",
+        "Panel ticket sẽ mở lại ở đợt dựng ticket kế tiếp; hiện bot ticket mới có /ping để kiểm tra bot còn sống.",
+      );
+    } catch (err) {
+      error("ticket", "InteractionCreate lỗi ngoài dự kiến", err);
+      await replyEphemeralSafe(interaction, "❌ Có lỗi xảy ra, thử lại sau ít phút nhé.", "ticket");
+    }
   });
 
   try {

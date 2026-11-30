@@ -1,6 +1,7 @@
 import { Client, Events, GatewayIntentBits } from "discord.js";
-import { log } from "../lib/logger";
+import { error, log, warn } from "../lib/logger";
 import { buildAdminCommand, handleAdminCommand } from "../lib/admin-command";
+import { attachClientDiagnostics, replyCommandNotReady, replyEphemeralSafe } from "../lib/interaction";
 import { buildPingCommand, handlePing } from "../lib/ping";
 import { buildShopCommands, handleShopInteraction, startOrderPoller } from "../lib/shop-commands";
 import { startWebHeartbeat } from "../lib/web-bridge";
@@ -26,21 +27,47 @@ export function createShopBot(): Client {
     startWebHeartbeat(c, "shop", "bot");
   });
 
+  attachClientDiagnostics(client, "bot");
+
   client.on(Events.InteractionCreate, async (interaction) => {
-    if (interaction.isChatInputCommand() && interaction.commandName === "ping") {
-      await handlePing(interaction);
-      return;
-    }
-    if (interaction.isChatInputCommand() && interaction.commandName === "admin") {
-      await handleAdminCommand(interaction);
-      return;
-    }
-    if (
-      interaction.isChatInputCommand() ||
-      interaction.isButton() ||
-      interaction.isStringSelectMenu()
-    ) {
-      await handleShopInteraction(interaction);
+    // Lớp dispatch ngoài cùng: log MỌI lệnh được gọi (journal trước
+    // đây im lặng hoàn toàn nên không truy vết được), lệnh chưa có
+    // handler -> trả lời rõ ràng thay vì im lặng quá 3 giây khiến
+    // Discord báo "Ứng dụng không phản hồi", lỗi lọt qua các handler
+    // con -> bắt ở đây + trả lời lỗi mềm (bảo vệ nhiều lớp).
+    try {
+      if (interaction.isChatInputCommand()) {
+        log("bot", `Nhận lệnh /${interaction.commandName} từ ${interaction.user.tag}`);
+        if (interaction.commandName === "ping") {
+          await handlePing(interaction);
+          return;
+        }
+        if (interaction.commandName === "admin") {
+          await handleAdminCommand(interaction);
+          return;
+        }
+        const handled = await handleShopInteraction(interaction);
+        if (!handled) {
+          warn("bot", `Lệnh /${interaction.commandName} chưa có handler — đã trả lời chờ dựng`);
+          await replyCommandNotReady(
+            interaction,
+            "bot",
+            "Hiện bot mới đang chạy: /shop, /orders, /ping (và /admin cho quản trị).",
+          );
+        }
+        return;
+      }
+      if (interaction.isButton() || interaction.isStringSelectMenu()) {
+        const handled = await handleShopInteraction(interaction);
+        if (!handled) {
+          warn("bot", `Component không rõ nguồn (customId=${interaction.customId}) — bỏ qua`);
+        }
+      }
+    } catch (err) {
+      error("bot", "InteractionCreate lỗi ngoài dự kiến", err);
+      if (interaction.isChatInputCommand() || interaction.isButton() || interaction.isStringSelectMenu()) {
+        await replyEphemeralSafe(interaction, "❌ Có lỗi xảy ra, thử lại sau ít phút nhé.", "bot");
+      }
     }
   });
 
