@@ -15,12 +15,19 @@ import {
   startGiveawayPoller,
 } from "../lib/giveaway";
 import { handleArSelectInteraction, handleAutoresponderMessage, startArPendingSweep } from "../lib/autoresponder";
+import {
+  buildReactionCommand,
+  handleReactionAutocomplete,
+  handleReactionPrefixMessage,
+  handleReactionSlash,
+} from "../lib/reactions";
 
 export const SHOP_COMMANDS = [
   buildPingCommand("ping", "Kiểm tra bot Puni Store còn sống"),
   buildAdminCommand(),
   buildUserCommand(),
   buildGiveawayCommand(),
+  buildReactionCommand(),
   ...buildShopCommands(),
 ];
 
@@ -62,6 +69,10 @@ export function createShopBot(): Client {
     // con -> bắt ở đây + trả lời lỗi mềm (bảo vệ nhiều lớp).
     try {
       if (interaction.isAutocomplete()) {
+        if (interaction.commandName === "reaction") {
+          await handleReactionAutocomplete(interaction);
+          return;
+        }
         const handled = await handleShopInteraction(interaction);
         if (!handled) {
           await interaction.respond([]).catch(() => {});
@@ -86,13 +97,17 @@ export function createShopBot(): Client {
           await handleGiveawayInteraction(interaction);
           return;
         }
+        if (interaction.commandName === "reaction") {
+          await handleReactionSlash(interaction);
+          return;
+        }
         const handled = await handleShopInteraction(interaction);
         if (!handled) {
           warn("bot", `Lệnh /${interaction.commandName} chưa có handler — đã trả lời chờ dựng`);
           await replyCommandNotReady(
             interaction,
             "bot",
-            "Hiện bot mới đang chạy: /huydon, /user, /ping (và /admin, /taodon cho quản trị).",
+            "Hiện bot mới đang chạy: /huydon, /user, /ping, /giveaway, /reaction (và /admin, /taodon cho quản trị).",
           );
         }
         return;
@@ -117,13 +132,16 @@ export function createShopBot(): Client {
     }
   });
 
-  // Pipeline messageCreate: prefix giveaway họ "p" TRƯỚC ->
+  // Pipeline messageCreate: prefix reaction GIF họ "p" TRƯỚC (đúng
+  // thứ tự bản cũ: reaction -> giveaway) -> prefix giveaway ->
   // autoresponder Ở CUỐI (tin @mention bot thuộc Chat AI nên engine
   // tự bỏ qua; tin của chính bot không bao giờ tự kích hoạt).
   client.on(Events.MessageCreate, async (message) => {
     try {
       if (!message.guild) return;
       if (client.user && message.author.id === client.user.id) return;
+      const consumedReaction = await handleReactionPrefixMessage(message);
+      if (consumedReaction) return;
       const consumed = await handleGiveawayPrefixMessage(message);
       if (consumed) return;
       await handleAutoresponderMessage(client, message);
