@@ -610,13 +610,18 @@ async function handlePayChooseButton(interaction: ButtonInteraction, code: strin
     if (order.payMethod !== "SEPAY") {
       await db.order.update({ where: { id: order.id }, data: { payMethod: "SEPAY" } });
     }
-    const qr = vietqrUrl(cfg, order.totalVnd, order.code);
+    // Số phải trả = tổng - giảm giá (webhook SePay khớp đúng số này).
+    const payableVnd = order.totalVnd - (order.discountVnd ?? 0n);
+    const qr = vietqrUrl(cfg, payableVnd, order.code);
     const emb = new EmbedBuilder()
       .setColor(BRAND_COLOR)
       .setTitle(`Thanh toán đơn ${order.code} — Chuyển khoản`)
       .setDescription(
         [
-          `Số tiền cần chuyển: **${formatVnd(order.totalVnd)}**`,
+          ...((order.discountVnd ?? 0n) > 0n
+            ? [`Tổng tiền: **${formatVnd(order.totalVnd)}**`, `Giảm giá: **−${formatVnd(order.discountVnd)}**`]
+            : []),
+          `Số tiền cần chuyển: **${formatVnd(payableVnd)}**`,
           `Ngân hàng: **${cfg.bankCode}** — Số tài khoản: **${cfg.bankAccount}**${cfg.bankHolder ? ` — Chủ TK: **${cfg.bankHolder}**` : ""}`,
           `Nội dung chuyển khoản (bắt buộc đúng): **${order.code}**`,
           order.expiresAt ? `⏰ Hạn thanh toán: **${formatVnDateTime(order.expiresAt)}**` : "",
@@ -636,7 +641,7 @@ async function handlePayChooseButton(interaction: ButtonInteraction, code: strin
       await interaction.editReply({ content: "Cổng USDT chưa sẵn sàng — thử QR ngân hàng hoặc chờ shop cấu hình." }).catch(() => {});
       return;
     }
-    const amountUsdt = usdtAmountFor(order.totalVnd, cfg.bntpay.rateVndPerUsdt);
+    const amountUsdt = usdtAmountFor(order.totalVnd - (order.discountVnd ?? 0n), cfg.bntpay.rateVndPerUsdt);
     if (amountUsdt < 1) {
       await interaction.editReply({ content: "Số tiền đơn nhỏ hơn mức tối thiểu 1 USDT của cổng — chọn QR ngân hàng nhé." }).catch(() => {});
       return;

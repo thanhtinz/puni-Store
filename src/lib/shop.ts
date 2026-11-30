@@ -12,6 +12,7 @@ import { decryptSecret, encryptSecret } from "./secret-box";
 import { makeOrderCode } from "./format";
 import { getPayConfig, payReady } from "./pay-config";
 import { creditSavingsForOrder } from "./savings";
+import { finalizeCouponForOrder, releaseCouponForOrder } from "./coupon";
 
 export type ShopErrorCode =
   | "INVALID_INPUT"
@@ -256,6 +257,9 @@ export async function cancelPendingOrder(db: PrismaClient, orderId: string): Pro
           where: { orderId, status: "RESERVED" },
           data: { status: "AVAILABLE", orderId: null },
         });
+        // MÃ GIẢM GIÁ: đơn huỷ -> trả lượt (redemption RESERVED ->
+        // RELEASED + discountVnd về 0) trong cùng transaction.
+        await releaseCouponForOrder(tx, orderId);
         return true;
       },
       { isolationLevel: "Serializable", maxWait: 10_000, timeout: 20_000 },
@@ -340,6 +344,10 @@ export async function deliverPaidOrder(db: PrismaClient, orderId: string): Promi
         // Đây là điểm chốt đơn DUY NHẤT của bot: poller giao mọi
         // đơn PAID (kể cả đơn Stock Sale) đều qua hàm này.
         const savingsCreditedVnd = await creditSavingsForOrder(tx, order);
+        // MÃ GIẢM GIÁ: đơn chốt tại đây -> chốt luôn lượt dùng của
+        // mã (redemption RESERVED -> USED) trong CÙNG transaction;
+        // CAS ở trên thắng 1 lần nên chốt lượt cũng đúng 1 lần.
+        await finalizeCouponForOrder(tx, orderId);
         return {
           orderId,
           orderCode: order.code,
@@ -377,6 +385,8 @@ export async function expireOrder(db: PrismaClient, orderId: string): Promise<bo
           where: { orderId, status: "RESERVED" },
           data: { status: "AVAILABLE", orderId: null },
         });
+        // MÃ GIẢM GIÁ: đơn hết hạn -> trả lượt như huỷ tay.
+        await releaseCouponForOrder(tx, orderId);
         return true;
       },
       { isolationLevel: "Serializable", maxWait: 10_000, timeout: 20_000 },

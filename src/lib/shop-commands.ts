@@ -39,6 +39,7 @@ import { renderSuccessInvoice } from "./invoice";
 import { error as logError } from "./logger";
 import {
   ShopError,
+  cancelPendingOrder,
   createPendingOrder,
   deliverPaidOrder,
   expireOrder,
@@ -48,6 +49,7 @@ import {
   type PendingOrderResult,
 } from "./shop";
 import { cancelOrderAndReleaseStock, releaseStockForOrder } from "./stock-sale";
+import { CouponError, applyCouponToOrder, normalizeCouponCode } from "./coupon";
 import { getPayConfig, vietqrUrl } from "./pay-config";
 import type { Client } from "discord.js";
 
@@ -73,6 +75,9 @@ export function buildShopCommands(): (SlashCommandBuilder | SlashCommandOptionsO
       )
       .addIntegerOption((o) =>
         o.setName("quantity").setDescription("Số lượng (mặc định 1)").setRequired(false).setMinValue(1).setMaxValue(MAX_QTY),
+      )
+      .addStringOption((o) =>
+        o.setName("coupon").setDescription("Mã giảm giá áp cho đơn (tuỳ chọn)").setRequired(false).setMaxLength(32),
       ),
     new SlashCommandBuilder()
       .setName("huydon")
@@ -85,6 +90,7 @@ export function buildShopCommands(): (SlashCommandBuilder | SlashCommandOptionsO
 
 function shopErrorText(err: unknown): string {
   if (err instanceof ShopError) return `❌ ${err.message}`;
+  if (err instanceof CouponError) return `❌ ${err.message}`;
   logError("shop", "Lỗi không lường trước", err);
   return "❌ Có lỗi xảy ra, thử lại sau ít phút nhé.";
 }
@@ -95,6 +101,7 @@ export async function renderOrderInvoice(
   lines: { name: string; qty: number; unitVnd: number }[],
   shopName?: string,
   at = new Date(),
+  discountVnd = 0,
 ): Promise<AttachmentBuilder | null> {
   try {
     const png = await renderSuccessInvoice({
@@ -102,7 +109,7 @@ export async function renderOrderInvoice(
       paidAt: at,
       methodLabel,
       lines,
-      discountVnd: 0,
+      discountVnd,
       status,
       shopName,
     });
@@ -122,15 +129,27 @@ export async function presentSepayPayment(args: {
   user: User;
   guildName?: string;
   result: PendingOrderResult;
+  // Mã giảm giá đã áp cho đơn (nếu có): DM hướng dẫn thanh toán
+  // phải hiện tổng gốc + số giảm + SỐ PHẢI TRẢ (tổng - giảm) và QR
+  // sinh theo số phải trả — webhook SePay cũng khớp đúng số này.
+  discount?: { code: string; discountVnd: bigint } | null;
 }): Promise<{ embed: EmbedBuilder; dmSent: boolean }> {
   const db = requirePrisma();
   const { result } = args;
   const cfg = await getPayConfig(db);
-  const qr = vietqrUrl(cfg, result.totalVnd, result.orderCode);
+  const discountVnd = args.discount?.discountVnd ?? 0n;
+  const payableVnd = result.totalVnd - discountVnd;
+  const qr = vietqrUrl(cfg, payableVnd, result.orderCode);
 
   const payLines = [
     `🧾 **Đơn ${result.orderCode} — ${result.productName} (${result.variantName}) x${result.quantity}**`,
-    `Số tiền cần chuyển: **${formatVnd(result.totalVnd)}**`,
+    ...(discountVnd > 0n
+      ? [
+          `Tổng tiền: **${formatVnd(result.totalVnd)}**`,
+          `Mã giảm giá ${args.discount?.code}: **−${formatVnd(discountVnd)}**`,
+        ]
+      : []),
+    `Số tiền cần chuyển: **${formatVnd(payableVnd)}**`,
     `Ngân hàng: **${cfg.bankCode}** — Số tài khoản: **${cfg.bankAccount}**${cfg.bankHolder ? ` — Chủ TK: **${cfg.bankHolder}**` : ""}`,
     `Nội dung chuyển khoản (bắt buộc đúng): **${result.orderCode}**`,
     `⏰ Hạn thanh toán: **${formatVnDateTime(result.expiresAt)}** — quá hạn đơn tự huỷ và kho được nhả lại.`,
@@ -170,7 +189,7 @@ const STATUS_LABEL: Record<string, string> = {
 type InvoiceSurfaceStatus = "success" | "failed" | "canceled";
 
 async function renderStoredInvoice(
-  order: { code: string; payMethod: string | null; createdAt: Date; paidAt: Date | null; items: { productName: string; variantName: string; quantity: number; priceVnd: bigint }[] },
+  order: { code: string; payMethod: string | null; createdAt: Date; paidAt: Date | null; discountVnd: bigint; items: { productName: string; variantName: string; quantity: number; priceVnd: bigint }[] },
   status: InvoiceSurfaceStatus,
 ): Promise<AttachmentBuilder | null> {
   const item = order.items[0];
@@ -181,6 +200,7 @@ async function renderStoredInvoice(
     item ? [{ name: `${item.productName} — ${item.variantName}`, qty: item.quantity, unitVnd: Number(item.priceVnd) }] : [],
     undefined,
     status === "success" ? (order.paidAt ?? new Date()) : order.createdAt,
+    Number(order.discountVnd ?? 0n),
   );
 }
 
@@ -321,6 +341,19 @@ async function handleTaodonCommand(interaction: ChatInputCommandInteraction): Pr
   }
   const productId = interaction.options.getString("product", true);
   const qty = interaction.options.getInteger("quantity") ?? 1;
+  // Mã giảm giá (tuỳ chọn): kiểm định dạng ngay tại đây; tính hợp
+  // lệ đầy đủ (hạn/lượt/tối thiểu) do lõi coupon kiểm LẠI lúc áp
+  // thật ở bước chọn gói. Mã đi theo customId của menu (đoạn 4).
+  const couponRaw = interaction.options.getString("coupon");
+  let couponCode = "";
+  if (couponRaw && couponRaw.trim()) {
+    const norm = normalizeCouponCode(couponRaw);
+    if (!norm) {
+      await interaction.reply({ content: "❌ Mã giảm giá không đúng định dạng (3–32 ký tự chữ/số, không dấu).", ephemeral: true });
+      return;
+    }
+    couponCode = norm;
+  }
   const db = requirePrisma();
   const products = await listCatalog(db);
   const product = products.find((p) => p.id === productId);
@@ -329,7 +362,7 @@ async function handleTaodonCommand(interaction: ChatInputCommandInteraction): Pr
     return;
   }
   const menu = new StringSelectMenuBuilder()
-    .setCustomId(`tdv:${customer.id}:${qty}`)
+    .setCustomId(`tdv:${customer.id}:${qty}:${couponCode}`)
     .setPlaceholder("Chọn gói")
     .addOptions(
       product.variants.slice(0, 25).map((v) => ({
@@ -340,7 +373,7 @@ async function handleTaodonCommand(interaction: ChatInputCommandInteraction): Pr
       })),
     );
   await interaction.reply({
-    content: `Tạo đơn **${product.name}** cho <@${customer.id}> — chọn gói:`,
+    content: `Tạo đơn **${product.name}** cho <@${customer.id}>${couponCode ? ` — mã giảm giá **${couponCode}** sẽ áp khi chọn gói` : ""} — chọn gói:`,
     components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)],
     ephemeral: true,
   });
@@ -352,8 +385,9 @@ async function handleTaodonCommand(interaction: ChatInputCommandInteraction): Pr
  *  nhận ẩn. Kiểm lại cổng staff ở bước này (bảo vệ nhiều lớp —
  *  menu là ephemeral của staff nhưng không dựa vào đó). */
 async function handleTaodonVariantMenu(interaction: StringSelectMenuInteraction): Promise<void> {
-  const [, buyerId, qtyRaw] = interaction.customId.split(":");
+  const [, buyerId, qtyRaw, couponRaw] = interaction.customId.split(":");
   const qty = Math.min(Math.max(parseInt(qtyRaw || "1", 10) || 1, 1), MAX_QTY);
+  const couponCode = couponRaw ? normalizeCouponCode(couponRaw) : null;
   const variantId = interaction.values[0];
   if (!(await isTaodonStaff(interaction))) {
     await interaction.reply({ content: TAODON_DENIED, ephemeral: true });
@@ -379,14 +413,43 @@ async function handleTaodonVariantMenu(interaction: StringSelectMenuInteraction)
       quantity: qty,
       payMethod: "SEPAY",
     });
+    // Mã giảm giá (nếu staff nhập): áp NGAY vào đơn vừa tạo bằng
+    // cùng lõi coupon của mặt khách. Áp không được -> HUỶ đơn vừa
+    // tạo (fail-closed: không để khách phải trả đủ tiền cho 1 đơn
+    // staff định giảm giá) + báo rõ lý do cho staff.
+    let discount: { code: string; discountVnd: bigint } | null = null;
+    if (couponCode) {
+      try {
+        // Role hiện tại của khách trong guild — lõi coupon dùng để
+        // kiểm eligibility của mã ROLE (không lấy được member thì
+        // mã ROLE bị từ chối fail-closed như mã không tồn tại).
+        let memberRoleIds: string[] | null = null;
+        if (interaction.guild) {
+          const member = await interaction.guild.members.fetch(buyer.id).catch(() => null);
+          if (member) memberRoleIds = [...member.roles.cache.keys()];
+        }
+        const applied = await applyCouponToOrder(db, { orderId: result.orderId, code: couponCode, memberRoleIds });
+        discount = { code: applied.couponCode, discountVnd: applied.discountVnd };
+      } catch (err) {
+        await cancelPendingOrder(db, result.orderId).catch(() => false);
+        await interaction.editReply({
+          content: `❌ Không áp được mã giảm giá **${couponCode}**: ${err instanceof CouponError ? err.message : "lỗi không xác định"} — đơn đã huỷ, chưa tạo đơn nào cho khách.`,
+          components: [],
+        });
+        return;
+      }
+    }
     const { dmSent } = await presentSepayPayment({
       user: buyer,
       guildName: interaction.guild?.name ?? undefined,
       result,
+      discount,
     });
+    const payable = result.totalVnd - (discount?.discountVnd ?? 0n);
     await interaction.editReply({
       content:
         `✅ Đã tạo đơn **${result.orderCode}** — ${result.productName} (${result.variantName}) x${result.quantity} — **${formatVnd(result.totalVnd)}** cho <@${buyer.id}>.` +
+        (discount ? ` Mã **${discount.code}** giảm **${formatVnd(discount.discountVnd)}** — khách cần trả **${formatVnd(payable)}**.` : "") +
         (dmSent
           ? " Hướng dẫn thanh toán đã gửi vào DM của khách."
           : " ⚠️ Không mở được DM của khách — báo khách mở DM hoặc xem đơn trong Mini App (lệnh /user)."),
