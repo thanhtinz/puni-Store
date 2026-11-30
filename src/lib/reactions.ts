@@ -82,7 +82,9 @@ async function buildReactionPayload(
   });
   const gif = await fetchReactionGif(reaction);
   if (!gif) return { content: `${text}\n(API GIF đang bận, chưa tải được ảnh — thử lại sau nhé 😅)` };
-  const embed = new EmbedBuilder().setColor(REACTION_COLOR).setImage(gif).setFooter({ text: "GIF · OtakuGIFs" });
+  // KHÔNG footer ghi nguồn GIF (lệnh Tín 2026-11-30: bỏ hẳn
+  // footer "GIF · OtakuGIFs" khỏi embed reaction).
+  const embed = new EmbedBuilder().setColor(REACTION_COLOR).setImage(gif);
   return { content: text, embeds: [embed] };
 }
 

@@ -564,14 +564,32 @@ export function resetReactionCooldowns(): void {
 
 type FetchLike = (url: string, init?: any) => Promise<any>;
 
-/** Lấy URL GIF ngẫu nhiên của một reaction. Lỗi mạng/timeout/API
- *  trả lạ → null (bot trả lời ngắn gọn, không crash). fetchImpl
- *  tiêm được để test. */
-export async function fetchReactionGif(
+/** Số lần gọi API tối đa cho 1 lần dùng lệnh: 1 lần đầu + tối đa
+ *  3 lần gọi lại khi API trả trùng GIF vừa dùng (xem dưới). */
+export const REACTION_GIF_MAX_FETCHES = 4;
+
+/** URL GIF gần nhất đã dùng cho từng reaction (in-memory). API
+ *  OtakuGIFs bốc ngẫu nhiên từ kho GIF khá nhỏ cho mỗi reaction
+ *  nên 2 lần gọi liên tiếp hoàn toàn có thể trả CÙNG một GIF (đã
+ *  đo sống từ VPS 2026-11-30: gọi kiss 8 lần liên tiếp có URL
+ *  lặp ở lần 3 và 5; không phải lỗi cache HTTP — response không
+ *  có header cache và bot đã gọi kèm cache "no-store"). Bot nhớ
+ *  URL vừa dùng của từng reaction: lần fetch mới trùng URL đó
+ *  thì fetch lại cho tới khi khác, để 2 lần dùng liên tiếp
+ *  không ra cùng một ảnh. */
+const lastGifUrlByReaction = new Map<string, string>();
+
+/** Xoá bộ nhớ GIF gần nhất — chỉ dùng cho test. */
+export function resetLastReactionGifs(): void {
+  lastGifUrlByReaction.clear();
+}
+
+/** Một lần gọi API lấy URL GIF của một reaction. Lỗi
+ *  mạng/timeout/API trả lạ → null. */
+async function fetchReactionGifOnce(
   reaction: string,
-  fetchImpl: FetchLike = globalThis.fetch as any,
+  fetchImpl: FetchLike,
 ): Promise<string | null> {
-  if (!REACTIONS[reaction]) return null;
   try {
     const res = await fetchImpl(
       `${REACTION_API_URL}?reaction=${encodeURIComponent(reaction)}&format=json`,
@@ -584,4 +602,29 @@ export async function fetchReactionGif(
   } catch {
     return null;
   }
+}
+
+/** Lấy URL GIF ngẫu nhiên của một reaction, tránh trùng URL vừa
+ *  dùng ngay trước đó cho cùng reaction đó (fetch lại tối đa
+ *  REACTION_GIF_MAX_FETCHES lần; vẫn trùng sau số lần đó thì
+ *  chấp nhận URL trùng; API lỗi giữa chừng thì dùng URL trùng
+ *  đã có thay vì mất ảnh). Lỗi ngay từ lần đầu → null (bot trả
+ *  lời ngắn gọn, không crash). fetchImpl tiêm được để test. */
+export async function fetchReactionGif(
+  reaction: string,
+  fetchImpl: FetchLike = globalThis.fetch as any,
+): Promise<string | null> {
+  if (!REACTIONS[reaction]) return null;
+  const last = lastGifUrlByReaction.get(reaction);
+  let duplicate: string | null = null;
+  for (let attempt = 0; attempt < REACTION_GIF_MAX_FETCHES; attempt++) {
+    const url = await fetchReactionGifOnce(reaction, fetchImpl);
+    if (!url) break;
+    if (url !== last) {
+      lastGifUrlByReaction.set(reaction, url);
+      return url;
+    }
+    duplicate = url;
+  }
+  return duplicate;
 }

@@ -4,7 +4,8 @@
 // đúng mẫu (tag/solo/hoa thường/mention), KHÔNG nuốt lệnh giveaway
 // họ "p" (pga...), prefix hỏng lùi về "p"; (3) chọn loại câu
 // tag/solo/self/bot + câu chữ kiss khớp nguyên văn bản cũ; (4)
-// cooldown 4s dùng chung; (5) fetch GIF: API ok -> URL, lỗi -> null;
+// cooldown 4s dùng chung; (5) fetch GIF: API ok -> URL, lỗi -> null,
+// (5b) chống trùng GIF liên tiếp: trùng URL vừa dùng -> fetch lại;
 // (6) khung lệnh /reaction đúng đăng ký bản cũ (option reaction
 // autocomplete bắt buộc + option user tuỳ chọn).
 import * as assert from "assert";
@@ -19,6 +20,8 @@ import {
   reactionCooldownRemaining,
   reactionKind,
   reactionText,
+  REACTION_GIF_MAX_FETCHES,
+  resetLastReactionGifs,
   resetReactionCooldowns,
 } from "../src/lib/reactions-core";
 import { buildReactionCommand } from "../src/lib/reactions";
@@ -97,6 +100,58 @@ async function main(): Promise<void> {
   };
   assert.strictEqual(await fetchReactionGif("kiss", badFetch as any), null);
   assert.strictEqual(await fetchReactionGif("khongco", okFetch as any), null);
+
+  /* (5b) Chống trùng GIF liên tiếp: API trả trùng URL vừa dùng
+   * thì bot fetch lại cho tới khi khác (lỗi Tín báo 2026-11-30:
+   * dùng 1 lệnh 2 lần liên tiếp ra cùng một ảnh). */
+  resetLastReactionGifs();
+  const urlA = "https://cdn.otakugifs.xyz/gifs/kiss/a.gif";
+  const urlB = "https://cdn.otakugifs.xyz/gifs/kiss/b.gif";
+  const seq = [urlA, urlA, urlA, urlB];
+  let seqCalls = 0;
+  const seqFetch = async () => {
+    const url = seq[Math.min(seqCalls, seq.length - 1)];
+    seqCalls++;
+    return { ok: true, json: async () => ({ url }) };
+  };
+  // Lần 1: chưa có trí nhớ -> nhận ngay urlA (1 lần gọi).
+  assert.strictEqual(await fetchReactionGif("kiss", seqFetch as any), urlA);
+  assert.strictEqual(seqCalls, 1);
+  // Lần 2: API trả trùng urlA 2 lần đầu rồi mới khác -> kết quả
+  // cuối phải là urlB, tổng 3 lần gọi trong lần dùng này.
+  assert.strictEqual(await fetchReactionGif("kiss", seqFetch as any), urlB);
+  assert.strictEqual(seqCalls, 4);
+  // API cứ trả mãi một URL: fetch đủ số lần tối đa rồi chấp nhận.
+  resetLastReactionGifs();
+  let sameCalls = 0;
+  const sameFetch = async () => {
+    sameCalls++;
+    return { ok: true, json: async () => ({ url: urlA }) };
+  };
+  assert.strictEqual(await fetchReactionGif("kiss", sameFetch as any), urlA);
+  assert.strictEqual(sameCalls, 1);
+  assert.strictEqual(await fetchReactionGif("kiss", sameFetch as any), urlA);
+  assert.strictEqual(sameCalls, 1 + REACTION_GIF_MAX_FETCHES);
+  // Trí nhớ theo TỪNG reaction: hug trả đúng chuỗi urlA của kiss
+  // vẫn được nhận ngay lần đầu (không bị coi là trùng).
+  let hugCalls = 0;
+  const hugFetch = async () => {
+    hugCalls++;
+    return { ok: true, json: async () => ({ url: urlA }) };
+  };
+  assert.strictEqual(await fetchReactionGif("hug", hugFetch as any), urlA);
+  assert.strictEqual(hugCalls, 1);
+  // Đang fetch lại mà API lỗi: dùng URL trùng đã có, không mất ảnh.
+  resetLastReactionGifs();
+  assert.strictEqual(await fetchReactionGif("kiss", sameFetch as any), urlA);
+  let flakyCalls = 0;
+  const flakyFetch = async () => {
+    flakyCalls++;
+    if (flakyCalls === 1) return { ok: true, json: async () => ({ url: urlA }) };
+    throw new Error("network");
+  };
+  assert.strictEqual(await fetchReactionGif("kiss", flakyFetch as any), urlA);
+  resetLastReactionGifs();
 
   /* (6) Khung lệnh /reaction */
   const json: any = buildReactionCommand().toJSON();
