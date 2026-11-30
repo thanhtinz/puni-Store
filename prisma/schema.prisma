@@ -1,0 +1,295 @@
+// Puni Store — schema RIÊNG, tối giản cho một bot store độc lập.
+// KHÔNG copy schema của bntshop: chỉ gồm các bảng bot này cần.
+// Database: Postgres riêng của Puni Store (xem DATABASE_URL trong .env).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Cấu hình động (token KHÔNG lưu ở đây — token chỉ ở .env) ----------
+model Setting {
+  key       String   @id
+  value     String
+  isSecret  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ---------- Khách hàng Discord ----------
+model DiscordUser {
+  id         String   @id // Discord user id
+  username   String
+  globalName String?
+  balanceVnd BigInt   @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  orders  Order[]
+  tickets Ticket[]
+}
+
+// ---------- Catalog ----------
+model Category {
+  id        String    @id @default(cuid())
+  name      String
+  slug      String    @unique
+  sortOrder Int       @default(0)
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  products  Product[]
+}
+
+model Product {
+  id          String    @id @default(cuid())
+  categoryId  String?
+  category    Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  name        String
+  slug        String    @unique
+  description String?
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  variants    Variant[]
+}
+
+model Variant {
+  id        String      @id @default(cuid())
+  productId String
+  product   Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name      String
+  priceVnd  BigInt
+  active    Boolean     @default(true)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  stock     StockItem[]
+  items     OrderItem[]
+
+  @@index([productId])
+}
+
+enum StockStatus {
+  AVAILABLE
+  RESERVED
+  SOLD
+  DISABLED
+}
+
+model StockItem {
+  id        String      @id @default(cuid())
+  variantId String
+  variant   Variant     @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  // Dữ liệu giao (tài khoản/key...) — lưu MÃ HOÁ bằng APP_ENC_KEY (xem src/lib/secret-box.ts)
+  dataEnc   String
+  status    StockStatus @default(AVAILABLE)
+  orderId   String?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@index([variantId, status])
+}
+
+// ---------- Đơn hàng ----------
+enum OrderStatus {
+  AWAITING_PAYMENT
+  PAID
+  DELIVERED
+  COMPLETED
+  CANCELED
+  REFUNDED
+}
+
+model Order {
+  id        String      @id @default(cuid())
+  code      String      @unique // vd PUNI100001 — sinh ở tầng ứng dụng
+  userId    String
+  user      DiscordUser @relation(fields: [userId], references: [id])
+  status    OrderStatus @default(AWAITING_PAYMENT)
+  totalVnd  BigInt      @default(0)
+  note      String?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  items     OrderItem[]
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model OrderItem {
+  id           String  @id @default(cuid())
+  orderId      String
+  order        Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variantId    String?
+  variant      Variant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  productName  String // snapshot lúc mua
+  variantName  String // snapshot lúc mua
+  priceVnd     BigInt // snapshot lúc mua
+  quantity     Int     @default(1)
+  deliveryData String? // dữ liệu đã giao (mã hoá nếu nhạy cảm)
+
+  @@index([orderId])
+}
+
+// ---------- Ticket (yêu cầu hỗ trợ trong DB) ----------
+enum TicketStatus {
+  OPEN
+  CLAIMED
+  CLOSED
+}
+
+model Ticket {
+  id        String        @id @default(cuid())
+  userId    String
+  user      DiscordUser   @relation(fields: [userId], references: [id])
+  subject   String
+  status    TicketStatus  @default(OPEN)
+  channelId String?       @unique // kênh Discord gắn với ticket (hệ DiscordTicket bên dưới)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  messages  TicketMessage[]
+
+  @@index([userId, status])
+}
+
+model TicketMessage {
+  id         String   @id @default(cuid())
+  ticketId   String
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId   String // Discord user id của người gửi
+  authorKind String // "user" | "staff" | "system"
+  content    String
+  createdAt  DateTime @default(now())
+
+  @@index([ticketId, createdAt])
+}
+
+// ---------- Ticket trên Discord (kênh riêng từng ticket) ----------
+model DiscordTicket {
+  id         String       @id @default(cuid())
+  guildId    String
+  channelId  String       @unique
+  openerId   String // Discord user id người mở
+  topic      String?
+  status     TicketStatus @default(OPEN)
+  claimedBy  String?
+  transcript String? // nội dung/đường dẫn transcript khi đóng
+  createdAt  DateTime     @default(now())
+  closedAt   DateTime?
+
+  @@index([guildId, status])
+  @@index([openerId, status])
+}
+
+// ---------- Giveaway ----------
+model Giveaway {
+  id          String          @id @default(cuid())
+  guildId     String
+  channelId   String
+  messageId   String?
+  prize       String
+  winnersCount Int            @default(1)
+  sponsor     String?
+  requirement String?
+  endsAt      DateTime
+  ended       Boolean         @default(false)
+  createdAt   DateTime        @default(now())
+  entries     GiveawayEntry[]
+
+  @@index([guildId, ended, endsAt])
+}
+
+model GiveawayEntry {
+  giveawayId String
+  giveaway   Giveaway @relation(fields: [giveawayId], references: [id], onDelete: Cascade)
+  userId     String // Discord user id
+  createdAt  DateTime @default(now())
+
+  @@id([giveawayId, userId])
+}
+
+// ---------- Autoresponder ----------
+enum MatchType {
+  EXACT
+  CONTAINS
+  PREFIX
+  REGEX
+  WILDCARD
+}
+
+model Autoresponder {
+  id        String    @id @default(cuid())
+  guildId   String
+  trigger   String
+  matchType MatchType @default(CONTAINS)
+  response  String
+  enabled   Boolean   @default(true)
+  priority  Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  logs      AutoresponderLog[]
+
+  @@index([guildId, enabled, priority])
+}
+
+model AutoresponderLog {
+  id          String         @id @default(cuid())
+  responderId String?
+  responder   Autoresponder? @relation(fields: [responderId], references: [id], onDelete: SetNull)
+  guildId     String
+  channelId   String
+  userId      String
+  createdAt   DateTime       @default(now())
+
+  @@index([responderId, createdAt])
+}
+
+// ---------- Boost ----------
+enum BoostJobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+  CANCELED
+}
+
+model BoostJob {
+  id            String         @id @default(cuid())
+  guildId       String // server được boost
+  requestedById String? // Discord user id người yêu cầu
+  boosts        Int            @default(1)
+  status        BoostJobStatus @default(QUEUED)
+  leaseOwner    String?
+  leaseExpiresAt DateTime?
+  heartbeatAt   DateTime?
+  attempts      Int            @default(0)
+  lastError     String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([status, createdAt])
+}
+
+enum BoostTokenStatus {
+  ALIVE
+  DEAD
+  COOLDOWN
+  DISABLED
+}
+
+model BoostToken {
+  id            String           @id @default(cuid())
+  tokenEnc      String // token MÃ HOÁ bằng APP_ENC_KEY — không bao giờ lưu thô
+  status        BoostTokenStatus @default(ALIVE)
+  slotsTotal    Int              @default(2)
+  slotsUsed     Int              @default(0)
+  lastCheckedAt DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@index([status])
+}
