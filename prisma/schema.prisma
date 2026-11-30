@@ -453,21 +453,33 @@ model TicketCounter {
 }
 
 // ---------- Giveaway ----------
+// Cơ chế đưa qua nguyên vẹn từ bot cũ (đợt 6): tham gia bằng REACTION
+// emoji "button" — entries KHÔNG lưu sẵn, lúc quay đọc reaction THẬT
+// trên tin (rời server/gỡ reaction = mất lượt). GiveawayEntry chỉ là
+// bản chụp entries tại lúc kết thúc, phục vụ reroll/audit sau đó.
 model Giveaway {
-  id          String          @id @default(cuid())
-  guildId     String
-  channelId   String
-  messageId   String?
-  prize       String
-  winnersCount Int            @default(1)
-  sponsor     String?
-  requirement String?
-  endsAt      DateTime
-  ended       Boolean         @default(false)
-  createdAt   DateTime        @default(now())
-  entries     GiveawayEntry[]
+  id             String          @id @default(cuid())
+  seq            Int             @unique @default(autoincrement()) // số "#N" cho lệnh prefix/slash như bản cũ
+  guildId        String
+  channelId      String
+  messageId      String?         @unique
+  prize          String
+  winnersCount   Int             @default(1)
+  sponsor        String?
+  requirement    String?
+  requiredRoleId String?
+  hostId         String
+  hostName       String?
+  status         String          @default("RUNNING") // RUNNING | ENDED
+  endsAt         DateTime
+  endedAt        DateTime?
+  winners        String          @default("[]") // JSON mảng Discord user id đã trúng (reroll cộng thêm)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  entries        GiveawayEntry[]
 
-  @@index([guildId, ended, endsAt])
+  @@index([status, endsAt])
+  @@index([guildId, status])
 }
 
 model GiveawayEntry {
@@ -479,26 +491,58 @@ model GiveawayEntry {
   @@id([giveawayId, userId])
 }
 
-// ---------- Autoresponder ----------
-enum MatchType {
-  EXACT
-  CONTAINS
-  PREFIX
-  REGEX
-  WILDCARD
+// Ban khỏi giveaway theo guild + user (khác hẳn ban moderation — lệnh
+// moderation đã bỏ ở bản cũ, ban giveaway vẫn giữ). Bị ban: reaction
+// bị gỡ ngay + không bao giờ trúng. Unban = xoá dòng (như bản cũ).
+model GiveawayBan {
+  id        String   @id @default(cuid())
+  guildId   String
+  userId    String
+  userName  String?
+  reason    String?
+  modId     String
+  createdAt DateTime @default(now())
+
+  @@unique([guildId, userId])
+  @@index([guildId])
 }
 
+// ---------- Autoresponder ----------
+// Cấu hình 100% ở Mini App (không lệnh quản lý trong Discord). Cấu
+// trúc JSON-in-text (triggers/responses/channelIds/roleIds) giữ đúng
+// hợp đồng ArConfig của bản cũ để trang Mini App dùng lại nguyên vẹn.
 model Autoresponder {
-  id        String    @id @default(cuid())
-  guildId   String
-  trigger   String
-  matchType MatchType @default(CONTAINS)
-  response  String
-  enabled   Boolean   @default(true)
-  priority  Int       @default(0)
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  logs      AutoresponderLog[]
+  id              String    @id @default(cuid())
+  guildId         String
+  name            String
+  enabled         Boolean   @default(true)
+  priority        Int       @default(0) // số càng cao càng thắng
+  matchType       String    @default("CONTAINS") // EXACT | CONTAINS | STARTS_WITH | ENDS_WITH | REGEX | ANY
+  triggers        String    @default("[]") // JSON [string]; ANY thì để trống
+  caseSensitive   Boolean   @default(false)
+  responses       String    @default("[]") // JSON [ArResponse]
+  randomResponse  Boolean   @default(false)
+  channelIds      String    @default("[]") // JSON [channelId]; rỗng = mọi kênh
+  ticketOnly      Boolean   @default(false) // chỉ kênh thuộc một DiscordTicket
+  roleIds         String    @default("[]") // JSON [roleId]; rỗng = mọi role
+  ignoreStaff     Boolean   @default(false)
+  ignoreBots      Boolean   @default(true)
+  perUserLimit    Int       @default(0) // trần lượt SENT / người; 0 = không giới hạn
+  cooldownSec     Int       @default(0) // giãn cách tối thiểu giữa 2 lượt SENT của cùng 1 người
+  activeFrom      String? // "HH:MM" giờ Asia/Ho_Chi_Minh; null = cả ngày
+  activeTo        String? // "HH:MM"; from > to = qua nửa đêm
+  maxTriggers     Int       @default(0) // trần tổng lượt SENT; 0 = không giới hạn
+  delaySec        Int       @default(0) // chờ trước khi gửi (engine cap 60) — đi qua hàng đợi bền Pending
+  deleteTrigger   Boolean   @default(false)
+  replyMode       Boolean   @default(false)
+  dmMode          Boolean   @default(false) // thắng replyMode
+  triggerCount    Int       @default(0) // tổng lượt SENT (tăng nguyên tử khi gửi thành công)
+  lastTriggeredAt DateTime?
+  createdBy       String    @default("")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  logs            AutoresponderLog[]
+  pending         AutoresponderPending[]
 
   @@index([guildId, enabled, priority])
 }
@@ -508,11 +552,48 @@ model AutoresponderLog {
   responderId String?
   responder   Autoresponder? @relation(fields: [responderId], references: [id], onDelete: SetNull)
   guildId     String
-  channelId   String
   userId      String
+  channelId   String
+  triggerText String         @default("") // từ khoá khớp + trích nội dung tin; "(menu)" khi chọn từ select menu
+  status      String         @default("SENT") // SENT | FAILED
+  error       String?
   createdAt   DateTime       @default(now())
 
   @@index([responderId, createdAt])
+  @@index([responderId, userId, createdAt])
+  @@index([guildId, createdAt])
+}
+
+// Hàng đợi BỀN cho delaySec: pick có delay ghi 1 dòng PENDING kèm
+// SNAPSHOT payload đã render chốt lúc pick; sweep 5s nhận việc bằng
+// CAS claimId; SENDING quá hạn 120s được nhận lại; responder bị tắt
+// lúc tới hạn -> SKIPPED; bị xoá -> cascade. Chuẩn: enqueue ->
+// "restart" -> SENT đúng 1 lần.
+model AutoresponderPending {
+  id            String        @id @default(cuid())
+  responderId   String
+  responder     Autoresponder @relation(fields: [responderId], references: [id], onDelete: Cascade)
+  guildId       String
+  channelId     String
+  userId        String
+  messageId     String // tin kích hoạt: replyMode bám vào đây, deleteTrigger xoá tin này
+  responseIndex Int
+  payload       String // JSON ArPayload đã render + chốt allowedMentions tại lúc pick
+  triggerText   String
+  replyMode     Boolean       @default(false)
+  dmMode        Boolean       @default(false)
+  deleteTrigger Boolean       @default(false)
+  deliverAt     DateTime
+  status        String        @default("PENDING") // PENDING | SENDING | SENT | FAILED | SKIPPED
+  claimId       String?
+  claimedAt     DateTime?
+  error         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([status, deliverAt])
+  @@index([responderId, status])
+  @@index([responderId, userId, status])
 }
 
 // ---------- Boost ----------

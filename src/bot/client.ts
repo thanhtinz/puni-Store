@@ -1,4 +1,4 @@
-import { Client, Events, GatewayIntentBits } from "discord.js";
+import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
 import { error, log, warn } from "../lib/logger";
 import { buildAdminCommand, handleAdminCommand } from "../lib/admin-command";
 import { attachClientDiagnostics, replyCommandNotReady, replyEphemeralSafe } from "../lib/interaction";
@@ -6,18 +6,37 @@ import { buildPingCommand, handlePing } from "../lib/ping";
 import { buildShopCommands, handleShopInteraction, startOrderPoller } from "../lib/shop-commands";
 import { handleStockInteraction, startStockPoller } from "../lib/stock-commands";
 import { startWebHeartbeat } from "../lib/web-bridge";
+import {
+  buildGiveawayCommand,
+  handleGiveawayInteraction,
+  handleGiveawayPrefixMessage,
+  handleGiveawayReactionAdd,
+  startGiveawayPoller,
+} from "../lib/giveaway";
+import { handleArSelectInteraction, handleAutoresponderMessage, startArPendingSweep } from "../lib/autoresponder";
 
 export const SHOP_COMMANDS = [
   buildPingCommand("ping", "Kiểm tra bot Puni Store còn sống"),
   buildAdminCommand(),
+  buildGiveawayCommand(),
   ...buildShopCommands(),
 ];
 
 /** Tạo client bot bán hàng: /ping + mặt khách /shop, /orders (lib/shop-commands)
- *  + poller giao đơn đã thanh toán / huỷ đơn hết hạn. */
+ *  + poller giao đơn đã thanh toán / huỷ đơn hết hạn + giveaway
+ *  (slash/prefix/reaction/poller) + autoresponder (cuối pipeline
+ *  messageCreate + sweep hàng đợi bền). */
 export function createShopBot(): Client {
   const client = new Client({
-    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
+    intents: [
+      GatewayIntentBits.Guilds,
+      GatewayIntentBits.GuildMessages,
+      GatewayIntentBits.MessageContent,
+      GatewayIntentBits.GuildMessageReactions,
+    ],
+    // Partials để reaction guard của giveaway vẫn chạy với tin chưa
+    // nằm trong cache (sau restart) — handler tự fetch khi cần.
+    partials: [Partials.Message, Partials.Reaction, Partials.User],
   });
 
   client.once(Events.ClientReady, (c) => {
@@ -26,6 +45,8 @@ export function createShopBot(): Client {
     log("bot", `Đăng nhập thành công: ${c.user.tag} — server: ${guilds}`);
     startOrderPoller(c);
     startStockPoller(c);
+    startGiveawayPoller(c);
+    startArPendingSweep(c);
     startWebHeartbeat(c, "shop", "bot");
   });
 
@@ -55,6 +76,10 @@ export function createShopBot(): Client {
           await handleAdminCommand(interaction);
           return;
         }
+        if (interaction.commandName === "giveaway") {
+          await handleGiveawayInteraction(interaction);
+          return;
+        }
         const handled = await handleShopInteraction(interaction);
         if (!handled) {
           warn("bot", `Lệnh /${interaction.commandName} chưa có handler — đã trả lời chờ dựng`);
@@ -67,6 +92,10 @@ export function createShopBot(): Client {
         return;
       }
       if (interaction.isButton() || interaction.isStringSelectMenu()) {
+        if (interaction.isStringSelectMenu()) {
+          const handledAr = await handleArSelectInteraction(interaction);
+          if (handledAr) return;
+        }
         const handledStock = await handleStockInteraction(interaction);
         if (handledStock) return;
         const handled = await handleShopInteraction(interaction);
@@ -79,6 +108,32 @@ export function createShopBot(): Client {
       if (interaction.isChatInputCommand() || interaction.isButton() || interaction.isStringSelectMenu()) {
         await replyEphemeralSafe(interaction, "❌ Có lỗi xảy ra, thử lại sau ít phút nhé.", "bot");
       }
+    }
+  });
+
+  // Pipeline messageCreate: prefix giveaway họ "p" TRƯỚC ->
+  // autoresponder Ở CUỐI (tin @mention bot thuộc Chat AI nên engine
+  // tự bỏ qua; tin của chính bot không bao giờ tự kích hoạt).
+  client.on(Events.MessageCreate, async (message) => {
+    try {
+      if (!message.guild) return;
+      if (client.user && message.author.id === client.user.id) return;
+      const consumed = await handleGiveawayPrefixMessage(message);
+      if (consumed) return;
+      await handleAutoresponderMessage(client, message);
+    } catch (err) {
+      error("bot", "MessageCreate pipeline lỗi ngoài dự kiến", err);
+    }
+  });
+
+  // Reaction guard giveaway: người bị ban / thiếu role bắt buộc bị
+  // gỡ reaction tham gia ngay khi thả.
+  client.on(Events.MessageReactionAdd, async (reaction, user) => {
+    try {
+      if (reaction.partial) await reaction.fetch().catch(() => {});
+      await handleGiveawayReactionAdd(reaction, user);
+    } catch (err) {
+      warn("bot", `MessageReactionAdd lỗi: ${err instanceof Error ? err.message : String(err)}`);
     }
   });
 

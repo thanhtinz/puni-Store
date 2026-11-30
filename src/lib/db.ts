@@ -16,6 +16,9 @@ export function requirePrisma(): PrismaClient {
   return prisma;
 }
 
+/** Kiểu client DB cho các hàm nhận db qua tham số (test truyền DB giả). */
+export type DbClient = PrismaClient;
+
 export async function disconnectPrisma(): Promise<void> {
   if (prisma) await prisma.$disconnect();
 }
