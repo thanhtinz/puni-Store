@@ -1,6 +1,7 @@
 // Entry point bot ticket Puni Store: `npm run bot:ticket`
 // Bot ticket là app Discord RIÊNG (token riêng ở TICKET_BOT_TOKEN), process riêng —
 // không dùng chung token với bot bán hàng. Thiếu token -> báo rõ và thoát 0.
+import "../lib/tz";
 import { Client, Events, GatewayIntentBits } from "discord.js";
 import { getConfig } from "../lib/env";
 import { error, log, warn } from "../lib/logger";

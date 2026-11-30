@@ -1,6 +1,7 @@
 // Entry point bot bán hàng Puni Store: `npm run bot`
 // Nguyên tắc an toàn: thiếu token -> báo rõ và thoát 0 (không crash loop);
 // token sai -> báo lỗi và thoát 1, KHÔNG tự đăng nhập lại vô hạn.
+import "../lib/tz";
 import { getConfig } from "../lib/env";
 import { error, log, warn } from "../lib/logger";
 import { registerCommands } from "../lib/register-commands";

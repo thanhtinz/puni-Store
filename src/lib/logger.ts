@@ -1,7 +1,10 @@
+import { formatVnLogStamp } from "./format";
+
 export type LogLevel = "info" | "warn" | "error";
 
+/** Giờ log = giờ Việt Nam (Asia/Ho_Chi_Minh), khớp mọi hiển thị của bot. */
 function stamp(): string {
-  return new Date().toISOString();
+  return formatVnLogStamp(new Date());
 }
 
 export function log(scope: string, msg: string): void {

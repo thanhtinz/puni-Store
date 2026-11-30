@@ -4,6 +4,7 @@
 // - BOOST_WORKER_ENABLED != true -> báo rõ, thoát 0.
 // - Bật thật: vòng lặp chỉ ĐẾM job QUEUED và ghi log (không đổi trạng thái job),
 //   để kiểm chứng kết nối DB trước khi viết executor boost ở đợt sau.
+import "../lib/tz";
 import { getConfig } from "../lib/env";
 import { disconnectPrisma, requirePrisma } from "../lib/db";
 import { error, log } from "../lib/logger";
