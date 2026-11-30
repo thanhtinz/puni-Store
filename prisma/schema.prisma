@@ -26,12 +26,18 @@ model DiscordUser {
   username   String
   globalName String?
   balanceVnd BigInt   @default(0)
+  // TIỀN TIẾT KIỆM (Tín chốt 2026-11-30, thay cashback đã bỏ): mỗi
+  // đơn chốt có giảm giá -> số tiền ĐƯỢC GIẢM cộng vào đây (xem
+  // SavingsLog + src/lib/savings.ts). Sau này có shop tiết kiệm
+  // trên Mini App /user cho khách tiêu số này.
+  savingsVnd BigInt   @default(0)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
   orders      Order[]
   tickets     Ticket[]
   balanceLogs BalanceLog[]
+  savingsLogs SavingsLog[]
 }
 
 // ---------- Catalog ----------
@@ -116,6 +122,11 @@ model Order {
   user      DiscordUser @relation(fields: [userId], references: [id])
   status    OrderStatus @default(AWAITING_PAYMENT)
   totalVnd  BigInt      @default(0)
+  // Số tiền ĐƯỢC GIẢM của đơn (mã giảm/VIP/... — bề mặt ghi do các
+  // đợt bán hàng quyết định; hạ tầng chốt 2026-11-30: mặc định 0).
+  // Khi đơn được CHỐT (giao thành công) mà discountVnd > 0 thì đúng
+  // số này cộng vào TIỀN TIẾT KIỆM của khách (SavingsLog).
+  discountVnd BigInt    @default(0)
   note      String?
   // Thanh toán trực tiếp từng đơn (KHÔNG có số dư/ví): đơn AWAITING_PAYMENT
   // giữ kho RESERVED tới expiresAt; tiền về được xác nhận qua webhook cổng
@@ -143,6 +154,7 @@ model Order {
   items     OrderItem[]
   stockOrder StockOrder?
   stockPickLogs StockPickLog[]
+  savingsLogs SavingsLog[]
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
@@ -390,6 +402,29 @@ model BalanceLog {
   @@index([userId, createdAt])
 }
 
+// ---------- Sổ TIỀN TIẾT KIỆM (Tín chốt 2026-11-30) ----------
+// Thay cơ chế cashback đã bỏ: khách dùng mã giảm -> số tiền được
+// giảm KHÔNG mất đi mà thành "tiền tiết kiệm" (DiscordUser.savingsVnd),
+// sau này tiêu ở shop tiết kiệm trên Mini App /user.
+// Sổ cái append-only như BalanceLog: mỗi đơn tối đa 2 dòng —
+// 1 CREDIT (+discountVnd, ghi khi đơn được chốt/giao) và, nếu đơn
+// sau đó bị REFUNDED, 1 REFUND (-discountVnd, trừ lại đúng 1 lần).
+// @@unique([orderId, kind]) là chốt idempotent ở mức DB: cộng/trừ
+// 2 lần cho cùng 1 đơn là bất khả thi, kể cả poller chạy lặp.
+model SavingsLog {
+  id        String      @id @default(cuid())
+  userId    String
+  user      DiscordUser @relation(fields: [userId], references: [id])
+  orderId   String
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  kind      String      @default("CREDIT") // CREDIT | REFUND
+  amountVnd BigInt // CREDIT = dương (số được giảm); REFUND = âm (trừ lại)
+  createdAt DateTime    @default(now())
+
+  @@unique([orderId, kind])
+  @@index([userId, createdAt])
+}
+
 // ---------- Ticket (yêu cầu hỗ trợ trong DB) ----------
 enum TicketStatus {
   OPEN
@@ -477,6 +512,7 @@ model Giveaway {
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
   entries        GiveawayEntry[]
+  joins          GiveawayJoin[]
 
   @@index([status, endsAt])
   @@index([guildId, status])
@@ -489,6 +525,25 @@ model GiveawayEntry {
   createdAt  DateTime @default(now())
 
   @@id([giveawayId, userId])
+}
+
+// Tham gia giveaway từ Mini App /user (Tín lệnh 2026-11-30): phía
+// web ghi 1 dòng khi khách bấm tham gia trong app (source mặc định
+// 'APP'). Lúc quay, pool = reaction trên tin Discord ∪ bảng này
+// (khử trùng theo userId — 1 người 1 suất dù vào cả 2 đường);
+// điều kiện ban + role bắt buộc áp cho cả 2 nguồn như nhau.
+// GiveawayEntry (snapshot lúc kết thúc) vẫn là nguồn cho reroll +
+// lịch sử, và snapshot gồm cả người vào từ app.
+model GiveawayJoin {
+  id         String   @id @default(cuid())
+  giveawayId String
+  giveaway   Giveaway @relation(fields: [giveawayId], references: [id], onDelete: Cascade)
+  userId     String // Discord user id
+  source     String   @default("APP")
+  createdAt  DateTime @default(now())
+
+  @@unique([giveawayId, userId])
+  @@index([giveawayId])
 }
 
 // Ban khỏi giveaway theo guild + user (khác hẳn ban moderation — lệnh

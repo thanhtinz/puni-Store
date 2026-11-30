@@ -83,6 +83,18 @@ export async function collectGiveawayEntries(message: { reactions?: { cache?: un
   return [...out];
 }
 
+/** Gộp pool tham gia giveaway từ 2 nguồn: reaction trên tin Discord
+ *  + join từ Mini App (bảng GiveawayJoin). Khử trùng theo userId —
+ *  1 người chỉ tính 1 suất dù vào cả 2 đường. Ban + role bắt buộc
+ *  KHÔNG lọc ở đây: chúng áp sau trên pool gộp này (pickWinners loại
+ *  ban, filterByRequiredRole lọc role) cho cả 2 nguồn như nhau. */
+export function mergeGiveawayEntries(reactionIds: string[], appJoinIds: string[]): string[] {
+  const out = new Set<string>();
+  for (const id of reactionIds) if (id) out.add(id);
+  for (const id of appJoinIds) if (id) out.add(id);
+  return [...out];
+}
+
 export const GIVEAWAY_MAX_MS = 30 * 24 * 3600 * 1000; // tối đa 30 ngày
 const UNIT_MS: Record<string, number> = { s: 1000, m: 60_000, h: 3600_000, d: 86400_000 };
 

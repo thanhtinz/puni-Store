@@ -11,6 +11,7 @@ import type { PrismaClient } from "@prisma/client";
 import { decryptSecret, encryptSecret } from "./secret-box";
 import { makeOrderCode } from "./format";
 import { getPayConfig, payReady } from "./pay-config";
+import { creditSavingsForOrder } from "./savings";
 
 export type ShopErrorCode =
   | "INVALID_INPUT"
@@ -273,6 +274,9 @@ export interface DeliverResult {
   quantity: number;
   totalVnd: bigint;
   deliveryItems: string[];
+  // Tiền tiết kiệm đã cộng cho khách ở lần chốt này (0n nếu đơn
+  // không giảm giá) — xem src/lib/savings.ts.
+  savingsCreditedVnd: bigint;
 }
 
 /**
@@ -329,6 +333,13 @@ export async function deliverPaidOrder(db: PrismaClient, orderId: string): Promi
             },
           });
         }
+        // TIỀN TIẾT KIỆM: đơn đã chốt tại đây (CAS PAID -> DELIVERED
+        // ở trên chỉ 1 transaction thắng) — cộng đúng số tiền được
+        // giảm của đơn vào savingsVnd của khách TRONG CÙNG
+        // transaction này (idempotent theo orderId, xem savings.ts).
+        // Đây là điểm chốt đơn DUY NHẤT của bot: poller giao mọi
+        // đơn PAID (kể cả đơn Stock Sale) đều qua hàm này.
+        const savingsCreditedVnd = await creditSavingsForOrder(tx, order);
         return {
           orderId,
           orderCode: order.code,
@@ -338,6 +349,7 @@ export async function deliverPaidOrder(db: PrismaClient, orderId: string): Promi
           quantity: reserved.length,
           totalVnd: order.totalVnd,
           deliveryItems: deliveryPlain,
+          savingsCreditedVnd,
         };
       },
       { isolationLevel: "Serializable", maxWait: 10_000, timeout: 20_000 },

@@ -2,9 +2,11 @@
 // bán hàng:
 //  - /giveaway (slash) + prefix họ "p" (pga/prerollga/plistga/
 //    pendga/pdelga/pbanga/punbanga/peditga) dùng CHUNG một lõi.
-//  - Tham gia bằng REACTION emoji "button" (đọc gộp 🎉 đời cũ);
+//  - Tham gia bằng REACTION emoji "button" (đọc gộp 🎉 đời cũ)
+//    HOẶC từ Mini App /user (bảng GiveawayJoin); pool quay = gộp 2
+//    nguồn, khử trùng — ban + role bắt buộc áp cho cả 2 như nhau;
 //    người bị ban / thiếu role bắt buộc bị gỡ reaction ngay khi thả.
-//  - Poller quét giveaway tới hạn -> quay từ reaction THẬT, sửa
+//  - Poller quét giveaway tới hạn -> quay từ pool gộp, sửa
 //    embed tại chỗ sang bản kết thúc, REPLY chúc mừng vào tin.
 //  - Xác nhận tạo: slash = ephemeral; prefix = DM người tạo (kể cả
 //    lỗi) — không bao giờ reply công khai ra kênh.
@@ -33,6 +35,7 @@ import {
   collectGiveawayEntries,
   giveawayEmojiMatches,
   giveawayWinnersOf,
+  mergeGiveawayEntries,
   parseGiveawayDuration,
   parseGiveawayPrefixCommand,
   pickWinners,
@@ -142,6 +145,26 @@ export async function snapshotGiveawayEntries(id: string, entries: string[], db:
 export async function getSnapshottedEntries(id: string, db: DbClient = requirePrisma()): Promise<string[]> {
   const rows = await db.giveawayEntry.findMany({ where: { giveawayId: id }, select: { userId: true } });
   return rows.map((r) => r.userId);
+}
+
+/** User đã tham gia giveaway qua Mini App (bảng GiveawayJoin — phía
+ *  web ghi khi khách bấm tham gia trong /user). */
+export async function getAppJoinUserIds(giveawayId: string, db: DbClient = requirePrisma()): Promise<string[]> {
+  const rows = await db.giveawayJoin.findMany({ where: { giveawayId }, select: { userId: true } });
+  return rows.map((r) => r.userId);
+}
+
+/** Pool tham gia ĐẦY ĐỦ của 1 giveaway: reaction thật trên tin ∪
+ *  join từ Mini App, khử trùng theo userId (mergeGiveawayEntries).
+ *  Tin Discord bị xoá (msg null) thì pool chỉ còn nguồn app — người
+ *  vào từ app không mất suất vì tin mất. Ban + role bắt buộc áp SAU
+ *  bước này trên pool gộp (như cũ) cho cả 2 nguồn như nhau. Lỗi đọc
+ *  DB thì NÉM ra (fail-closed): thà hoãn quay còn hơn quay thiếu
+ *  người của một nguồn. */
+export async function collectAllGiveawayEntries(g: GiveawayRow, msg: Message | null, db: DbClient = requirePrisma()): Promise<string[]> {
+  const reactionIds = msg ? await collectGiveawayEntries(msg as unknown as { reactions?: { cache?: unknown } }) : [];
+  const appIds = await getAppJoinUserIds(g.id, db);
+  return mergeGiveawayEntries(reactionIds, appIds);
 }
 
 export async function banFromGiveaways(data: {
@@ -271,8 +294,8 @@ async function filterByRequiredRole(client: Client, g: GiveawayRow, entries: str
 export async function endGiveawayFlow(client: Client, g: GiveawayRow, db: DbClient = requirePrisma()): Promise<boolean> {
   if (g.status !== "RUNNING") return false;
   const msg = await fetchGiveawayMessage(client, g);
-  let entries: string[] = [];
-  if (msg) entries = await collectGiveawayEntries(msg as unknown as { reactions?: { cache?: unknown } });
+  // Pool gộp 2 nguồn: reaction trên tin + join từ Mini App.
+  let entries = await collectAllGiveawayEntries(g, msg, db);
   const banned = await bannedIdSet(g.guildId, db);
   entries = await filterByRequiredRole(client, g, entries);
   const winners = pickWinners(entries, { count: g.winnersCount, bannedIds: banned });
@@ -301,7 +324,7 @@ export async function rerollGiveawayFlow(client: Client, g: GiveawayRow, count: 
   let entries = await getSnapshottedEntries(g.id, db);
   if (!entries.length) {
     const msg = await fetchGiveawayMessage(client, g);
-    if (msg) entries = await collectGiveawayEntries(msg as unknown as { reactions?: { cache?: unknown } });
+    entries = await collectAllGiveawayEntries(g, msg, db);
     if (entries.length) await snapshotGiveawayEntries(g.id, entries, db).catch(() => {});
   }
   entries = await filterByRequiredRole(client, g, entries);
@@ -324,10 +347,14 @@ export async function rerollGiveawayFlow(client: Client, g: GiveawayRow, count: 
 }
 
 /** Gỡ user khỏi mọi giveaway đang chạy của guild (khi bị ban):
- *  gỡ reaction tham gia của họ trên từng tin giveaway. */
+ *  gỡ reaction tham gia của họ trên từng tin giveaway + xoá dòng
+ *  join từ Mini App của họ — 2 nguồn gỡ như nhau. (Lớp bảo vệ thật
+ *  vẫn là bannedIdSet lúc quay: dù còn sót dòng nào, người bị ban
+ *  cũng không bao giờ trúng.) */
 export async function removeUserFromRunningGiveaways(client: Client, guildId: string, userId: string, db: DbClient = requirePrisma()): Promise<void> {
   const running = await db.giveaway.findMany({ where: { guildId, status: "RUNNING" } });
   for (const g of running) {
+    await db.giveawayJoin.deleteMany({ where: { giveawayId: g.id, userId } }).catch(() => {});
     const msg = await fetchGiveawayMessage(client, g);
     if (!msg) continue;
     for (const reaction of [...msg.reactions.cache.values()]) {

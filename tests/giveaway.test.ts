@@ -15,6 +15,7 @@ function makeFakeDb() {
   const giveaways: any[] = [];
   const entries: any[] = [];
   const bans: any[] = [];
+  const joins: any[] = [];
   const matchWhere = (row: any, where: any): boolean =>
     Object.entries(where || {}).every(([k, v]) => {
       if (v && typeof v === "object" && "lte" in (v as any)) return row[k] <= (v as any).lte;
@@ -77,7 +78,15 @@ function makeFakeDb() {
       findMany: async ({ where }: any) => bans.filter((b) => b.guildId === where.guildId),
       findUnique: async ({ where }: any) => bans.find((b) => b.guildId === where.guildId_userId.guildId && b.userId === where.guildId_userId.userId) ?? null,
     },
-    _state: { giveaways, entries, bans },
+    giveawayJoin: {
+      findMany: async ({ where }: any) => joins.filter((j) => j.giveawayId === where.giveawayId),
+      deleteMany: async ({ where }: any) => {
+        let count = 0;
+        for (let i = joins.length - 1; i >= 0; i--) if (joins[i].giveawayId === where.giveawayId && joins[i].userId === where.userId) { joins.splice(i, 1); count++; }
+        return { count };
+      },
+    },
+    _state: { giveaways, entries, bans, joins },
   };
   return db;
 }
@@ -92,6 +101,7 @@ function fakeReaction(emoji: any, userIds: string[]) {
         const page = userIds.slice(start, start + limit);
         return { size: page.length, values: () => page.map((id) => ({ id, bot: id === "bot1" })) };
       },
+      remove: async (_id: string) => ({}),
     },
   };
 }
@@ -226,6 +236,67 @@ async function main(): Promise<void> {
   assert.strictEqual(await lib.unbanFromGiveaways("G1", "u3", db as any), true);
   assert.strictEqual((await lib.bannedIdSet("G1", db as any)).size, 0);
   console.log("PASS giveaway: CAS kết thúc 1 bên thắng, snapshot + reroll loại trúng/ban, ban/unban đúng");
+
+  // --- Pool GỘP 2 nguồn: reaction + join từ Mini App ---
+  assert.deepStrictEqual(core.mergeGiveawayEntries(["a", "b"], ["b", "c"]), ["a", "b", "c"], "gộp 2 nguồn khử trùng theo userId");
+  assert.deepStrictEqual(core.mergeGiveawayEntries([], ["x"]), ["x"]);
+  assert.deepStrictEqual(core.mergeGiveawayEntries(["x"], []), ["x"]);
+
+  // Giveaway #2: role bắt buộc R1. Reaction: r1 (có role), r2 (thiếu
+  // role). App join: r2 (trùng với reaction), a1 (có role), a2 (có
+  // role nhưng BỊ BAN), a3 (thiếu role). Pool gộp sau lọc role =
+  // {r1, a1, a2}; winners (trần 10) loại ban -> đúng {r1, a1}.
+  const g2 = await lib.createGiveawayRecord(
+    { guildId: "G1", channelId: "C2", messageId: "M2", prize: "VIP", winnersCount: 10, requiredRoleId: "R1", hostId: "host1", endsAt: new Date(Date.now() - 1000) },
+    db as any,
+  );
+  (db as any)._state.joins.push(
+    { giveawayId: g2.id, userId: "r2", source: "APP" },
+    { giveawayId: g2.id, userId: "a1", source: "APP" },
+    { giveawayId: g2.id, userId: "a2", source: "APP" },
+    { giveawayId: g2.id, userId: "a3", source: "APP" },
+  );
+  await lib.banFromGiveaways({ guildId: "G1", userId: "a2", modId: "mod1" }, db as any);
+  const roleOf: Record<string, boolean> = { r1: true, r2: false, a1: true, a2: true, a3: false };
+  const btnReaction2 = fakeReaction({ id: core.GIVEAWAY_EMOJI_ID, name: "button" }, ["r1", "r2", "bot1"]);
+  const cache2 = new Map<string, any>([["k1", btnReaction2]]);
+  const msgObj2: any = {
+    id: "M2",
+    reactions: { cache: cache2 },
+    edit: async (opts: any) => { sentEdits.push(opts); return msgObj2; },
+    reply: async (opts: any) => { sentReplies.push(opts); return {}; },
+  };
+  const fakeGuild2: any = {
+    members: {
+      fetch: async (id: string) => ({ id, roles: { cache: { has: (rid: string) => rid === "R1" && !!roleOf[id] } } }),
+    },
+  };
+  const fakeClient2: any = {
+    channels: { fetch: async () => ({ isTextBased: () => true, messages: { fetch: async () => msgObj2 } }) },
+    guilds: { fetch: async () => fakeGuild2 },
+  };
+  // collectAll: tin còn -> gộp đủ 2 nguồn; tin mất (null) -> chỉ nguồn app
+  const poolAll = await lib.collectAllGiveawayEntries(g2 as any, msgObj2, db as any);
+  assert.deepStrictEqual([...poolAll].sort(), ["a1", "a2", "a3", "r1", "r2"], "pool gộp = reaction ∪ app, khử trùng (r2 tính 1 lần, trừ bot)");
+  const poolAppOnly = await lib.collectAllGiveawayEntries(g2 as any, null, db as any);
+  assert.deepStrictEqual([...poolAppOnly].sort(), ["a1", "a2", "a3", "r2"], "tin mất -> pool chỉ còn nguồn app");
+  const ended2 = await lib.endGiveawayFlow(fakeClient2, g2, db as any);
+  assert.strictEqual(ended2, true);
+  const after2 = await lib.getGiveawayBySeq("G1", 2, db as any);
+  const winners2 = core.giveawayWinnersOf(after2!);
+  assert.deepStrictEqual([...winners2].sort(), ["a1", "r1"], "winners = có role + không ban, gộp cả 2 nguồn (a2 ban, r2/a3 thiếu role đều loại)");
+  const snap2 = await lib.getSnapshottedEntries(g2.id, db as any);
+  assert.deepStrictEqual([...snap2].sort(), ["a1", "a2", "r1"], "snapshot gồm cả người vào từ app (sau lọc role, gồm a2 bị ban như hành vi cũ)");
+  // Ban 1 người đang có join ở giveaway ĐANG CHẠY -> dòng join bị gỡ
+  const g3 = await lib.createGiveawayRecord(
+    { guildId: "G1", channelId: "C3", messageId: "M3", prize: "X", winnersCount: 1, hostId: "host1", endsAt: new Date(Date.now() + 60_000) },
+    db as any,
+  );
+  (db as any)._state.joins.push({ giveawayId: g3.id, userId: "a9", source: "APP" });
+  await lib.banFromGiveaways({ guildId: "G1", userId: "a9", modId: "mod1" }, db as any);
+  await lib.removeUserFromRunningGiveaways(fakeClient2, "G1", "a9", db as any);
+  assert.deepStrictEqual(await lib.getAppJoinUserIds(g3.id, db as any), [], "ban -> join app ở giveaway đang chạy bị gỡ ngay");
+  console.log("PASS giveaway: pool gộp reaction + app (trùng 1 suất, ban/role áp cả 2 nguồn), snapshot gồm nguồn app");
 
   console.log("\nALL GIVEAWAY TESTS PASS");
 }
