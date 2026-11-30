@@ -1,24 +1,23 @@
-// Lõi bán hàng Puni Store — toàn bộ thao tác tiền/kho nằm ở đây, handler Discord chỉ gọi vào.
-// Luật fail-closed (Bộ luật khi code):
-//  - Trừ tiền + trừ kho + tạo đơn chạy trong MỘT transaction Serializable: bất kỳ lớp nào
-//    trượt (thiếu dư, thiếu kho, variant tắt...) là rollback toàn bộ — không đơn dở, không trừ nửa vời.
-//  - Trừ số dư bằng updateMany có điều kiện balanceVnd >= total (điều kiện nằm trong WHERE,
-//    DB tự khoá dòng) — không đọc số dư rồi trừ ở tầng ứng dụng.
-//  - Chiếm kho bằng updateMany có điều kiện status = AVAILABLE: 2 người mua cùng lúc thì
-//    đúng 1 người chiếm được StockItem, không bao giờ giao trùng.
-//  - Không có nhánh "lỗi thì vẫn giao hàng / vẫn cộng tiền": lỗi là ném ShopError và dừng.
+// Lõi bán hàng Puni Store — THANH TOÁN TRỰC TIẾP từng đơn, KHÔNG số dư/ví.
+// Luồng (đúng cơ chế bot cũ):
+//   chọn hàng -> tạo đơn AWAITING_PAYMENT + giữ kho RESERVED có hết hạn
+//   -> khách chuyển khoản theo mã đơn -> tiền về được xác nhận (webhook cổng
+//      hoặc admin xác nhận trong Mini App) -> đơn PAID -> poller giao hàng.
+//   Quá hạn chưa trả -> CANCELED + nhả kho về AVAILABLE.
+// Luật fail-closed: chưa PAID thì KHÔNG giao; giao bằng CAS PAID -> DELIVERED
+// trong 1 transaction Serializable nên không bao giờ giao trùng; giữ/nhả kho
+// đều bằng updateMany có điều kiện trạng thái — lỗi là rollback toàn bộ.
 import type { PrismaClient } from "@prisma/client";
 import { decryptSecret, encryptSecret } from "./secret-box";
 import { makeOrderCode } from "./format";
+import { getPayConfig, payReady } from "./pay-config";
 
 export type ShopErrorCode =
   | "INVALID_INPUT"
-  | "USER_NOT_FOUND"
   | "VARIANT_NOT_FOUND"
   | "VARIANT_INACTIVE"
-  | "INSUFFICIENT_BALANCE"
   | "OUT_OF_STOCK"
-  | "BALANCE_WOULD_GO_NEGATIVE";
+  | "PAY_NOT_CONFIGURED";
 
 export class ShopError extends Error {
   code: ShopErrorCode;
@@ -90,151 +89,257 @@ export async function getProductDetail(db: PrismaClient, productId: string): Pro
   return all.find((p) => p.id === productId) ?? null;
 }
 
-export interface PurchaseResult {
+// ---------- Tạo đơn chờ thanh toán + giữ kho ----------
+
+export interface PendingOrderResult {
+  orderId: string;
   orderCode: string;
   productName: string;
   variantName: string;
   quantity: number;
   unitVnd: bigint;
   totalVnd: bigint;
-  balanceAfter: bigint;
-  /** Dữ liệu stock đã giải mã để giao cho khách — mỗi phần tử là 1 StockItem. */
-  deliveryItems: string[];
+  expiresAt: Date;
 }
 
-/**
- * Mua hàng bằng số dư. Toàn bộ trong 1 transaction Serializable.
- * Thứ tự lớp bảo vệ: validate đầu vào → variant tồn tại + active + product active →
- * chiếm kho (điều kiện AVAILABLE) → trừ tiền (điều kiện đủ dư) → tạo đơn DELIVERED + sổ cái.
- * Chiếm kho trước trừ tiền để ca tranh kho fail sớm; rollback lo phần còn lại.
- */
-export async function purchase(
-  db: PrismaClient,
-  input: { userId: string; username: string; globalName?: string | null; variantId: string; quantity: number },
-): Promise<PurchaseResult> {
-  // Serializable có thể bị Postgres huỷ 1 phía khi 2 giao dịch tranh cùng kho (P2034).
-  // Thử lại tối đa 3 lần: lần chạy lại sẽ thấy kho/số dư MỚI và fail-closed đúng lý do
-  // (OUT_OF_STOCK / INSUFFICIENT_BALANCE) thay vì lộ lỗi thô của DB cho khách.
+async function withSerializableRetry<T>(fn: () => Promise<T>): Promise<T> {
   let lastErr: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      return await attemptPurchase(db, input);
+      return await fn();
     } catch (err) {
       lastErr = err;
-      const code = (err as { code?: string })?.code;
-      if (code !== "P2034") throw err;
+      if ((err as { code?: string })?.code !== "P2034") throw err;
     }
   }
   throw lastErr;
 }
 
-async function attemptPurchase(
+/**
+ * Tạo đơn AWAITING_PAYMENT + giữ kho RESERVED trong 1 transaction.
+ * Lớp bảo vệ: cổng thanh toán phải bật + đủ thông tin ngân hàng (fail-closed,
+ * chưa cấu hình thì không tạo đơn) -> variant/product active -> còn đủ kho
+ * AVAILABLE -> chiếm tạm bằng điều kiện status = AVAILABLE.
+ */
+export async function createPendingOrder(
   db: PrismaClient,
   input: { userId: string; username: string; globalName?: string | null; variantId: string; quantity: number },
-): Promise<PurchaseResult> {
+): Promise<PendingOrderResult> {
   const qty = input.quantity;
   if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY_PER_ORDER) {
     throw new ShopError("INVALID_INPUT", `Số lượng phải từ 1 đến ${MAX_QTY_PER_ORDER}`);
   }
   if (!input.variantId) throw new ShopError("INVALID_INPUT", "Thiếu variant");
 
-  return db.$transaction(
-    async (tx) => {
-      const user = await ensureUser(tx as unknown as PrismaClient, input.userId, input.username, input.globalName);
+  const cfg = await getPayConfig(db);
+  if (!payReady(cfg)) {
+    throw new ShopError("PAY_NOT_CONFIGURED", "Cổng thanh toán đang tạm đóng — quay lại sau ít phút nhé.");
+  }
+  const expiresAt = new Date(Date.now() + cfg.sessionMinutes * 60_000);
 
-      const variant = await tx.variant.findUnique({
-        where: { id: input.variantId },
-        include: { product: true },
-      });
-      if (!variant) throw new ShopError("VARIANT_NOT_FOUND", "Sản phẩm không tồn tại");
-      if (!variant.active || !variant.product.active) {
-        throw new ShopError("VARIANT_INACTIVE", "Sản phẩm đang tạm ngừng bán");
-      }
-      const total = variant.priceVnd * BigInt(qty);
+  return withSerializableRetry(() =>
+    db.$transaction(
+      async (tx) => {
+        const user = await ensureUser(tx as unknown as PrismaClient, input.userId, input.username, input.globalName);
+        const variant = await tx.variant.findUnique({
+          where: { id: input.variantId },
+          include: { product: true },
+        });
+        if (!variant) throw new ShopError("VARIANT_NOT_FOUND", "Sản phẩm không tồn tại");
+        if (!variant.active || !variant.product.active) {
+          throw new ShopError("VARIANT_INACTIVE", "Sản phẩm đang tạm ngừng bán");
+        }
+        const total = variant.priceVnd * BigInt(qty);
 
-      // Tạo đơn PENDING trước để có seq + code (rollback sẽ xoá luôn nếu các lớp sau trượt).
-      const order = await tx.order.create({
-        data: {
-          code: `PENDING-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-          userId: user.id,
-          status: "PENDING",
-          totalVnd: total,
-        },
-      });
-      const orderCode = makeOrderCode(order.seq);
+        const order = await tx.order.create({
+          data: {
+            code: `PENDING-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            userId: user.id,
+            status: "AWAITING_PAYMENT",
+            totalVnd: total,
+            expiresAt,
+          },
+        });
+        const orderCode = makeOrderCode(order.seq);
 
-      // Chiếm kho: chỉ lấy đúng các StockItem còn AVAILABLE.
-      const candidates = await tx.stockItem.findMany({
-        where: { variantId: variant.id, status: "AVAILABLE" },
-        orderBy: { createdAt: "asc" },
-        take: qty,
-        select: { id: true, dataEnc: true },
-      });
-      if (candidates.length < qty) {
-        throw new ShopError("OUT_OF_STOCK", `Kho chỉ còn ${candidates.length} — không đủ ${qty} bạn cần`);
-      }
-      const claimed = await tx.stockItem.updateMany({
-        where: { id: { in: candidates.map((c) => c.id) }, status: "AVAILABLE" },
-        data: { status: "SOLD", orderId: order.id },
-      });
-      if (claimed.count !== qty) {
-        throw new ShopError("OUT_OF_STOCK", "Kho vừa có người mua trước — thử lại giúp mình");
-      }
+        const candidates = await tx.stockItem.findMany({
+          where: { variantId: variant.id, status: "AVAILABLE" },
+          orderBy: { createdAt: "asc" },
+          take: qty,
+          select: { id: true },
+        });
+        if (candidates.length < qty) {
+          throw new ShopError("OUT_OF_STOCK", `Kho chỉ còn ${candidates.length} — không đủ ${qty} bạn cần`);
+        }
+        const claimed = await tx.stockItem.updateMany({
+          where: { id: { in: candidates.map((c) => c.id) }, status: "AVAILABLE" },
+          data: { status: "RESERVED", orderId: order.id },
+        });
+        if (claimed.count !== qty) {
+          throw new ShopError("OUT_OF_STOCK", "Kho vừa có người giữ trước — thử lại giúp mình");
+        }
+        await tx.order.update({ where: { id: order.id }, data: { code: orderCode } });
+        // Snapshot dòng đơn ngay từ lúc tạo (chưa có deliveryData — chỉ ghi khi giao).
+        await tx.orderItem.create({
+          data: {
+            orderId: order.id,
+            variantId: variant.id,
+            productName: variant.product.name,
+            variantName: variant.name,
+            priceVnd: variant.priceVnd,
+            quantity: qty,
+          },
+        });
 
-      // Trừ tiền: điều kiện đủ dư nằm ngay trong WHERE.
-      const debited = await tx.discordUser.updateMany({
-        where: { id: user.id, balanceVnd: { gte: total } },
-        data: { balanceVnd: { decrement: total } },
-      });
-      if (debited.count !== 1) {
-        const fresh = await tx.discordUser.findUnique({ where: { id: user.id }, select: { balanceVnd: true } });
-        throw new ShopError(
-          "INSUFFICIENT_BALANCE",
-          `Số dư không đủ: cần ${total.toString()}đ, bạn có ${(fresh?.balanceVnd ?? 0n).toString()}đ`,
-        );
-      }
-      const after = await tx.discordUser.findUnique({ where: { id: user.id }, select: { balanceVnd: true } });
-
-      const deliveryPlain = candidates.map((c) => decryptSecret(c.dataEnc));
-      await tx.orderItem.create({
-        data: {
+        return {
           orderId: order.id,
-          variantId: variant.id,
+          orderCode,
           productName: variant.product.name,
           variantName: variant.name,
-          priceVnd: variant.priceVnd,
           quantity: qty,
-          deliveryData: encryptSecret(deliveryPlain.join("\n")),
-        },
-      });
-      await tx.order.update({
-        where: { id: order.id },
-        data: { code: orderCode, status: "DELIVERED" },
-      });
-      await tx.balanceLog.create({
-        data: {
-          userId: user.id,
-          kind: "PURCHASE",
-          deltaVnd: -total,
-          balanceAfter: after!.balanceVnd,
-          orderCode,
-        },
-      });
-
-      return {
-        orderCode,
-        productName: variant.product.name,
-        variantName: variant.name,
-        quantity: qty,
-        unitVnd: variant.priceVnd,
-        totalVnd: total,
-        balanceAfter: after!.balanceVnd,
-        deliveryItems: deliveryPlain,
-      };
-    },
-    { isolationLevel: "Serializable", maxWait: 10_000, timeout: 20_000 },
+          unitVnd: variant.priceVnd,
+          totalVnd: total,
+          expiresAt,
+        };
+      },
+      { isolationLevel: "Serializable", maxWait: 10_000, timeout: 20_000 },
+    ),
   );
 }
+
+// ---------- Giao hàng khi đơn đã PAID ----------
+
+export interface DeliverResult {
+  orderId: string;
+  orderCode: string;
+  userId: string;
+  productName: string;
+  variantName: string;
+  quantity: number;
+  totalVnd: bigint;
+  deliveryItems: string[];
+}
+
+/**
+ * Giao 1 đơn đã PAID. CAS PAID -> DELIVERED nằm TRONG transaction: poller
+ * chạy trùng / xác nhận 2 lần cũng chỉ giao đúng 1 lần (lần sau thấy status
+ * khác PAID là bỏ qua, trả null). Kho RESERVED của đơn -> SOLD, OrderItem
+ * ghi deliveryData MÃ HOÁ. Trả null nếu đơn không ở trạng thái PAID.
+ */
+export async function deliverPaidOrder(db: PrismaClient, orderId: string): Promise<DeliverResult | null> {
+  return withSerializableRetry(() =>
+    db.$transaction(
+      async (tx) => {
+        const order = await tx.order.findUnique({ where: { id: orderId }, include: { items: true } });
+        if (!order || order.status !== "PAID") return null;
+
+        const cas = await tx.order.updateMany({
+          where: { id: orderId, status: "PAID" },
+          data: { status: "DELIVERED" },
+        });
+        if (cas.count !== 1) return null;
+
+        const reserved = await tx.stockItem.findMany({
+          where: { orderId, status: "RESERVED" },
+          orderBy: { createdAt: "asc" },
+          select: { id: true, dataEnc: true, variantId: true },
+        });
+        if (reserved.length === 0) {
+          // Đơn PAID mà không còn kho giữ = bất thường: dừng giao, để admin xử lý.
+          throw new ShopError("OUT_OF_STOCK", `Đơn ${order.code} đã PAID nhưng không còn kho đã giữ`);
+        }
+        await tx.stockItem.updateMany({
+          where: { id: { in: reserved.map((r) => r.id) }, status: "RESERVED" },
+          data: { status: "SOLD" },
+        });
+        const deliveryPlain = reserved.map((r) => decryptSecret(r.dataEnc));
+        const first = await tx.variant.findUnique({
+          where: { id: reserved[0].variantId },
+          include: { product: true },
+        });
+        const encDelivery = encryptSecret(deliveryPlain.join("\n"));
+        const existingItem = order.items[0];
+        if (existingItem) {
+          await tx.orderItem.update({ where: { id: existingItem.id }, data: { deliveryData: encDelivery } });
+        } else {
+          await tx.orderItem.create({
+            data: {
+              orderId,
+              variantId: reserved[0].variantId,
+              productName: first?.product.name ?? "Sản phẩm",
+              variantName: first?.name ?? "",
+              priceVnd: first?.priceVnd ?? order.totalVnd,
+              quantity: reserved.length,
+              deliveryData: encDelivery,
+            },
+          });
+        }
+        return {
+          orderId,
+          orderCode: order.code,
+          userId: order.userId,
+          productName: first?.product.name ?? "Sản phẩm",
+          variantName: first?.name ?? "",
+          quantity: reserved.length,
+          totalVnd: order.totalVnd,
+          deliveryItems: deliveryPlain,
+        };
+      },
+      { isolationLevel: "Serializable", maxWait: 10_000, timeout: 20_000 },
+    ),
+  );
+}
+
+// ---------- Hết hạn: huỷ đơn + nhả kho ----------
+
+/** Huỷ 1 đơn AWAITING_PAYMENT đã quá hạn + nhả kho RESERVED về AVAILABLE.
+ *  Trả true nếu đã huỷ; false nếu đơn chưa quá hạn/đã đổi trạng thái. */
+export async function expireOrder(db: PrismaClient, orderId: string): Promise<boolean> {
+  return withSerializableRetry(() =>
+    db.$transaction(
+      async (tx) => {
+        const order = await tx.order.findUnique({ where: { id: orderId } });
+        if (!order || order.status !== "AWAITING_PAYMENT") return false;
+        if (!order.expiresAt || order.expiresAt.getTime() > Date.now()) return false;
+        const cas = await tx.order.updateMany({
+          where: { id: orderId, status: "AWAITING_PAYMENT" },
+          data: { status: "CANCELED" },
+        });
+        if (cas.count !== 1) return false;
+        await tx.stockItem.updateMany({
+          where: { orderId, status: "RESERVED" },
+          data: { status: "AVAILABLE", orderId: null },
+        });
+        return true;
+      },
+      { isolationLevel: "Serializable", maxWait: 10_000, timeout: 20_000 },
+    ),
+  );
+}
+
+// ---------- Truy vấn cho poller ----------
+
+export async function listPaidOrderIds(db: PrismaClient, take = 20): Promise<string[]> {
+  const rows = await db.order.findMany({
+    where: { status: "PAID" },
+    orderBy: { paidAt: "asc" },
+    take,
+    select: { id: true },
+  });
+  return rows.map((r) => r.id);
+}
+
+export async function listExpiredOrderIds(db: PrismaClient, take = 20): Promise<string[]> {
+  const rows = await db.order.findMany({
+    where: { status: "AWAITING_PAYMENT", expiresAt: { lt: new Date() } },
+    orderBy: { expiresAt: "asc" },
+    take,
+    select: { id: true },
+  });
+  return rows.map((r) => r.id);
+}
+
+// ---------- Đơn của khách ----------
 
 export interface MyOrder {
   code: string;
@@ -263,9 +368,4 @@ export async function listMyOrders(db: PrismaClient, userId: string, take = 10):
       priceVnd: i.priceVnd,
     })),
   }));
-}
-
-export async function getBalance(db: PrismaClient, userId: string): Promise<bigint | null> {
-  const u = await db.discordUser.findUnique({ where: { id: userId }, select: { balanceVnd: true } });
-  return u?.balanceVnd ?? null;
 }

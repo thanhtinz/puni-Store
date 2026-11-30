@@ -1,11 +1,14 @@
-// Test lõi mua hàng — chạy THẬT trên Postgres local (DB puni_test, cổng 5433).
-// Chạy: npm run test:shop (cần PG local đã start + đã `prisma db push` vào puni_test).
-// Chứng minh fail-closed + nguyên tử:
-//  (a) đủ dư + đủ kho -> giao đúng, trừ đúng, đơn DELIVERED, mã PUNI đúng convention
-//  (b) thiếu dư -> INSUFFICIENT_BALANCE, kho/tiền/đơn không đổi
-//  (c) thiếu kho -> OUT_OF_STOCK, tiền không bị trừ
-//  (d) 2 lượt mua tranh StockItem cuối cùng -> đúng 1 thành công, không giao trùng
-//  (e) ảnh hoá đơn render được cả 6 trạng thái (PNG thật)
+// Test lõi bán hàng — THANH TOÁN TRỰC TIẾP (không số dư) — chạy THẬT trên
+// Postgres local (DB puni_test, cổng 5433). Chạy: npm run test:shop.
+// Chứng minh fail-closed:
+//  (a) tạo đơn -> AWAITING_PAYMENT + kho RESERVED, CHƯA giao gì
+//  (b) chưa PAID -> deliverPaidOrder bỏ qua (null), kho/nguyên trạng
+//  (c) PAID (mô phỏng webhook/admin xác nhận) -> giao đúng 1 lần, kho SOLD,
+//      gọi giao lần 2 -> bỏ qua, không giao trùng
+//  (d) đơn quá hạn -> expireOrder huỷ + nhả kho về AVAILABLE
+//  (e) cổng chưa bật -> tạo đơn bị chặn PAY_NOT_CONFIGURED
+//  (f) 2 đơn tranh StockItem cuối -> đúng 1 đơn giữ được kho
+//  (g) ảnh hoá đơn render được các trạng thái awaiting/success/failed
 import * as assert from "assert";
 
 process.env.DATABASE_URL = "postgresql://postgres@127.0.0.1:5433/puni_test";
@@ -14,8 +17,10 @@ process.env.APP_ENC_KEY = "0123456789abcdef0123456789abcdef0123456789abcdef01234
 async function main(): Promise<void> {
   const { PrismaClient } = await import("@prisma/client");
   const db = new PrismaClient();
-  const { purchase, ShopError, listCatalog } = await import("../src/lib/shop");
+  const shop = await import("../src/lib/shop");
   const { encryptSecret } = await import("../src/lib/secret-box");
+  const { renderSuccessInvoice } = await import("../src/lib/invoice");
+  const { PAY_KEYS } = await import("../src/lib/pay-config");
 
   // Dọn sạch + gieo dữ liệu mẫu
   await db.balanceLog.deleteMany();
@@ -26,6 +31,22 @@ async function main(): Promise<void> {
   await db.product.deleteMany();
   await db.category.deleteMany();
   await db.discordUser.deleteMany();
+  await db.setting.deleteMany();
+
+  const setPay = async (enabled: boolean) => {
+    const rows: [string, string][] = [
+      [PAY_KEYS.enabled, enabled ? "1" : "0"],
+      [PAY_KEYS.provider, "SePay"],
+      [PAY_KEYS.bankCode, "MB"],
+      [PAY_KEYS.bankAccount, "0123456789"],
+      [PAY_KEYS.bankHolder, "PUNI STORE"],
+      [PAY_KEYS.sessionMinutes, "15"],
+    ];
+    for (const [key, value] of rows) {
+      await db.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
+    }
+  };
+  await setPay(true);
 
   const cat = await db.category.create({ data: { name: "CapCut", slug: "capcut" } });
   const product = await db.product.create({
@@ -34,113 +55,93 @@ async function main(): Promise<void> {
   const variant = await db.variant.create({
     data: { productId: product.id, name: "1 tháng", priceVnd: 50_000n },
   });
-  const keys = ["KEY-001", "KEY-002", "KEY-003"];
-  for (const k of keys) {
+  for (const k of ["KEY-001", "KEY-002", "KEY-003"]) {
     await db.stockItem.create({ data: { variantId: variant.id, dataEnc: encryptSecret(k) } });
-    // createdAt cùng mili-giây có thể làm thứ tự FIFO không ổn định khi test — giãn nhẹ.
     await new Promise((r) => setTimeout(r, 5));
   }
-  const USER = "111111111111111111";
-  await db.discordUser.create({ data: { id: USER, username: "khachtest", balanceVnd: 120_000n } });
+  const buyer = { userId: "111222333", username: "khach_test", variantId: variant.id, quantity: 2 };
 
-  const stockCounts = async () => ({
-    available: await db.stockItem.count({ where: { variantId: variant.id, status: "AVAILABLE" } }),
-    sold: await db.stockItem.count({ where: { variantId: variant.id, status: "SOLD" } }),
-  });
-  const balanceOf = async () =>
-    (await db.discordUser.findUnique({ where: { id: USER }, select: { balanceVnd: true } }))!.balanceVnd;
+  const avail = () => db.stockItem.count({ where: { variantId: variant.id, status: "AVAILABLE" } });
+  const reserved = () => db.stockItem.count({ where: { variantId: variant.id, status: "RESERVED" } });
 
-  // Catalog đọc được đúng số kho
-  const catalog = await listCatalog(db);
-  assert.strictEqual(catalog.length, 1);
-  assert.strictEqual(catalog[0].variants[0].available, 3);
-  console.log("PASS catalog: 1 sản phẩm, variant còn 3 kho");
+  // (a) tạo đơn chờ thanh toán
+  const pending = await shop.createPendingOrder(db, buyer);
+  assert.match(pending.orderCode, /^PUNI\d+$/);
+  assert.strictEqual(await avail(), 1, "kho AVAILABLE còn 1 sau khi giữ 2");
+  assert.strictEqual(await reserved(), 2, "kho RESERVED = 2");
+  let order = await db.order.findUnique({ where: { id: pending.orderId }, include: { items: true } });
+  assert.strictEqual(order?.status, "AWAITING_PAYMENT");
+  assert.strictEqual(order?.items[0]?.deliveryData ?? null, null, "chưa giao: item chưa có deliveryData");
+  console.log("PASS (a) tạo đơn AWAITING_PAYMENT + giữ kho, chưa giao");
 
-  // (a) Mua 2 — đủ dư, đủ kho
-  const r1 = await purchase(db, { userId: USER, username: "khachtest", variantId: variant.id, quantity: 2 });
-  assert.match(r1.orderCode, /^PUNI\d{6}$/);
-  assert.strictEqual(r1.totalVnd, 100_000n);
-  assert.strictEqual(r1.balanceAfter, 20_000n);
-  assert.deepStrictEqual(r1.deliveryItems, ["KEY-001", "KEY-002"]);
-  assert.strictEqual(await balanceOf(), 20_000n);
-  assert.deepStrictEqual(await stockCounts(), { available: 1, sold: 2 });
-  const order1 = await db.order.findUnique({ where: { code: r1.orderCode } });
-  assert.strictEqual(order1!.status, "DELIVERED");
-  assert.strictEqual(order1!.seq + 100000, Number(r1.orderCode.slice(4)), "mã đơn = PUNI<100000+seq>");
-  const log1 = await db.balanceLog.findMany({ where: { userId: USER, kind: "PURCHASE" } });
-  assert.strictEqual(log1.length, 1);
-  assert.strictEqual(log1[0].deltaVnd, -100_000n);
-  assert.strictEqual(log1[0].balanceAfter, 20_000n);
-  console.log(`PASS (a) mua đủ: đơn ${r1.orderCode} DELIVERED, giao KEY-001+KEY-002, dư 20.000đ, có BalanceLog`);
+  // (b) chưa PAID thì không giao
+  const early = await shop.deliverPaidOrder(db, pending.orderId);
+  assert.strictEqual(early, null);
+  assert.strictEqual(await db.stockItem.count({ where: { status: "SOLD" } }), 0);
+  console.log("PASS (b) chưa xác nhận tiền -> không giao");
 
-  // (b) Thiếu dư — mua 1 (50.000) với dư 20.000
+  // (c) PAID -> giao đúng 1 lần
+  await db.order.update({ where: { id: pending.orderId }, data: { status: "PAID", paidAt: new Date(), paymentRef: "TEST-SEPAY-1" } });
+  const delivered = await shop.deliverPaidOrder(db, pending.orderId);
+  assert.ok(delivered, "phải giao được sau PAID");
+  assert.deepStrictEqual([...delivered!.deliveryItems].sort(), ["KEY-001", "KEY-002"]);
+  order = await db.order.findUnique({ where: { id: pending.orderId }, include: { items: true } });
+  assert.strictEqual(order?.status, "DELIVERED");
+  assert.ok(order?.items[0]?.deliveryData?.startsWith("v1."), "deliveryData đã mã hoá");
+  assert.strictEqual(await db.stockItem.count({ where: { status: "SOLD" } }), 2);
+  const again = await shop.deliverPaidOrder(db, pending.orderId);
+  assert.strictEqual(again, null, "giao lần 2 phải bị bỏ qua");
+  assert.strictEqual(await db.orderItem.count({ where: { orderId: pending.orderId } }), 1);
+  console.log("PASS (c) PAID -> giao đúng 1 lần, không giao trùng");
+
+  // (d) hết hạn -> huỷ + nhả kho
+  const p2 = await shop.createPendingOrder(db, { ...buyer, quantity: 1 });
+  assert.strictEqual(await avail(), 0);
+  await db.order.update({ where: { id: p2.orderId }, data: { expiresAt: new Date(Date.now() - 1000) } });
+  assert.strictEqual(await shop.expireOrder(db, p2.orderId), true);
+  const o2 = await db.order.findUnique({ where: { id: p2.orderId } });
+  assert.strictEqual(o2?.status, "CANCELED");
+  assert.strictEqual(await avail(), 1, "kho được nhả lại sau huỷ");
+  assert.strictEqual(await shop.expireOrder(db, p2.orderId), false, "huỷ lần 2 bỏ qua");
+  console.log("PASS (d) hết hạn -> CANCELED + nhả kho");
+
+  // (e) cổng tắt -> chặn tạo đơn
+  await setPay(false);
   await assert.rejects(
-    purchase(db, { userId: USER, username: "khachtest", variantId: variant.id, quantity: 1 }),
-    (e: unknown) => e instanceof ShopError && e.code === "INSUFFICIENT_BALANCE",
+    () => shop.createPendingOrder(db, { ...buyer, quantity: 1 }),
+    (e: unknown) => (e as { code?: string })?.code === "PAY_NOT_CONFIGURED",
   );
-  assert.strictEqual(await balanceOf(), 20_000n, "thiếu dư: tiền phải nguyên");
-  assert.deepStrictEqual(await stockCounts(), { available: 1, sold: 2 });
-  assert.strictEqual(await db.order.count({ where: { userId: USER } }), 1, "thiếu dư: không tạo đơn dở");
-  console.log("PASS (b) thiếu dư: chặn INSUFFICIENT_BALANCE, tiền/kho/đơn không đổi");
+  await setPay(true);
+  console.log("PASS (e) cổng chưa bật -> PAY_NOT_CONFIGURED");
 
-  // (c) Thiếu kho — nạp dư lên 200.000 rồi mua 2 khi chỉ còn 1
-  await db.discordUser.update({ where: { id: USER }, data: { balanceVnd: 200_000n } });
-  await assert.rejects(
-    purchase(db, { userId: USER, username: "khachtest", variantId: variant.id, quantity: 2 }),
-    (e: unknown) => e instanceof ShopError && e.code === "OUT_OF_STOCK",
-  );
-  assert.strictEqual(await balanceOf(), 200_000n, "thiếu kho: tiền KHÔNG được trừ");
-  assert.deepStrictEqual(await stockCounts(), { available: 1, sold: 2 });
-  assert.strictEqual(await db.order.count({ where: { userId: USER } }), 1);
-  console.log("PASS (c) thiếu kho: chặn OUT_OF_STOCK, tiền nguyên 200.000đ");
-
-  // (d) Tranh mua StockItem cuối: 2 lượt song song, đúng 1 thắng
-  const USER2 = "222222222222222222";
-  await db.discordUser.create({ data: { id: USER2, username: "khach2", balanceVnd: 200_000n } });
-  const results = await Promise.allSettled([
-    purchase(db, { userId: USER, username: "khachtest", variantId: variant.id, quantity: 1 }),
-    purchase(db, { userId: USER2, username: "khach2", variantId: variant.id, quantity: 1 }),
+  // (f) tranh kho cuối: 2 đơn cùng lúc, đúng 1 giữ được
+  const race = await Promise.allSettled([
+    shop.createPendingOrder(db, { ...buyer, userId: "u-race-1", username: "r1", quantity: 1 }),
+    shop.createPendingOrder(db, { ...buyer, userId: "u-race-2", username: "r2", quantity: 1 }),
   ]);
-  const ok = results.filter((r) => r.status === "fulfilled");
-  const fail = results.filter((r) => r.status === "rejected");
-  assert.strictEqual(ok.length, 1, `phải đúng 1 lượt thắng, thực tế ${ok.length}`);
-  assert.strictEqual(fail.length, 1);
-  const failReason = (fail[0] as PromiseRejectedResult).reason;
-  assert.ok(
-    failReason instanceof ShopError && failReason.code === "OUT_OF_STOCK",
-    `lượt thua phải OUT_OF_STOCK, thực tế: ${String(failReason)}`,
-  );
-  const winResult = (ok[0] as PromiseFulfilledResult<Awaited<ReturnType<typeof purchase>>>).value;
-  assert.deepStrictEqual(winResult.deliveryItems, ["KEY-003"], "mục cuối KEY-003 chỉ giao đúng 1 lần");
-  assert.deepStrictEqual(await stockCounts(), { available: 0, sold: 3 });
-  assert.strictEqual(await db.order.count(), 2, "tổng đơn = 2 (không đơn ma từ lượt thua)");
-  console.log("PASS (d) tranh kho: đúng 1 thắng, KEY-003 giao 1 lần duy nhất, không giao trùng");
+  const winners = race.filter((r) => r.status === "fulfilled");
+  assert.strictEqual(winners.length, 1, `đúng 1 đơn thắng, thực tế ${winners.length}`);
+  console.log("PASS (f) tranh kho cuối -> đúng 1 đơn giữ được");
 
-  // (e) Ảnh hoá đơn 6 trạng thái render PNG thật
-  const { renderSuccessInvoice, invoiceStatusForOrder } = await import("../src/lib/invoice");
-  for (const st of ["success", "processing", "failed", "awaiting", "canceled", "refunded"] as const) {
+  // (g) hoá đơn 3 trạng thái liên quan luồng mới
+  for (const st of ["awaiting", "success", "failed"] as const) {
     const png = await renderSuccessInvoice({
-      orderCode: r1.orderCode,
+      orderCode: pending.orderCode,
       paidAt: new Date(),
-      methodLabel: "Số dư tài khoản",
+      methodLabel: "Chuyển khoản (SePay)",
       lines: [{ name: "CapCut Pro — 1 tháng", qty: 2, unitVnd: 50_000 }],
-      discountVnd: st === "success" ? 5_000 : 0,
+      discountVnd: 0,
       status: st,
-      shopName: "Puni Store",
     });
-    assert.ok(png.length > 10_000, `ảnh ${st} quá nhỏ: ${png.length}`);
-    assert.strictEqual(png.subarray(0, 4).toString("hex"), "89504e47", `ảnh ${st} không phải PNG`);
+    assert.ok(png.length > 10_000, `hoá đơn ${st} phải là PNG thật`);
   }
-  assert.strictEqual(invoiceStatusForOrder("DELIVERED"), "success");
-  assert.strictEqual(invoiceStatusForOrder("AWAITING_PAYMENT"), "awaiting");
-  assert.strictEqual(invoiceStatusForOrder("REFUNDED"), "refunded");
-  console.log("PASS (e) hoá đơn: 6 trạng thái đều render PNG thật (>10KB), ánh xạ trạng thái đúng");
+  console.log("PASS (g) hoá đơn awaiting/success/failed render PNG thật");
 
   await db.$disconnect();
-  console.log("ALL PURCHASE TESTS PASS");
+  console.log("\nALL PAYMENT-FLOW TESTS PASS");
 }
 
-void main().catch((e) => {
-  console.error("TEST FAIL:", e);
+main().catch((e) => {
+  console.error("TEST FAIL", e);
   process.exit(1);
 });

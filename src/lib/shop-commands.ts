@@ -1,8 +1,10 @@
-// Mặt khách của bot Puni Store trên Discord: /shop (chọn sản phẩm -> gói -> số lượng -> mua),
-// /balance, /orders. KHÔNG có lệnh admin ở đây — quản trị làm trong Mini App (chốt của Tín).
-// Giao hàng: DM cho khách kèm ẢNH HOÁ ĐƠN đúng mẫu đã duyệt (lib/invoice) + nội dung stock;
-// messageId của tin DM được lưu vào Order.dmMessageId để các đợt sau SỬA tin khi đổi trạng thái
-// (luật: mỗi đơn đúng 1 tin DM + 1 tin kênh ticket, đổi trạng thái thì sửa, không đăng mới).
+// Mặt khách của bot Puni Store trên Discord: /shop (chọn sản phẩm -> gói -> số lượng ->
+// tạo đơn), /orders. KHÔNG có lệnh admin ở đây — quản trị làm trong Mini App (chốt của Tín).
+// THANH TOÁN TRỰC TIẾP từng đơn (không số dư): tạo đơn AWAITING_PAYMENT + giữ kho ->
+// khách chuyển khoản theo mã đơn -> tiền về được xác nhận (webhook cổng / admin) ->
+// poller giao hàng qua DM kèm ẢNH HOÁ ĐƠN đúng mẫu đã duyệt (lib/invoice).
+// messageId của tin DM lưu ở Order.dmMessageId — luật: mỗi đơn đúng 1 tin DM (+ 1 tin
+// kênh ticket ở đợt ticket), đổi trạng thái thì SỬA tin đã lưu, không đăng mới.
 import {
   ActionRowBuilder,
   AttachmentBuilder,
@@ -22,14 +24,19 @@ import { renderSuccessInvoice } from "./invoice";
 import { error as logError } from "./logger";
 import {
   ShopError,
+  createPendingOrder,
+  deliverPaidOrder,
   ensureUser,
-  getBalance,
+  expireOrder,
   getProductDetail,
   listCatalog,
+  listExpiredOrderIds,
   listMyOrders,
-  purchase,
+  listPaidOrderIds,
   type CatalogProduct,
 } from "./shop";
+import { getPayConfig, vietqrUrl } from "./pay-config";
+import type { Client } from "discord.js";
 
 const BRAND_COLOR = 0x7c3aed; // tím Puni Store
 const MAX_QTY = 10;
@@ -37,7 +44,6 @@ const MAX_QTY = 10;
 export function buildShopCommands(): SlashCommandBuilder[] {
   return [
     new SlashCommandBuilder().setName("shop").setDescription("Xem cửa hàng Puni Store và mua hàng"),
-    new SlashCommandBuilder().setName("balance").setDescription("Xem số dư Puni Store của bạn"),
     new SlashCommandBuilder().setName("orders").setDescription("Xem các đơn hàng gần đây của bạn"),
   ];
 }
@@ -182,7 +188,7 @@ async function showBuyPanel(
       { name: "Số lượng", value: String(qty), inline: true },
       { name: "Tổng", value: `**${formatVnd(priceVnd * BigInt(qty))}**`, inline: true },
     )
-    .setFooter({ text: "Thanh toán bằng số dư Puni Store. Hàng được giao qua DM ngay sau khi mua." });
+    .setFooter({ text: "Thanh toán chuyển khoản trực tiếp theo mã đơn. Hàng chỉ giao khi tiền về đã được xác nhận." });
   const qtyMenu = new StringSelectMenuBuilder()
     .setCustomId(cid.qty(variantId, interaction.user.id))
     .setPlaceholder("Chọn số lượng...")
@@ -221,6 +227,31 @@ async function handleQtySelect(interaction: StringSelectMenuInteraction): Promis
   await showBuyPanel(interaction, variant.product.name, variant.id, variant.name, variant.priceVnd, Math.max(available, 1), qty);
 }
 
+async function renderOrderInvoice(
+  orderCode: string,
+  status: "awaiting" | "success" | "failed",
+  methodLabel: string,
+  lines: { name: string; qty: number; unitVnd: number }[],
+  shopName?: string,
+  at = new Date(),
+): Promise<AttachmentBuilder | null> {
+  try {
+    const png = await renderSuccessInvoice({
+      orderCode,
+      paidAt: at,
+      methodLabel,
+      lines,
+      discountVnd: 0,
+      status,
+      shopName,
+    });
+    return new AttachmentBuilder(png, { name: `hoa-don-${orderCode}.png` });
+  } catch (err) {
+    logError("shop", `Vẽ ảnh hoá đơn ${orderCode} (${status}) thất bại`, err);
+    return null;
+  }
+}
+
 async function handleBuyButton(interaction: ButtonInteraction): Promise<void> {
   const [, , variantId, qtyStr, ownerId] = interaction.customId.split(":");
   if (!isOwner(ownerId, interaction.user.id)) return denyForeign(interaction);
@@ -228,74 +259,54 @@ async function handleBuyButton(interaction: ButtonInteraction): Promise<void> {
   await interaction.deferReply({ ephemeral: true });
   const db = requirePrisma();
   try {
-    const result = await purchase(db, {
+    const result = await createPendingOrder(db, {
       userId: interaction.user.id,
       username: interaction.user.username,
       globalName: interaction.user.globalName,
       variantId,
       quantity: qty,
     });
+    const cfg = await getPayConfig(db);
+    const qr = vietqrUrl(cfg, result.totalVnd, result.orderCode);
+    const methodLabel = cfg.provider ? `Chuyển khoản (${cfg.provider})` : "Chuyển khoản";
+    const invoiceFile = await renderOrderInvoice(
+      result.orderCode,
+      "awaiting",
+      methodLabel,
+      [{ name: `${result.productName} — ${result.variantName}`, qty: result.quantity, unitVnd: Number(result.unitVnd) }],
+      interaction.guild?.name ?? undefined,
+    );
 
-    // Ảnh hoá đơn đúng mẫu đã duyệt — trạng thái success, phương thức = số dư.
-    let invoiceFile: AttachmentBuilder | null = null;
-    try {
-      const png = await renderSuccessInvoice({
-        orderCode: result.orderCode,
-        paidAt: new Date(),
-        methodLabel: "Số dư tài khoản",
-        lines: [{ name: `${result.productName} — ${result.variantName}`, qty: result.quantity, unitVnd: Number(result.unitVnd) }],
-        discountVnd: 0,
-        status: "success",
-        shopName: interaction.guild?.name ?? undefined,
-      });
-      invoiceFile = new AttachmentBuilder(png, { name: `hoa-don-${result.orderCode}.png` });
-    } catch (err) {
-      logError("shop", `Vẽ ảnh hoá đơn ${result.orderCode} thất bại (đơn vẫn giao bình thường)`, err);
-    }
-
-    const deliveryText = [
-      `✅ **Đơn ${result.orderCode} — ${result.productName} (${result.variantName}) x${result.quantity}**`,
-      `Tổng đã trừ: **${formatVnd(result.totalVnd)}** — số dư còn: **${formatVnd(result.balanceAfter)}**`,
-      "",
-      "📦 **Nội dung đơn của bạn:**",
-      ...result.deliveryItems.map((d) => `\`${d}\``),
+    const payLines = [
+      `🧾 **Đơn ${result.orderCode} — ${result.productName} (${result.variantName}) x${result.quantity}**`,
+      `Số tiền cần chuyển: **${formatVnd(result.totalVnd)}**`,
+      `Ngân hàng: **${cfg.bankCode}** — Số tài khoản: **${cfg.bankAccount}**${cfg.bankHolder ? ` — Chủ TK: **${cfg.bankHolder}**` : ""}`,
+      `Nội dung chuyển khoản (bắt buộc đúng): **${result.orderCode}**`,
+      `⏰ Hạn thanh toán: **${formatVnDateTime(result.expiresAt)}** — quá hạn đơn tự huỷ và kho được nhả lại.`,
+      "Hàng sẽ tự giao vào DM này ngay khi tiền về được xác nhận.",
     ].join("\n");
 
-    // Giao qua DM (đường chính thức) + lưu messageId để sửa khi đổi trạng thái về sau.
-    let dmDelivered = false;
+    // DM là đường chính thức: gửi hướng dẫn + ảnh hoá đơn awaiting, lưu messageId
+    // để poller SỬA tin này khi đơn đổi trạng thái (giao hàng / hết hạn).
+    let dmSent = false;
     try {
       const dm = await interaction.user.createDM();
-      const msg = await dm.send({
-        content: deliveryText,
-        files: invoiceFile ? [invoiceFile] : [],
-      });
+      const msg = await dm.send({ content: payLines, files: invoiceFile ? [invoiceFile] : [] });
       await db.order.update({ where: { code: result.orderCode }, data: { dmMessageId: msg.id } });
-      dmDelivered = true;
+      dmSent = true;
     } catch (err) {
-      logError("shop", `Gửi DM giao hàng ${result.orderCode} thất bại — giao tại phiên ephemeral thay thế`, err);
+      logError("shop", `Gửi DM hướng dẫn thanh toán ${result.orderCode} thất bại`, err);
     }
 
-    await interaction.editReply({
-      content: dmDelivered
-        ? `🎉 Mua thành công! Đơn **${result.orderCode}** đã giao vào DM của bạn (kèm ảnh hoá đơn). Số dư còn: **${formatVnd(result.balanceAfter)}**`
-        : `🎉 Mua thành công đơn **${result.orderCode}**! Không mở được DM của bạn nên hàng giao ngay tại đây — lưu lại ngay nhé.\n\n${deliveryText}`,
-      files: dmDelivered || !invoiceFile ? [] : [invoiceFile],
-    });
+    const emb = new EmbedBuilder()
+      .setColor(BRAND_COLOR)
+      .setTitle(`Đơn ${result.orderCode} — chờ thanh toán`)
+      .setDescription(payLines + (dmSent ? "\n\n📩 Đã gửi kèm vào DM của bạn." : "\n\n⚠️ Không mở được DM của bạn — lưu lại thông tin thanh toán ở đây nhé."));
+    if (qr) emb.setImage(qr);
+    await interaction.editReply({ embeds: [emb], files: [] });
   } catch (err) {
     await interaction.editReply({ content: shopErrorText(err) });
   }
-}
-
-async function handleBalanceCommand(interaction: ChatInputCommandInteraction): Promise<void> {
-  const db = requirePrisma();
-  await ensureUser(db, interaction.user.id, interaction.user.username, interaction.user.globalName);
-  const bal = (await getBalance(db, interaction.user.id)) ?? 0n;
-  const emb = new EmbedBuilder()
-    .setColor(BRAND_COLOR)
-    .setTitle("💰 Số dư Puni Store")
-    .setDescription(`Số dư hiện tại của bạn: **${formatVnd(bal)}**`)
-    .setFooter({ text: "Nạp số dư: liên hệ admin trong Mini App / kênh hỗ trợ." });
-  await interaction.reply({ embeds: [emb], ephemeral: true });
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -334,7 +345,6 @@ export async function handleShopInteraction(
   try {
     if (interaction.isChatInputCommand()) {
       if (interaction.commandName === "shop") { await handleShopCommand(interaction); return true; }
-      if (interaction.commandName === "balance") { await handleBalanceCommand(interaction); return true; }
       if (interaction.commandName === "orders") { await handleOrdersCommand(interaction); return true; }
       return false;
     }
@@ -362,4 +372,100 @@ export async function handleShopInteraction(
     } catch { /* interaction hết hạn — bỏ qua */ }
     return true;
   }
+}
+
+// ---------- Poller: giao đơn PAID + huỷ đơn hết hạn ----------
+// Chạy mỗi 30s trong process bot shop. Giao hàng do deliverPaidOrder chốt
+// trong DB trước (CAS PAID -> DELIVERED, không trùng), DM chỉ là bước báo
+// cho khách: DM lỗi thì log rõ, dữ liệu giao vẫn xem lại được ở Mini App.
+let pollerRunning = false;
+
+export function startOrderPoller(client: Client): void {
+  const tick = async (): Promise<void> => {
+    if (pollerRunning) return;
+    pollerRunning = true;
+    try {
+      const db = requirePrisma();
+
+      for (const id of await listPaidOrderIds(db)) {
+        const delivered = await deliverPaidOrder(db, id).catch((err) => {
+          logError("shop", `Giao đơn ${id} lỗi ở tầng lõi`, err);
+          return null;
+        });
+        if (!delivered) continue;
+        const order = await db.order.findUnique({ where: { id } });
+        try {
+          const user = await client.users.fetch(delivered.userId);
+          const dm = await user.createDM();
+          const unit = delivered.quantity > 0 ? Number(delivered.totalVnd) / delivered.quantity : Number(delivered.totalVnd);
+          const invoiceFile = await renderOrderInvoice(
+            delivered.orderCode,
+            "success",
+            "Chuyển khoản",
+            [{ name: `${delivered.productName} — ${delivered.variantName}`, qty: delivered.quantity, unitVnd: Math.round(unit) }],
+            undefined,
+            order?.paidAt ?? new Date(),
+          );
+          let edited = false;
+          if (order?.dmMessageId) {
+            try {
+              const old = await dm.messages.fetch(order.dmMessageId);
+              await old.edit({
+                content: `✅ **Đơn ${delivered.orderCode} đã thanh toán** — hàng ở tin nhắn ngay dưới đây.`,
+                files: invoiceFile ? [invoiceFile] : [],
+              });
+              edited = true;
+            } catch { /* tin cũ bị xoá — gửi tin mới bên dưới */ }
+          }
+          if (!edited) {
+            const m = await dm.send({
+              content: `✅ **Đơn ${delivered.orderCode} đã thanh toán** — hàng ở tin nhắn ngay dưới đây.`,
+              files: invoiceFile ? [invoiceFile] : [],
+            });
+            await db.order.update({ where: { id }, data: { dmMessageId: m.id } });
+          }
+          await dm.send({
+            content: [
+              `📦 **Nội dung đơn ${delivered.orderCode} — ${delivered.productName} (${delivered.variantName}) x${delivered.quantity}**`,
+              ...delivered.deliveryItems.map((d) => `\`${d}\``),
+            ].join("\n"),
+          });
+        } catch (err) {
+          logError("shop", `DM giao hàng ${delivered.orderCode} thất bại (đơn đã DELIVERED, xem nội dung ở Mini App)`, err);
+        }
+      }
+
+      for (const id of await listExpiredOrderIds(db)) {
+        const done = await expireOrder(db, id).catch(() => false);
+        if (!done) continue;
+        const order = await db.order.findUnique({ where: { id }, include: { items: true } });
+        if (!order?.dmMessageId) continue;
+        try {
+          const user = await client.users.fetch(order.userId);
+          const dm = await user.createDM();
+          const old = await dm.messages.fetch(order.dmMessageId);
+          const item = order.items[0];
+          const invoiceFile = await renderOrderInvoice(
+            order.code,
+            "failed",
+            "Chuyển khoản",
+            item ? [{ name: `${item.productName} — ${item.variantName}`, qty: item.quantity, unitVnd: Number(item.priceVnd) }] : [],
+            undefined,
+            order.createdAt,
+          );
+          await old.edit({
+            content: `⌛ **Đơn ${order.code} đã hết hạn thanh toán** và tự huỷ — kho đã được nhả lại. Gõ /shop để đặt đơn mới nhé.`,
+            files: invoiceFile ? [invoiceFile] : [],
+          });
+        } catch { /* DM đóng/tin bị xoá — bỏ qua, trạng thái DB đã đúng */ }
+      }
+    } catch (err) {
+      logError("shop", "Poller đơn hàng lỗi", err);
+    } finally {
+      pollerRunning = false;
+    }
+  };
+  const timer = setInterval(() => { void tick(); }, 30_000);
+  timer.unref?.();
+  void tick();
 }

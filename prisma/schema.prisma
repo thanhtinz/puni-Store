@@ -116,6 +116,12 @@ model Order {
   status    OrderStatus @default(AWAITING_PAYMENT)
   totalVnd  BigInt      @default(0)
   note      String?
+  // Thanh toán trực tiếp từng đơn (KHÔNG có số dư/ví): đơn AWAITING_PAYMENT
+  // giữ kho RESERVED tới expiresAt; tiền về được xác nhận qua webhook cổng
+  // hoặc admin trong Mini App -> paidAt + paymentRef, poller của bot mới giao.
+  expiresAt  DateTime?
+  paidAt     DateTime?
+  paymentRef String?
   // Luật gửi hoá đơn (mẫu Tín duyệt ở bot cũ): mỗi đơn đúng 1 tin ảnh ở DM +
   // 1 tin ảnh ở kênh ticket; đổi trạng thái thì SỬA các tin đã lưu này, không đăng mới.
   // Đợt 3 chưa có kênh ticket của bot mới -> ticket* để trống, DM dùng trước.

@@ -4,10 +4,11 @@ Bot store Discord **độc lập hoàn toàn**: repo riêng, **database Postgres
 riêng qua `.env`. Không dùng chung code, schema hay dữ liệu với `bntshop` — dữ liệu bắt
 đầu từ 0 trong DB của chính nó.
 
-> Trạng thái: **Đợt 3 — lõi bán hàng đã LIVE.** Đợt 1: nền + `/ping`. Đợt 2: deploy VPS,
-> DB riêng. Đợt 3: mặt khách bán hàng (`/shop`, mua bằng số dư, `/balance`, `/orders`)
-> + ảnh hoá đơn đúng mẫu đã duyệt giao qua DM. Quản trị (sản phẩm/kho/số dư) KHÔNG làm
-> trong Discord — làm ở Mini App quản trị trực tiếp trên DB này (đợt riêng).
+> Trạng thái: **Đợt 3 — lõi bán hàng, THANH TOÁN TRỰC TIẾP.** Đợt 1: nền + `/ping`.
+> Đợt 2: deploy VPS, DB riêng. Đợt 3: mặt khách bán hàng (`/shop`, `/orders`) + thanh
+> toán chuyển khoản từng đơn qua cổng + ảnh hoá đơn đúng mẫu đã duyệt. Bot KHÔNG có
+> số dư/ví khách. Quản trị (sản phẩm/kho/đơn/cổng thanh toán) KHÔNG làm trong
+> Discord — làm ở Mini App quản trị trực tiếp trên DB này.
 
 ## Kiến trúc
 
@@ -67,31 +68,42 @@ Kiểm chứng không-token: xoá trống 2 token trong `.env` rồi chạy `npm
 - Không commit `.env`. Không log token. Không chạy `prisma migrate`/`db push` vào DB của hệ khác.
 - Boost worker đợt 1 không nhận job; bật executor là việc của đợt riêng có kiểm chứng riêng.
 
-## Mặt khách bán hàng (đợt 3)
+## Mặt khách bán hàng (đợt 3) — thanh toán trực tiếp
 
 - `/shop`: embed danh mục (tên sản phẩm/gói, giá VNĐ, số kho còn) + select chọn sản phẩm
-  -> chi tiết -> chọn gói -> chọn số lượng -> nút Mua.
-- Mua bằng số dư: trừ tiền + chiếm kho + tạo đơn trong MỘT transaction Serializable
-  (fail-closed: thiếu dư -> `INSUFFICIENT_BALANCE`, thiếu kho -> `OUT_OF_STOCK`, rollback
-  toàn bộ; chiếm kho bằng điều kiện `status = AVAILABLE` nên không bao giờ giao trùng;
-  lỗi tranh chấp P2034 tự thử lại 3 lần). Mã đơn `PUNI<100000 + seq>`.
-- Giao hàng qua DM: nội dung StockItem (giải mã) + **ảnh hoá đơn** đúng mẫu đã duyệt
-  (`src/lib/invoice.ts`, 6 trạng thái success/processing/failed/awaiting/canceled/refunded,
-  dòng giảm giá chỉ khi giảm > 0). MessageId tin DM lưu ở `Order.dmMessageId` — luật gửi:
-  mỗi đơn đúng 1 tin DM + 1 tin kênh ticket (`Order.ticketChannelId/ticketMessageId`,
-  đợt ticket sẽ dùng), đổi trạng thái thì SỬA tin đã lưu, không đăng mới.
-- `/balance`: xem số dư. `/orders`: 10 đơn gần nhất (mã, mặt hàng, trạng thái, tổng, giờ VN).
-- Mọi biến động tiền ghi `BalanceLog` (kind PURCHASE/ADMIN_ADJUST/REFUND, delta, số dư sau,
-  actor, mã đơn) để đối soát.
+  -> chi tiết -> chọn gói -> chọn số lượng -> nút Mua = TẠO ĐƠN.
+- Tạo đơn: kiểm cổng thanh toán đã bật (chưa cấu hình = chặn, `PAY_NOT_CONFIGURED`) ->
+  tạo `Order` trạng thái `AWAITING_PAYMENT` + giữ kho `RESERVED` có hết hạn
+  (`Order.expiresAt`, mặc định 15 phút theo cấu hình cổng) trong MỘT transaction
+  Serializable (chiếm kho bằng điều kiện `status = AVAILABLE`, tranh kho thì đúng 1
+  đơn giữ được; lỗi P2034 thử lại 3 lần). Mã đơn `PUNI<100000 + seq>`.
+- Khách nhận ở DM + ngay tại phiên: thông tin chuyển khoản (ngân hàng/STK/chủ TK từ
+  cấu hình cổng ở bảng `Setting`, nội dung = mã đơn) + QR VietQR + **ảnh hoá đơn**
+  trạng thái `awaiting` (`src/lib/invoice.ts`, 6 trạng thái; dòng giảm giá chỉ khi
+  giảm > 0). MessageId tin DM lưu ở `Order.dmMessageId`.
+- Tiền về được xác nhận bằng ĐÚNG 2 đường: (1) webhook cổng ở web app
+  (`/api/puni-store/webhooks/sepay` — khớp mã đơn + số tiền + secret), (2) admin bấm
+  "Xác nhận đã thanh toán" trong Mini App. Cả hai đều chỉ đặt `status = PAID` +
+  `paidAt` + `paymentRef`.
+- Poller trong bot (30s): đơn `PAID` -> giao trong transaction (CAS PAID ->
+  DELIVERED, kho RESERVED -> SOLD, `OrderItem.deliveryData` mã hoá) -> sửa tin DM
+  hoá đơn sang `success` + gửi nội dung stock qua DM. Đơn quá hạn -> `CANCELED` +
+  nhả kho về AVAILABLE + sửa ảnh hoá đơn sang `failed`. Không có đường nào khác
+  để giao hàng.
+- `/orders`: 10 đơn gần nhất (mã, mặt hàng, trạng thái, tổng, giờ VN).
+- `DiscordUser.balanceVnd` + bảng `BalanceLog` trong schema là tàn dư đợt thử
+  số dư đã bị gỡ: KHÔNG code nào đọc/ghi chúng nữa (inert), giữ lại để tránh
+  migration phá dữ liệu — đừng dùng cho tính năng mới.
 
-## Dữ liệu Mini App quản trị sẽ dùng (đợt riêng)
+## Dữ liệu Mini App quản trị dùng
 
-Mini App (repo bntshop) sẽ CRUD trực tiếp trên DB `puni_store`:
+Mini App (repo bntshop) CRUD trực tiếp trên DB `puni_store`:
 `Category/Product/Variant` (giá `priceVnd` BigInt VNĐ, `active`), `StockItem`
 (`dataEnc` = nội dung giao MÃ HOÁ AES-256-GCM bằng APP_ENC_KEY — nạp kho phải mã hoá
-bằng cùng khoá, xem `src/lib/secret-box.ts`), `DiscordUser.balanceVnd` (cộng/trừ phải
-ghi kèm 1 dòng `BalanceLog` kind ADMIN_ADJUST + chặn âm số dư), `Order/OrderItem`
-(trạng thái `OrderStatus`, `dmMessageId/ticketMessageId` để sửa tin hoá đơn).
+bằng cùng khoá, xem `src/lib/secret-box.ts`), `Order/OrderItem` (trạng thái
+`OrderStatus`, `dmMessageId/ticketMessageId` để sửa tin hoá đơn; xác nhận thanh toán
+= đặt PAID + paidAt + paymentRef `ADMIN:<discordId>`), và cấu hình cổng ở bảng
+`Setting` (khoá `pay_*`, secret webhook lưu mã hoá — xem `src/lib/pay-config.ts`).
 
 ## Font cho ảnh hoá đơn
 
