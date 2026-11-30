@@ -35,7 +35,10 @@
     "test:autoresponder": "tsx tests/autoresponder.test.ts",
     "test:taodon": "tsx tests/taodon.test.ts",
     "test:reactions": "tsx tests/reactions.test.ts",
-    "test:savings": "tsx tests/savings.test.ts"
+    "test:savings": "tsx tests/savings.test.ts",
+    "test:coupon": "tsx tests/coupon.test.ts",
+    "test:feedback": "tsx tests/feedback.test.ts",
+    "test:chatai": "tsx tests/chat-ai.test.ts"
   },
   "type": "commonjs",
   "version": "0.1.0"

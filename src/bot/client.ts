@@ -16,6 +16,8 @@ import {
   startGiveawayPoller,
 } from "../lib/giveaway";
 import { handleArSelectInteraction, handleAutoresponderMessage, startArPendingSweep } from "../lib/autoresponder";
+import { startFeedbackPoller } from "../lib/feedback";
+import { handleChatAiMessage } from "../lib/chat-ai";
 import {
   buildReactionCommand,
   handleReactionAutocomplete,
@@ -33,9 +35,10 @@ export const SHOP_COMMANDS = [
 ];
 
 /** Tạo client bot bán hàng: /ping + /user (Mini App người dùng) + /taodon (staff tạo đơn hộ khách), /huydon (lib/shop-commands)
- *  + poller giao đơn đã thanh toán / huỷ đơn hết hạn + giveaway
- *  (slash/prefix/reaction/poller) + autoresponder (cuối pipeline
- *  messageCreate + sweep hàng đợi bền). */
+ *  + poller feedback theo đơn (đăng embed vào kênh feedback) + poller giao
+ *  đơn đã thanh toán / huỷ đơn hết hạn + giveaway
+ *  (slash/prefix/reaction/poller) + autoresponder + Chat AI khi bị
+ *  @mention (cuối pipeline messageCreate) + sweep hàng đợi bền. */
 export function createShopBot(): Client {
   const client = new Client({
     intents: [
@@ -56,6 +59,7 @@ export function createShopBot(): Client {
     startOrderPoller(c);
     startStockPoller(c);
     startRecruitmentPoller(c);
+    startFeedbackPoller(c);
     startGiveawayPoller(c);
     startArPendingSweep(c);
     startWebHeartbeat(c, "shop", "bot");
@@ -136,8 +140,9 @@ export function createShopBot(): Client {
 
   // Pipeline messageCreate: prefix reaction GIF họ "p" TRƯỚC (đúng
   // thứ tự bản cũ: reaction -> giveaway) -> prefix giveaway ->
-  // autoresponder Ở CUỐI (tin @mention bot thuộc Chat AI nên engine
-  // tự bỏ qua; tin của chính bot không bao giờ tự kích hoạt).
+  // autoresponder (tin @mention bot thuộc Chat AI nên engine tự bỏ
+  // qua) -> Chat AI Ở CUỐI (chỉ phản ứng khi bị @mention; tin của
+  // chính bot không bao giờ tự kích hoạt).
   client.on(Events.MessageCreate, async (message) => {
     try {
       if (!message.guild) return;
@@ -147,6 +152,7 @@ export function createShopBot(): Client {
       const consumed = await handleGiveawayPrefixMessage(message);
       if (consumed) return;
       await handleAutoresponderMessage(client, message);
+      await handleChatAiMessage(client, message);
     } catch (err) {
       error("bot", "MessageCreate pipeline lỗi ngoài dự kiến", err);
     }

@@ -155,6 +155,8 @@ model Order {
   stockOrder StockOrder?
   stockPickLogs StockPickLog[]
   savingsLogs SavingsLog[]
+  couponRedemption CouponRedemption?
+  feedback Feedback?
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
@@ -423,6 +425,99 @@ model SavingsLog {
 
   @@unique([orderId, kind])
   @@index([userId, createdAt])
+}
+
+// ---------- MÃ GIẢM GIÁ (coupon — Tín lệnh 2026-11-30) ----------
+// Bề mặt ghi Order.discountVnd: khách áp mã trong Mini App /user
+// (đơn đang AWAITING_PAYMENT) hoặc staff áp ngay lúc tạo đơn ở
+// /taodon. Áp mã = tạo 1 CouponRedemption RESERVED + ghi discountVnd
+// vào đơn TRONG CÙNG transaction Serializable; lượt dùng đếm theo
+// RESERVED + USED nên áp đồng thời không vượt được giới hạn. Đơn
+// chốt giao (deliverPaidOrder) -> redemption USED trong cùng
+// transaction chốt (idempotent); đơn huỷ/hết hạn -> RELEASED +
+// discountVnd về 0 (trả lượt). Số tiền phải trả ở MỌI bề mặt
+// (DM/ticket hướng dẫn thanh toán, chi tiết đơn /user, webhook
+// SePay khớp tiền) = totalVnd - discountVnd. Đơn Stock Sale KHÔNG
+// áp mã (giá campaign đã khoá cứng là giá ưu đãi — xem StockCampaign).
+
+enum CouponKind {
+  PERCENT
+  FIXED
+}
+
+// Đối tượng được dùng mã (Tín bổ sung 2026-11-30 15:34 EST):
+//  PUBLIC  — ai cũng thấy trong /user và dùng được;
+//  PRIVATE — KHÔNG hiển thị ở bất kỳ đâu cho khách, chỉ ai biết
+//            mã mới nhập dùng được;
+//  ROLE    — chỉ user mang role Discord chỉ định (roleId) mới
+//            thấy trong /user và dùng được;
+//  USER    — chỉ các user được chỉ định đích danh (CouponUser)
+//            mới thấy trong /user và dùng được.
+// Eligibility kiểm Ở SERVER lúc áp mã (không dựa vào danh sách đã
+// lọc): user không thuộc đối tượng của mã ROLE/USER bị từ chối
+// Y HỆT mã không tồn tại (không lộ loại mã).
+enum CouponAudience {
+  PUBLIC
+  PRIVATE
+  ROLE
+  USER
+}
+
+enum CouponRedemptionStatus {
+  RESERVED
+  USED
+  RELEASED
+}
+
+model Coupon {
+  id             String    @id @default(cuid())
+  code           String    @unique // viết hoa không dấu — chuẩn hoá ở tầng ứng dụng (coupon.ts)
+  kind           CouponKind
+  value          BigInt // PERCENT: 1..100 (phần trăm); FIXED: số VNĐ giảm thẳng
+  maxDiscountVnd BigInt? // trần giảm cho PERCENT (null = không trần)
+  minOrderVnd    BigInt    @default(0) // tổng đơn tối thiểu mới áp được
+  maxUses        Int? // tổng lượt dùng tối đa (null = không giới hạn) — đếm RESERVED + USED
+  maxUsesPerUser Int? // trần theo từng khách (null = không giới hạn)
+  startsAt       DateTime?
+  expiresAt      DateTime?
+  active         Boolean   @default(true)
+  audience       CouponAudience @default(PUBLIC)
+  roleId         String? // role Discord yêu cầu khi audience = ROLE
+  createdBy      String? // Discord id của admin tạo (qua Mini App)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  redemptions CouponRedemption[]
+  users       CouponUser[]
+
+  @@index([active, expiresAt])
+}
+
+// User được chỉ định đích danh cho mã audience = USER.
+model CouponUser {
+  id       String @id @default(cuid())
+  couponId String
+  coupon   Coupon @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  userId   String // Discord id của khách được chỉ định
+
+  @@unique([couponId, userId])
+  @@index([userId])
+}
+
+model CouponRedemption {
+  id          String                 @id @default(cuid())
+  couponId    String
+  coupon      Coupon                 @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  orderId     String                 @unique // 1 đơn tối đa 1 mã tại 1 thời điểm
+  order       Order                  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  userId      String // Discord id của khách (chủ đơn) — đếm trần theo user
+  status      CouponRedemptionStatus @default(RESERVED)
+  discountVnd BigInt // số tiền giảm ĐÃ ÁP cho đơn (snapshot lúc áp)
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+
+  @@index([couponId, status])
+  @@index([userId, couponId, status])
 }
 
 // ---------- Ticket (yêu cầu hỗ trợ trong DB) ----------
@@ -761,4 +856,45 @@ model BoostToken {
   updatedAt     DateTime         @updatedAt
 
   @@index([status])
+}
+
+// ---------- Feedback theo ĐƠN HÀNG (Tín chốt 2026-11-30 15:35 EST) ----------
+// KHÔNG có lệnh /feedback. Trong Mini App /user, mỗi đơn ĐÃ GIAO có
+// nút Feedback: khách gửi góp ý cho ĐÚNG đơn đó — 1 đơn 1 feedback
+// (orderId @unique, tầng DB chốt). Phía web ghi Feedback +
+// FeedbackPostJob; poller bot nhặt job và đăng 1 embed vào kênh
+// feedback đã cấu hình (Setting feedback_channel_id) — embed có mã
+// đơn, tên khách, sản phẩm và nội dung góp ý. Chưa cấu hình kênh ->
+// job FAILED kèm lỗi rõ, feedback VẪN nằm trong DB cho admin đọc ở
+// Mini App (không mất dữ liệu). messageId/channelId trên Feedback =
+// toạ độ embed đã đăng (idempotent: job chạy lại không đăng trùng).
+model Feedback {
+  id        String   @id @default(cuid())
+  orderId   String   @unique
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  userId    String // Discord user id của khách (chủ đơn)
+  content   String
+  channelId String? // kênh feedback nơi embed đã đăng
+  messageId String? // id tin embed đã đăng
+  postJob   FeedbackPostJob?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([createdAt])
+}
+
+model FeedbackPostJob {
+  id          String   @id @default(cuid())
+  feedbackId  String   @unique
+  feedback    Feedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+  status      String   @default("PENDING") // PENDING | DONE | FAILED
+  attempts    Int      @default(0)
+  lastError   String?
+  channelId   String?
+  messageId   String?
+  nextRetryAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status, nextRetryAt])
 }
