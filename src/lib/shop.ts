@@ -117,13 +117,14 @@ async function withSerializableRetry<T>(fn: () => Promise<T>): Promise<T> {
 
 /**
  * Tạo đơn AWAITING_PAYMENT + giữ kho RESERVED trong 1 transaction.
- * Lớp bảo vệ: cổng thanh toán phải bật + đủ thông tin ngân hàng (fail-closed,
+ * Lớp bảo vệ: cổng phải có ÍT NHẤT MỘT nhà cung cấp sẵn sàng (SePay đủ
+ * thông tin ngân hàng, hoặc BNT Pay đủ khoá + tỉ giá — fail-closed,
  * chưa cấu hình thì không tạo đơn) -> variant/product active -> còn đủ kho
  * AVAILABLE -> chiếm tạm bằng điều kiện status = AVAILABLE.
  */
 export async function createPendingOrder(
   db: PrismaClient,
-  input: { userId: string; username: string; globalName?: string | null; variantId: string; quantity: number },
+  input: { userId: string; username: string; globalName?: string | null; variantId: string; quantity: number; payMethod?: string },
 ): Promise<PendingOrderResult> {
   const qty = input.quantity;
   if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY_PER_ORDER) {
@@ -158,6 +159,9 @@ export async function createPendingOrder(
             status: "AWAITING_PAYMENT",
             totalVnd: total,
             expiresAt,
+            // Đường thanh toán khách đã chọn trong cổng duy nhất
+            // (SEPAY mặc định; BNTPAY khi khách bấm trả Crypto).
+            payMethod: input.payMethod === "BNTPAY" ? "BNTPAY" : "SEPAY",
           },
         });
         const orderCode = makeOrderCode(order.seq);
@@ -201,6 +205,39 @@ export async function createPendingOrder(
           totalVnd: total,
           expiresAt,
         };
+      },
+      { isolationLevel: "Serializable", maxWait: 10_000, timeout: 20_000 },
+    ),
+  );
+}
+
+/** Gắn dữ kiện của nhà cung cấp vào đơn chờ (payMeta JSON) — với
+ *  BNTPAY là orderToken + số USDT CHÍNH XÁC + địa chỉ ví + mạng +
+ *  checkoutUrl từ phản hồi tạo đơn của cổng; webhook đối chiếu số
+ *  USDT trong này trước khi chốt PAID. */
+export async function attachOrderPayMeta(db: PrismaClient, orderId: string, payMeta: Record<string, unknown>): Promise<void> {
+  await db.order.update({ where: { id: orderId }, data: { payMeta: JSON.stringify(payMeta) } });
+}
+
+/** Huỷ NGAY 1 đơn AWAITING_PAYMENT + nhả kho RESERVED (khác
+ *  expireOrder ở chỗ không chờ hết hạn): dùng khi bước tạo thanh toán
+ *  phía cổng lỗi giữa chừng sau khi đơn đã tạo (vd BNT Pay từ chối) —
+ *  đơn không được để treo ở trạng thái chờ một đường tiền không tồn
+ *  tại. CAS theo trạng thái nên đơn đã đổi trạng thái khác thì bỏ qua. */
+export async function cancelPendingOrder(db: PrismaClient, orderId: string): Promise<boolean> {
+  return withSerializableRetry(() =>
+    db.$transaction(
+      async (tx) => {
+        const cas = await tx.order.updateMany({
+          where: { id: orderId, status: "AWAITING_PAYMENT" },
+          data: { status: "CANCELED" },
+        });
+        if (cas.count !== 1) return false;
+        await tx.stockItem.updateMany({
+          where: { orderId, status: "RESERVED" },
+          data: { status: "AVAILABLE", orderId: null },
+        });
+        return true;
       },
       { isolationLevel: "Serializable", maxWait: 10_000, timeout: 20_000 },
     ),

@@ -1,8 +1,10 @@
 // Mặt khách của bot Puni Store trên Discord: /shop (chọn sản phẩm -> gói -> số lượng ->
 // tạo đơn), /orders. KHÔNG có lệnh admin ở đây — quản trị làm trong Mini App (chốt của Tín).
 // THANH TOÁN TRỰC TIẾP từng đơn (không số dư): tạo đơn AWAITING_PAYMENT + giữ kho ->
-// khách chuyển khoản theo mã đơn -> tiền về được xác nhận (webhook cổng / admin) ->
-// poller giao hàng qua DM kèm ẢNH HOÁ ĐƠN đúng mẫu đã duyệt (lib/invoice).
+// khách trả qua MỘT cổng duy nhất có hai nhà cung cấp (SePay: chuyển khoản theo mã
+// đơn; BNT Pay: Crypto USDT qua trang thanh toán của cổng) -> tiền về được xác nhận
+// (webhook của nhà cung cấp tương ứng / admin) -> poller giao hàng qua DM kèm ẢNH
+// HOÁ ĐƠN đúng mẫu đã duyệt (lib/invoice).
 // messageId của tin DM lưu ở Order.dmMessageId — luật: mỗi đơn đúng 1 tin DM (+ 1 tin
 // kênh ticket ở đợt ticket), đổi trạng thái thì SỬA tin đã lưu, không đăng mới.
 import {
@@ -24,6 +26,8 @@ import { renderSuccessInvoice } from "./invoice";
 import { error as logError } from "./logger";
 import {
   ShopError,
+  attachOrderPayMeta,
+  cancelPendingOrder,
   createPendingOrder,
   deliverPaidOrder,
   ensureUser,
@@ -35,7 +39,8 @@ import {
   listPaidOrderIds,
   type CatalogProduct,
 } from "./shop";
-import { getPayConfig, vietqrUrl } from "./pay-config";
+import { bntpayReady, getBntPaySecrets, getPayConfig, sepayReady, vietqrUrl } from "./pay-config";
+import { BntPayError, bntPayCreateOrder, bntPayExpiryMinutes, usdtAmountFor } from "./bntpay";
 import type { Client } from "discord.js";
 
 const BRAND_COLOR = 0x7c3aed; // tím Puni Store
@@ -54,6 +59,7 @@ const cid = {
   variant: (productId: string, ownerId: string) => `shop:v:${productId}:${ownerId}`,
   qty: (variantId: string, ownerId: string) => `shop:q:${variantId}:${ownerId}`,
   buy: (variantId: string, qty: number, ownerId: string) => `shop:buy:${variantId}:${qty}:${ownerId}`,
+  buyc: (variantId: string, qty: number, ownerId: string) => `shop:buyc:${variantId}:${qty}:${ownerId}`,
 };
 
 function isOwner(customIdOwner: string, userId: string): boolean {
@@ -166,7 +172,11 @@ async function handleVariantSelect(interaction: StringSelectMenuInteraction): Pr
     await interaction.update({ content: "Gói này không còn bán nữa.", embeds: [], components: [] });
     return;
   }
-  await showBuyPanel(interaction, product.name, variant.id, variant.name, variant.priceVnd, variant.available, 1);
+  const cfg = await getPayConfig(db);
+  await showBuyPanel(interaction, product.name, variant.id, variant.name, variant.priceVnd, variant.available, 1, {
+    sepay: sepayReady(cfg),
+    bntpay: bntpayReady(cfg),
+  });
 }
 
 async function showBuyPanel(
@@ -177,6 +187,7 @@ async function showBuyPanel(
   priceVnd: bigint,
   available: number,
   qty: number,
+  methods: { sepay: boolean; bntpay: boolean },
 ): Promise<void> {
   const maxQty = Math.min(MAX_QTY, available);
   const emb = new EmbedBuilder()
@@ -188,7 +199,7 @@ async function showBuyPanel(
       { name: "Số lượng", value: String(qty), inline: true },
       { name: "Tổng", value: `**${formatVnd(priceVnd * BigInt(qty))}**`, inline: true },
     )
-    .setFooter({ text: "Thanh toán chuyển khoản trực tiếp theo mã đơn. Hàng chỉ giao khi tiền về đã được xác nhận." });
+    .setFooter({ text: "Thanh toán trực tiếp theo đơn: chuyển khoản theo mã đơn hoặc Crypto USDT qua BNT Pay. Hàng chỉ giao khi tiền về đã được xác nhận." });
   const qtyMenu = new StringSelectMenuBuilder()
     .setCustomId(cid.qty(variantId, interaction.user.id))
     .setPlaceholder("Chọn số lượng...")
@@ -200,15 +211,28 @@ async function showBuyPanel(
           .setDefault(n === qty),
       ),
     );
+  // Một cổng, hai nhà cung cấp: hiện nút mua theo nhà cung cấp đang
+  // sẵn sàng. Cả hai đều tắt -> giữ nút chuyển khoản (bấm vào sẽ nhận
+  // thông báo cổng đang đóng từ tầng lõi, fail-closed như cũ).
   const buyBtn = new ButtonBuilder()
     .setCustomId(cid.buy(variantId, qty, interaction.user.id))
     .setLabel(`Mua — ${formatVnd(priceVnd * BigInt(qty))}`)
     .setStyle(ButtonStyle.Primary);
+  const buttons: ButtonBuilder[] = [];
+  if (methods.sepay || !methods.bntpay) buttons.push(buyBtn);
+  if (methods.bntpay) {
+    buttons.push(
+      new ButtonBuilder()
+        .setCustomId(cid.buyc(variantId, qty, interaction.user.id))
+        .setLabel(`Mua Crypto (USDT) — ${formatVnd(priceVnd * BigInt(qty))}`)
+        .setStyle(ButtonStyle.Success),
+    );
+  }
   await interaction.update({
     embeds: [emb],
     components: [
       new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(qtyMenu),
-      new ActionRowBuilder<ButtonBuilder>().addComponents(buyBtn),
+      new ActionRowBuilder<ButtonBuilder>().addComponents(buttons),
     ],
   });
 }
@@ -224,7 +248,11 @@ async function handleQtySelect(interaction: StringSelectMenuInteraction): Promis
   }
   const available = await db.stockItem.count({ where: { variantId, status: "AVAILABLE" } });
   const qty = Math.max(1, Math.min(parseInt(interaction.values[0], 10) || 1, Math.max(1, available)));
-  await showBuyPanel(interaction, variant.product.name, variant.id, variant.name, variant.priceVnd, Math.max(available, 1), qty);
+  const cfg = await getPayConfig(db);
+  await showBuyPanel(interaction, variant.product.name, variant.id, variant.name, variant.priceVnd, Math.max(available, 1), qty, {
+    sepay: sepayReady(cfg),
+    bntpay: bntpayReady(cfg),
+  });
 }
 
 async function renderOrderInvoice(
@@ -265,6 +293,7 @@ async function handleBuyButton(interaction: ButtonInteraction): Promise<void> {
       globalName: interaction.user.globalName,
       variantId,
       quantity: qty,
+      payMethod: "SEPAY",
     });
     const cfg = await getPayConfig(db);
     const qr = vietqrUrl(cfg, result.totalVnd, result.orderCode);
@@ -305,6 +334,117 @@ async function handleBuyButton(interaction: ButtonInteraction): Promise<void> {
     if (qr) emb.setImage(qr);
     await interaction.editReply({ embeds: [emb], files: [] });
   } catch (err) {
+    await interaction.editReply({ content: shopErrorText(err) });
+  }
+}
+
+/**
+ * Mua bằng Crypto (BNT Pay): tạo đơn AWAITING_PAYMENT (payMethod
+ * BNTPAY) -> tạo đơn BNT Pay với externalOrderId = mã đơn -> gửi
+ * khách link thanh toán + địa chỉ ví + số USDT CHÍNH XÁC cổng trả về.
+ * Tiền về được xác nhận qua webhook BNT Pay (web vận hành bot) ->
+ * đơn PAID -> poller giao như đường SePay. Lỗi ở bất kỳ bước nào sau
+ * khi đơn đã tạo (cổng từ chối/hết số tối thiểu...) -> HUỶ đơn + nhả
+ * kho ngay, không để đơn treo chờ một đường tiền không tồn tại.
+ */
+async function handleBuyCryptoButton(interaction: ButtonInteraction): Promise<void> {
+  const [, , variantId, qtyStr, ownerId] = interaction.customId.split(":");
+  if (!isOwner(ownerId, interaction.user.id)) return denyForeign(interaction);
+  const qty = parseInt(qtyStr, 10) || 1;
+  await interaction.deferReply({ ephemeral: true });
+  const db = requirePrisma();
+  let pendingOrderId: string | null = null;
+  try {
+    const result = await createPendingOrder(db, {
+      userId: interaction.user.id,
+      username: interaction.user.username,
+      globalName: interaction.user.globalName,
+      variantId,
+      quantity: qty,
+      payMethod: "BNTPAY",
+    });
+    pendingOrderId = result.orderId;
+
+    const cfg = await getPayConfig(db);
+    const secrets = await getBntPaySecrets(db);
+    if (!bntpayReady(cfg) || !secrets) {
+      throw new ShopError("PAY_NOT_CONFIGURED", "Cổng Crypto đang tạm đóng — chọn chuyển khoản hoặc quay lại sau ít phút nhé.");
+    }
+    const amountUsdt = usdtAmountFor(result.totalVnd, cfg.bntpay.rateVndPerUsdt);
+    if (amountUsdt < 1) {
+      throw new ShopError("INVALID_INPUT", `Tổng đơn ${formatVnd(result.totalVnd)} chưa đạt tối thiểu 1 USDT của cổng Crypto — chọn chuyển khoản giúp mình nhé.`);
+    }
+    let created;
+    try {
+      created = await bntPayCreateOrder(
+        { apiUrl: cfg.bntpay.apiUrl, apiKey: secrets.apiKey, webhookSecret: secrets.webhookSecret },
+        {
+          externalOrderId: result.orderCode,
+          amountUsdt,
+          network: cfg.bntpay.defaultNetwork,
+          expiredMinutes: bntPayExpiryMinutes(cfg.sessionMinutes),
+          orderDesc: `Puni Store ${result.orderCode}`,
+        },
+      );
+    } catch (err) {
+      if (err instanceof BntPayError) logError("shop", `BNT Pay từ chối tạo đơn ${result.orderCode}: ${err.message} (HTTP ${err.httpStatus})`, err);
+      throw new ShopError("PAY_NOT_CONFIGURED", "Cổng Crypto (BNT Pay) chưa nhận đơn được — thử lại sau ít phút hoặc chọn chuyển khoản nhé.");
+    }
+    if (!created.checkoutUrl && !created.paymentAddress) {
+      throw new ShopError("PAY_NOT_CONFIGURED", "Cổng Crypto (BNT Pay) không trả về địa chỉ thanh toán — thử lại sau ít phút nhé.");
+    }
+    await attachOrderPayMeta(db, result.orderId, {
+      orderToken: created.orderToken || null,
+      cryptoAmount: created.cryptoAmount ?? String(amountUsdt),
+      paymentAddress: created.paymentAddress ?? null,
+      network: cfg.bntpay.defaultNetwork,
+      checkoutUrl: created.checkoutUrl ?? null,
+    });
+    // Đơn + đường tiền đã chốt xong: lỗi ở bước báo tin phía dưới
+    // KHÔNG được huỷ đơn nữa (khách vẫn trả được theo link/địa chỉ).
+    pendingOrderId = null;
+
+    const exactAmount = created.cryptoAmount ?? String(amountUsdt);
+    const invoiceFile = await renderOrderInvoice(
+      result.orderCode,
+      "awaiting",
+      "Crypto USDT (BNT Pay)",
+      [{ name: `${result.productName} — ${result.variantName}`, qty: result.quantity, unitVnd: Number(result.unitVnd) }],
+      interaction.guild?.name ?? undefined,
+    );
+    const payLines = [
+      `🧾 **Đơn ${result.orderCode} — ${result.productName} (${result.variantName}) x${result.quantity}**`,
+      `Tổng: **${formatVnd(result.totalVnd)}** ≈ **${exactAmount} USDT** (mạng **${cfg.bntpay.defaultNetwork}**)`,
+      ...(created.paymentAddress ? [`Địa chỉ ví nhận: \`${created.paymentAddress}\``] : []),
+      "⚠️ Phải chuyển **ĐÚNG số USDT** ở trên — cổng đối soát bằng số tiền chính xác, sai số là tiền không tự khớp đơn.",
+      `⏰ Hạn thanh toán: **${formatVnDateTime(result.expiresAt)}** — quá hạn đơn tự huỷ và kho được nhả lại.`,
+      "Hàng sẽ tự giao vào DM này ngay khi tiền về được xác nhận.",
+    ].join("\n");
+    const payRow = created.checkoutUrl
+      ? new ActionRowBuilder<ButtonBuilder>().addComponents(
+          new ButtonBuilder().setLabel("Mở trang thanh toán BNT Pay").setStyle(ButtonStyle.Link).setURL(created.checkoutUrl),
+        )
+      : null;
+
+    let dmSent = false;
+    try {
+      const dm = await interaction.user.createDM();
+      const msg = await dm.send({ content: payLines, files: invoiceFile ? [invoiceFile] : [], components: payRow ? [payRow] : [] });
+      await db.order.update({ where: { code: result.orderCode }, data: { dmMessageId: msg.id } });
+      dmSent = true;
+    } catch (err) {
+      logError("shop", `Gửi DM hướng dẫn thanh toán BNT Pay ${result.orderCode} thất bại`, err);
+    }
+
+    const emb = new EmbedBuilder()
+      .setColor(BRAND_COLOR)
+      .setTitle(`Đơn ${result.orderCode} — chờ thanh toán Crypto`)
+      .setDescription(payLines + (dmSent ? "\n\n📩 Đã gửi kèm vào DM của bạn." : "\n\n⚠️ Không mở được DM của bạn — lưu lại thông tin thanh toán ở đây nhé."));
+    await interaction.editReply({ embeds: [emb], files: [], components: payRow ? [payRow] : [] });
+  } catch (err) {
+    if (pendingOrderId) {
+      await cancelPendingOrder(db, pendingOrderId).catch(() => false);
+    }
     await interaction.editReply({ content: shopErrorText(err) });
   }
 }
@@ -355,6 +495,7 @@ export async function handleShopInteraction(
       return false;
     }
     if (interaction.isButton()) {
+      if (interaction.customId.startsWith("shop:buyc:")) { await handleBuyCryptoButton(interaction); return true; }
       if (interaction.customId.startsWith("shop:buy:")) { await handleBuyButton(interaction); return true; }
       return false;
     }
@@ -401,7 +542,7 @@ export function startOrderPoller(client: Client): void {
           const invoiceFile = await renderOrderInvoice(
             delivered.orderCode,
             "success",
-            "Chuyển khoản",
+            order?.payMethod === "BNTPAY" ? "Crypto USDT (BNT Pay)" : "Chuyển khoản",
             [{ name: `${delivered.productName} — ${delivered.variantName}`, qty: delivered.quantity, unitVnd: Math.round(unit) }],
             undefined,
             order?.paidAt ?? new Date(),
@@ -448,7 +589,7 @@ export function startOrderPoller(client: Client): void {
           const invoiceFile = await renderOrderInvoice(
             order.code,
             "failed",
-            "Chuyển khoản",
+            order.payMethod === "BNTPAY" ? "Crypto USDT (BNT Pay)" : "Chuyển khoản",
             item ? [{ name: `${item.productName} — ${item.variantName}`, qty: item.quantity, unitVnd: Number(item.priceVnd) }] : [],
             undefined,
             order.createdAt,

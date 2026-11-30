@@ -25,7 +25,8 @@
     "test": "tsx tests/smoke.ts",
     "typecheck": "tsc --noEmit",
     "worker:boost": "tsx src/worker/boost-worker.ts",
-    "test:shop": "tsx tests/purchase.test.ts"
+    "test:shop": "tsx tests/purchase.test.ts",
+    "test:bntpay": "tsx tests/bntpay.test.ts"
   },
   "type": "commonjs",
   "version": "0.1.0"
