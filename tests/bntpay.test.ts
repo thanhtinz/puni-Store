@@ -99,9 +99,13 @@ async function main() {
       qrPng.length);
 
     // 7. Nhãn mặt khách: trả BẰNG USDT, không còn "Mua Crypto".
+    // (Lệnh /shop đã gỡ 2026-11-30 — nút USDT mặt khách còn sống ở
+    // ticket Stock trong stock-commands.ts; shop-commands.ts vẫn phải
+    // sạch chuỗi "Mua Crypto".)
+    const stockCmdSrc = fs.readFileSync(path.join(__dirname, "../src/lib/stock-commands.ts"), "utf8");
     const shopCmdSrc = fs.readFileSync(path.join(__dirname, "../src/lib/shop-commands.ts"), "utf8");
-    check("label: nút là 'Thanh toán bằng USDT'", shopCmdSrc.includes("Thanh toán bằng USDT —"));
-    check("label: không còn chuỗi 'Mua Crypto' ở mặt khách", !shopCmdSrc.includes("Mua Crypto"));
+    check("label: nút là 'Thanh toán bằng USDT'", stockCmdSrc.includes("Thanh toán bằng USDT"));
+    check("label: không còn chuỗi 'Mua Crypto' ở mặt khách", !stockCmdSrc.includes("Mua Crypto") && !shopCmdSrc.includes("Mua Crypto"));
 
     // HTTP 401 -> BntPayError.
     globalThis.fetch = (async () => ({ ok: false, status: 401, text: async () => JSON.stringify({ message: "bad key" }) } as Response)) as typeof fetch;

@@ -595,7 +595,7 @@ export async function allocateStockPick(db: Db, input: {
   // Cổng thanh toán + công tắc role đọc TRƯỚC transaction (không
   // giữ kết nối/khoá dòng campaign cho việc đọc cấu hình — bài học
   // nghẽn pool của bản cũ). Chưa có đường tiền nào sẵn sàng thì
-  // không tạo đơn (fail-closed như luồng /shop của bot mới).
+  // không tạo đơn (fail-closed như luồng mua của bot mới).
   const payCfg = await getPayConfig(db);
   if (!payReady(payCfg)) {
     return { ok: false, reason: "PAY_NOT_CONFIGURED", message: pickFailMessage("PAY_NOT_CONFIGURED"), maxQty: 0 };
@@ -705,7 +705,7 @@ export async function allocateStockPick(db: Db, input: {
           const remaining = campaign.availableStock - qty;
 
           // Đơn tiền thật — giá CAMPAIGN khoá cứng (không qua tính
-          // tiền của /shop, không mã giảm/reseller).
+          // tiền của luồng mua thường, không mã giảm/reseller).
           const total = campaign.discountPriceVnd * BigInt(qty);
           const order = await tx.order.create({
             data: {

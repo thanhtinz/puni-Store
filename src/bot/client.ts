@@ -1,6 +1,7 @@
 import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
 import { error, log, warn } from "../lib/logger";
 import { buildAdminCommand, handleAdminCommand } from "../lib/admin-command";
+import { buildUserCommand, handleUserCommand } from "../lib/user-command";
 import { attachClientDiagnostics, replyCommandNotReady, replyEphemeralSafe } from "../lib/interaction";
 import { buildPingCommand, handlePing } from "../lib/ping";
 import { buildShopCommands, handleShopInteraction, startOrderPoller } from "../lib/shop-commands";
@@ -18,11 +19,12 @@ import { handleArSelectInteraction, handleAutoresponderMessage, startArPendingSw
 export const SHOP_COMMANDS = [
   buildPingCommand("ping", "Kiểm tra bot Puni Store còn sống"),
   buildAdminCommand(),
+  buildUserCommand(),
   buildGiveawayCommand(),
   ...buildShopCommands(),
 ];
 
-/** Tạo client bot bán hàng: /ping + mặt khách /shop, /orders (lib/shop-commands)
+/** Tạo client bot bán hàng: /ping + /user (Mini App người dùng) + mặt khách /taodon, /huydon (lib/shop-commands)
  *  + poller giao đơn đã thanh toán / huỷ đơn hết hạn + giveaway
  *  (slash/prefix/reaction/poller) + autoresponder (cuối pipeline
  *  messageCreate + sweep hàng đợi bền). */
@@ -76,6 +78,10 @@ export function createShopBot(): Client {
           await handleAdminCommand(interaction);
           return;
         }
+        if (interaction.commandName === "user") {
+          await handleUserCommand(interaction);
+          return;
+        }
         if (interaction.commandName === "giveaway") {
           await handleGiveawayInteraction(interaction);
           return;
@@ -86,7 +92,7 @@ export function createShopBot(): Client {
           await replyCommandNotReady(
             interaction,
             "bot",
-            "Hiện bot mới đang chạy: /shop, /orders, /taodon, /huydon, /ping (và /admin cho quản trị).",
+            "Hiện bot mới đang chạy: /taodon, /huydon, /user, /ping (và /admin cho quản trị).",
           );
         }
         return;

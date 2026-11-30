@@ -4,6 +4,8 @@
 //  1) Nhịp tim trạng thái để dashboard Vận hành bot báo online đúng.
 //  2) Chuẩn bị mở Mini App cho lệnh /admin (web kiểm allowlist + công
 //     tắc + ghi launch intent bằng đúng logic cũ; bot chỉ launchActivity).
+//  3) Chuẩn bị mở Mini App NGƯỜI DÙNG cho lệnh /user (web chỉ giữ công
+//     tắc + ghi intent đích "user", KHÔNG allowlist — xem requestUserLaunch).
 // Mọi lỗi cầu nối đều fail-soft: log cảnh báo, KHÔNG làm sập bot.
 import type { Client } from "discord.js";
 import { getConfig } from "./env";
@@ -80,6 +82,21 @@ export async function requestAdminLaunch(discordId: string): Promise<AdminLaunch
   if (!r) return "unavailable";
   if (r.ok) return "ok";
   if (r.reason === "not_admin") return "not_admin";
+  if (r.reason === "disabled") return "disabled";
+  return "unavailable";
+}
+
+export type UserLaunchVerdict = "ok" | "disabled" | "unavailable";
+
+/** Nhờ web ghi launch intent cho lệnh /user (Mini App NGƯỜI DÙNG).
+ *  Khác /admin: MỌI user đều mở được — web KHÔNG kiểm allowlist, chỉ
+ *  giữ công tắc Mini App + ghi intent đích "user" (hạn 120 giây).
+ *  Cầu nối chết / chưa cấu hình -> "unavailable" để handler báo lỗi
+ *  mềm, không mở bừa. */
+export async function requestUserLaunch(discordId: string): Promise<UserLaunchVerdict> {
+  const r = await bridgePost("bot", { action: "userLaunch", discordId });
+  if (!r) return "unavailable";
+  if (r.ok) return "ok";
   if (r.reason === "disabled") return "disabled";
   return "unavailable";
 }
