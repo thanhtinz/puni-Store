@@ -19,7 +19,6 @@ import {
 } from "../lib/giveaway";
 import { handleArSelectInteraction, handleAutoresponderMessage, startArPendingSweep } from "../lib/autoresponder";
 import { startFeedbackPoller } from "../lib/feedback";
-import { startLeaderboardPoller } from "../lib/leaderboard";
 import { startWarrantyPoller } from "../lib/warranty";
 import { handleChatAiMessage } from "../lib/chat-ai";
 import {
@@ -66,7 +65,6 @@ export function createShopBot(): Client {
     startStockPoller(c);
     startRecruitmentPoller(c);
     startFeedbackPoller(c);
-    startLeaderboardPoller(c);
     startWarrantyPoller(c);
     startStaffOrderPoller(c);
     // BEST-EFFORT: cấp quyền guild cho 2 role staff dùng /taodon +
