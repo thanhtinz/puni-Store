@@ -46,6 +46,7 @@ import {
   listCatalog,
   listExpiredOrderIds,
   listPaidOrderIds,
+  type CatalogProduct,
   type PendingOrderResult,
 } from "./shop";
 import { cancelOrderAndReleaseStock, releaseStockForOrder } from "./stock-sale";
@@ -324,11 +325,73 @@ async function handleTaodonAutocomplete(interaction: AutocompleteInteraction): P
   }
 }
 
+/* ---------- Bước chọn GÓI của /taodon (Tín bổ sung 2026-11-30
+ * 20:00 EST: "Lệnh taodon cũng thiếu chọn gói") ----------
+ * customId của menu tdv: mang ĐỦ ngữ cảnh của bước 1 — khách, số
+ * lượng, mã giảm và SẢN PHẨM đã chọn (đoạn 5). Bước 2 kiểm gói
+ * staff chọn phải thuộc ĐÚNG sản phẩm đó mới tạo đơn (fail-closed):
+ * menu cũ 4 đoạn (chưa có productId) vẫn parse được với productId
+ * = null — handler lùi về kiểm gói tồn tại trong catalog. */
+
+export interface TaodonMenuData {
+  buyerId: string;
+  quantity: number;
+  couponCode: string;
+  productId: string | null;
+}
+
+export function buildTaodonMenuCustomId(data: TaodonMenuData): string {
+  return `tdv:${data.buyerId}:${data.quantity}:${data.couponCode}:${data.productId ?? ""}`;
+}
+
+/** Parse customId tdv: — dữ liệu hỏng/trừu tượng -> null. */
+export function parseTaodonMenuCustomId(customId: string): TaodonMenuData | null {
+  const parts = String(customId || "").split(":");
+  if (parts[0] !== "tdv" || parts.length < 3 || !parts[1]) return null;
+  const quantity = Math.min(Math.max(parseInt(parts[2] || "1", 10) || 1, 1), MAX_QTY);
+  return {
+    buyerId: parts[1],
+    quantity,
+    couponCode: parts[3] || "",
+    productId: parts[4] ? parts[4] : null,
+  };
+}
+
+/** Gói staff chọn có thuộc ĐÚNG sản phẩm đã chọn ở bước 1 không —
+ *  hàm thuần, là chốt kiểm phía bot trước khi tạo đơn. */
+export function resolveTaodonVariant(
+  product: CatalogProduct,
+  variantId: string,
+): CatalogProduct["variants"][number] | null {
+  return product.variants.find((v) => v.id === variantId) ?? null;
+}
+
+/** Dựng hàng menu chọn gói của 1 sản phẩm (chỉ gói của sản phẩm
+ *  đó, tối đa 25 như giới hạn Discord). */
+export function buildTaodonVariantMenuRow(
+  product: CatalogProduct,
+  customId: string,
+): ActionRowBuilder<StringSelectMenuBuilder> {
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId(customId)
+    .setPlaceholder("Chọn gói")
+    .addOptions(
+      product.variants.slice(0, 25).map((v) => ({
+        label: (v.available > 0
+          ? `${v.name} — ${formatVnd(v.priceVnd)} · còn ${v.available}`
+          : `${v.name} — Hết hàng`).slice(0, 100),
+        value: v.id,
+      })),
+    );
+  return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu);
+}
+
 /** /taodon — STAFF tạo đơn HỘ khách (đúng cơ chế bot cũ B4):
  *  staff chọn khách (option customer) + sản phẩm (autocomplete)
  *  + số lượng -> bot trả menu chọn gói (ephemeral, customId
- *  tdv:<id khách>:<số lượng> như bản cũ) -> staff chọn gói mới
- *  tạo đơn THẬT cho khách ở bước menu (handleTaodonVariantMenu). */
+ *  tdv:<id khách>:<số lượng>:<mã giảm>:<id sản phẩm>) -> staff
+ *  chọn gói mới tạo đơn THẬT cho khách ở bước menu
+ *  (handleTaodonVariantMenu). */
 async function handleTaodonCommand(interaction: ChatInputCommandInteraction): Promise<void> {
   if (!(await isTaodonStaff(interaction))) {
     await interaction.reply({ content: TAODON_DENIED, ephemeral: true });
@@ -361,20 +424,10 @@ async function handleTaodonCommand(interaction: ChatInputCommandInteraction): Pr
     await interaction.reply({ content: "❌ Sản phẩm không tồn tại hoặc đã ngưng bán.", ephemeral: true });
     return;
   }
-  const menu = new StringSelectMenuBuilder()
-    .setCustomId(`tdv:${customer.id}:${qty}:${couponCode}`)
-    .setPlaceholder("Chọn gói")
-    .addOptions(
-      product.variants.slice(0, 25).map((v) => ({
-        label: (v.available > 0
-          ? `${v.name} — ${formatVnd(v.priceVnd)} · còn ${v.available}`
-          : `${v.name} — Hết hàng`).slice(0, 100),
-        value: v.id,
-      })),
-    );
+  const customId = buildTaodonMenuCustomId({ buyerId: customer.id, quantity: qty, couponCode, productId: product.id });
   await interaction.reply({
     content: `Tạo đơn **${product.name}** cho <@${customer.id}>${couponCode ? ` — mã giảm giá **${couponCode}** sẽ áp khi chọn gói` : ""} — chọn gói:`,
-    components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)],
+    components: [buildTaodonVariantMenuRow(product, customId)],
     ephemeral: true,
   });
 }
@@ -383,20 +436,23 @@ async function handleTaodonCommand(interaction: ChatInputCommandInteraction): Pr
  *  CHO KHÁCH (createPendingOrder với danh tính khách) + DM hướng
  *  dẫn thanh toán tới KHÁCH (presentSepayPayment), staff nhận xác
  *  nhận ẩn. Kiểm lại cổng staff ở bước này (bảo vệ nhiều lớp —
- *  menu là ephemeral của staff nhưng không dựa vào đó). */
+ *  menu là ephemeral của staff nhưng không dựa vào đó) + kiểm gói
+ *  thuộc đúng sản phẩm đã chọn ở bước 1 (chốt fail-closed trong
+ *  thân hàm). Đơn tạo ra mang ĐÚNG gói staff đã chọn ở bước này
+ *  (values[0] truyền thẳng xuống createPendingOrder). */
 async function handleTaodonVariantMenu(interaction: StringSelectMenuInteraction): Promise<void> {
-  const [, buyerId, qtyRaw, couponRaw] = interaction.customId.split(":");
-  const qty = Math.min(Math.max(parseInt(qtyRaw || "1", 10) || 1, 1), MAX_QTY);
-  const couponCode = couponRaw ? normalizeCouponCode(couponRaw) : null;
+  const menuData = parseTaodonMenuCustomId(interaction.customId);
   const variantId = interaction.values[0];
   if (!(await isTaodonStaff(interaction))) {
     await interaction.reply({ content: TAODON_DENIED, ephemeral: true });
     return;
   }
-  if (!buyerId || !variantId) {
+  if (!menuData || !variantId) {
     await interaction.update({ content: "❌ Dữ liệu chọn gói không hợp lệ — chạy lại /taodon nhé.", components: [] });
     return;
   }
+  const { buyerId, quantity: qty, productId } = menuData;
+  const couponCode = menuData.couponCode ? normalizeCouponCode(menuData.couponCode) : null;
   const buyer = await interaction.client.users.fetch(buyerId).catch(() => null);
   if (!buyer || buyer.bot) {
     await interaction.update({ content: "❌ Không tìm thấy khách để tạo đơn.", components: [] });
@@ -405,6 +461,29 @@ async function handleTaodonVariantMenu(interaction: StringSelectMenuInteraction)
   await interaction.update({ content: "Đang tạo đơn…", components: [] });
   const db = requirePrisma();
   try {
+    // CHỐT GÓI ↔ SẢN PHẨM (fail-closed): gói staff chọn phải thuộc
+    // ĐÚNG sản phẩm đã chọn ở bước 1 (productId mang trong
+    // customId). Gói của sản phẩm khác / sản phẩm đã ngưng bán ->
+    // TỪ CHỐI, không tạo đơn nào. Menu cũ không mang productId ->
+    // kiểm gói còn tồn tại trong catalog.
+    const catalog = await listCatalog(db);
+    if (productId) {
+      const product = catalog.find((p) => p.id === productId);
+      if (!product) {
+        await interaction.editReply({ content: "❌ Sản phẩm đã chọn đã ngưng bán — chạy lại /taodon nhé.", components: [] });
+        return;
+      }
+      if (!resolveTaodonVariant(product, variantId)) {
+        await interaction.editReply({
+          content: `❌ Gói bạn chọn không thuộc sản phẩm **${product.name}** — chưa tạo đơn nào. Chạy lại /taodon và chọn gói trong menu của đúng sản phẩm nhé.`,
+          components: [],
+        });
+        return;
+      }
+    } else if (!catalog.some((p) => resolveTaodonVariant(p, variantId))) {
+      await interaction.editReply({ content: "❌ Gói bạn chọn không còn bán — chạy lại /taodon nhé.", components: [] });
+      return;
+    }
     const result = await createPendingOrder(db, {
       userId: buyer.id,
       username: buyer.username,
