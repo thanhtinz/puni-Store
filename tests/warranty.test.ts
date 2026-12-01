@@ -1,7 +1,10 @@
-// Test ticket BẢO HÀNH theo đơn (Tín lệnh 2026-11-30 18:43) —
-// chạy: npm run test:warranty
+// Test ticket BẢO HÀNH theo đơn (Tín lệnh 2026-11-30 18:43;
+// bổ sung 19:15: tin mở kèm MÃ SẢN PHẨM + TÊN SẢN PHẨM + THỜI
+// GIAN MUA) — chạy: npm run test:warranty
 // Chứng minh: (1) lõi thuần: tin mở ticket chỉ gồm mã đơn + sản
-// phẩm + khách, KHÔNG có đường cho nội dung đã giao lọt vào;
+// phẩm/gói + mã sản phẩm (slug catalog) + thời gian mua (paidAt,
+// lùi createdAt) + khách, KHÔNG có đường cho nội dung đã giao
+// lọt vào;
 // (2) DB giả + kênh giả: job tạo ĐÚNG 1 kênh loại "baohanh" —
 // chạy lại / job anh em (bấm trùng) không tạo kênh thứ hai; khách
 // đang có ticket mở khác -> job DONE kèm BLOCKED_OTHER_TICKET,
@@ -14,29 +17,54 @@ async function main(): Promise<void> {
 
   // --- lõi thuần ---
   const SECRET = "FIXTURE-DELIVERY-SECRET-999";
+  // 2026-11-30T02:41:00Z = 09:41 giờ Việt Nam cùng ngày.
+  const PAID_AT = new Date("2026-11-30T02:41:00.000Z");
+  const CREATED_AT = new Date("2026-11-30T02:35:00.000Z");
   const welcome = core.buildWarrantyWelcomeData({
     channelName: "ticket-0042",
     orderCode: "PUNI100123",
     customerName: "Fixture A",
     productSummary: "CapCut Pro (1 tháng) ×1",
+    productCodeSummary: "capcut-pro",
+    purchasedAt: PAID_AT,
   });
   assert.ok(welcome.title.includes("ticket-0042") && welcome.title.includes("Bảo hành"));
   assert.ok(welcome.description.includes("PUNI100123"), "tin mở phải ghi mã đơn");
-  assert.ok(welcome.description.includes("CapCut Pro (1 tháng) ×1"), "tin mở phải ghi sản phẩm/gói");
+  assert.ok(welcome.description.includes("CapCut Pro (1 tháng) ×1"), "tin mở phải ghi tên sản phẩm/gói");
+  assert.ok(welcome.description.includes("**Mã sản phẩm:** capcut-pro"), "tin mở phải ghi MÃ SẢN PHẨM (slug catalog)");
+  assert.ok(welcome.description.includes("**Thời gian mua:** 30/11/2026 09:41"), "thời gian mua phải hiện giờ Việt Nam");
+  assert.ok(
+    welcome.description.includes(`<t:${Math.floor(PAID_AT.getTime() / 1000)}:R>`),
+    "thời gian mua phải kèm mốc tương đối Discord <t:...:R>",
+  );
   assert.ok(welcome.description.includes("Fixture A"), "tin mở phải ghi khách hàng");
   assert.ok(!welcome.description.includes(SECRET) && !welcome.title.includes(SECRET), "tin mở KHÔNG được chứa nội dung đã giao");
   assert.strictEqual(core.buildWarrantyTicketTopic("PUNI100123"), "Bảo hành đơn PUNI100123");
   assert.strictEqual(core.WARRANTY_BLOCKED_MARKER, "BLOCKED_OTHER_TICKET");
   assert.deepStrictEqual([...core.WARRANTY_ORDER_STATUSES], ["DELIVERED", "COMPLETED"]);
-  console.log("PASS warranty-core: tin mở ticket chỉ có mã đơn + sản phẩm + khách, không lộ nội dung đã giao");
+  console.log("PASS warranty-core: tin mở ticket có mã đơn + tên sản phẩm + mã sản phẩm + thời gian mua + khách, không lộ nội dung đã giao");
+
+  // Mã sản phẩm: khử trùng + bỏ dòng không còn slug; rỗng -> "—".
+  assert.strictEqual(
+    core.summarizeProductCodes([{ productSlug: "capcut-pro" }, { productSlug: "capcut-pro" }, { productSlug: null }, { productSlug: " " }, { productSlug: "duolingo-plus" }]),
+    "capcut-pro · duolingo-plus",
+  );
+  assert.strictEqual(core.summarizeProductCodes([{ productSlug: null }, {}]), "—");
+  assert.strictEqual(core.summarizeProductCodes([]), "—");
+  // Thời gian mua: ưu tiên paidAt; thiếu paidAt -> createdAt.
+  assert.strictEqual(core.resolvePurchaseTime({ paidAt: PAID_AT, createdAt: CREATED_AT }), PAID_AT);
+  assert.strictEqual(core.resolvePurchaseTime({ paidAt: null, createdAt: CREATED_AT }), CREATED_AT);
+  assert.strictEqual(core.formatPurchaseTime(PAID_AT), `30/11/2026 09:41 (<t:${Math.floor(PAID_AT.getTime() / 1000)}:R>)`);
+  console.log("PASS warranty-core: gộp mã sản phẩm khử trùng/bỏ rỗng + mốc thời gian mua ưu tiên paidAt, lùi createdAt");
 
   // --- DB giả + kênh giả: luồng mở ticket bảo hành ---
   const warranty = await import("../src/lib/warranty");
 
   interface OrderRow {
     id: string; code: string; userId: string; status: string;
+    paidAt: Date | null; createdAt: Date;
     user: { username: string; globalName: string | null };
-    items: { productName: string; variantName: string; quantity: number; deliveryData?: string | null }[];
+    items: { productName: string; variantName: string; quantity: number; deliveryData?: string | null; variant: { product: { slug: string } } | null }[];
   }
   interface JobRow {
     id: string; orderId: string; guildId: string; discordId: string;
@@ -93,6 +121,7 @@ async function main(): Promise<void> {
     };
     let openCalls = 0;
     const openedFor: string[] = [];
+    const openArgs: { orderCode: string; productCodeSummary?: string; purchasedAt?: Date }[] = [];
     const fakeCfg = {
       guildId: "g1",
       panelChannelId: "c-panel",
@@ -103,20 +132,23 @@ async function main(): Promise<void> {
     };
     const deps = {
       loadConfig: async () => fakeCfg as never,
-      openChannel: async (args: { orderCode: string }) => {
+      openChannel: async (args: { orderCode: string; productCodeSummary?: string; purchasedAt?: Date }) => {
         openCalls++;
         openedFor.push(args.orderCode);
+        openArgs.push(args);
         return { channelId: `chan-${openCalls}` };
       },
     };
-    return { orders, jobs, tickets, fakeDb, deps, fakeCfg, stats: () => ({ openCalls, openedFor }) };
+    return { orders, jobs, tickets, fakeDb, deps, fakeCfg, stats: () => ({ openCalls, openedFor, openArgs }) };
   }
 
   const db = (w: ReturnType<typeof makeWorld>) => w.fakeDb as never;
   const mkOrder = (id: string, code: string, userId: string, status: string): OrderRow => ({
     id, code, userId, status,
+    paidAt: new Date("2026-11-30T02:41:00.000Z"),
+    createdAt: new Date("2026-11-30T02:35:00.000Z"),
     user: { username: "fixture_user", globalName: "Fixture User" },
-    items: [{ productName: "CapCut Pro", variantName: "1 tháng", quantity: 1, deliveryData: "ENC-SECRETDATA" }],
+    items: [{ productName: "CapCut Pro", variantName: "1 tháng", quantity: 1, deliveryData: "ENC-SECRETDATA", variant: { product: { slug: "capcut-pro" } } }],
   });
   const mkJob = (id: string, orderId: string, discordId: string): JobRow => ({
     id, orderId, guildId: "g1", discordId, status: "PENDING", attempts: 0, lastError: null, ticketId: null, channelId: null,
@@ -136,6 +168,12 @@ async function main(): Promise<void> {
     assert.strictEqual(w.tickets[0].category, "baohanh", "ticket phải đúng loại Bảo hành");
     assert.ok(w.tickets[0].topic.includes("PUNI100123"), "topic phải gắn mã đơn");
     assert.strictEqual(w.tickets[0].openerId, "111");
+    // Tin mở kênh phải nhận đủ: mã sản phẩm (slug) + thời gian mua
+    // = paidAt của đơn; nội dung đã giao không được chảy qua args.
+    const oa = w.stats().openArgs[0];
+    assert.strictEqual(oa.productCodeSummary, "capcut-pro", "openChannel phải nhận mã sản phẩm slug của đơn");
+    assert.strictEqual(oa.purchasedAt?.toISOString(), "2026-11-30T02:41:00.000Z", "thời gian mua phải là paidAt của đơn");
+    assert.ok(!JSON.stringify(oa).includes("ENC-SECRETDATA"), "args mở kênh KHÔNG được chứa nội dung đã giao");
     console.log("PASS warranty-job: đơn đã giao -> mở đúng 1 ticket loại Bảo hành gắn mã đơn, job DONE");
 
     // Ca 2: chạy lại job đã DONE + job anh em (bấm trùng) -> vẫn 1 kênh.

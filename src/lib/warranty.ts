@@ -6,7 +6,9 @@
 // lõi ticket đợt 4 (claimTicketNumber + createTicketRecord +
 // buildChannelOverwrites, danh mục ticket hiện có, ping role
 // Nhân viên bằng câu riêng của loại Bảo hành), tin mở kênh ghi
-// mã đơn + sản phẩm/gói + khách — KHÔNG kèm nội dung đã giao.
+// mã đơn + sản phẩm/gói + mã sản phẩm (Product.slug) + thời
+// gian mua (paidAt, lùi createdAt — Tín bổ sung 19:15 EST) +
+// khách — KHÔNG kèm nội dung đã giao.
 //
 // Chống trùng / fail-closed (nhiều lớp):
 //  - Job đã gắn ticket có kênh -> đồng bộ DONE, không mở kênh mới.
@@ -40,6 +42,8 @@ import {
   WARRANTY_ORDER_STATUSES,
   buildWarrantyTicketTopic,
   buildWarrantyWelcomeData,
+  resolvePurchaseTime,
+  summarizeProductCodes,
 } from "./warranty-core";
 
 const SCOPE = "warranty";
@@ -65,6 +69,8 @@ export type OpenWarrantyChannelFn = (args: {
   orderCode: string;
   customerName: string;
   productSummary: string;
+  productCodeSummary: string;
+  purchasedAt: Date;
 }) => Promise<{ channelId: string }>;
 
 interface WarrantyDeps {
@@ -85,7 +91,16 @@ export async function processOneWarrantyTicketJob(
     where: { id: job.orderId },
     include: {
       user: { select: { username: true, globalName: true } },
-      items: { select: { productName: true, variantName: true, quantity: true } },
+      items: {
+        select: {
+          productName: true,
+          variantName: true,
+          quantity: true,
+          // Mã sản phẩm = slug catalog, tra qua gói -> sản phẩm
+          // (OrderItem chỉ snapshot tên, không snapshot slug).
+          variant: { select: { product: { select: { slug: true } } } },
+        },
+      },
     },
   });
   if (!order) {
@@ -221,6 +236,10 @@ export async function processOneWarrantyTicketJob(
     orderCode: order.code,
     customerName,
     productSummary: summarizeOrderItems(order.items),
+    productCodeSummary: summarizeProductCodes(
+      order.items.map((it) => ({ productSlug: it.variant?.product?.slug ?? null })),
+    ),
+    purchasedAt: resolvePurchaseTime(order),
   });
   await db.discordTicket.update({ where: { id: ticket.id }, data: { channelId } });
   await db.warrantyTicketJob.update({
@@ -232,7 +251,7 @@ export async function processOneWarrantyTicketJob(
 
 /** Mở kênh Discord thật + đăng tin chào gắn đơn + ping Nhân viên. */
 function makeOpenWarrantyChannel(client: Client): OpenWarrantyChannelFn {
-  return async ({ cfg, customerId, ticketNumber, orderCode, customerName, productSummary }) => {
+  return async ({ cfg, customerId, ticketNumber, orderCode, customerName, productSummary, productCodeSummary, purchasedAt }) => {
     if (!client.user) throw new Error("Bot chưa sẵn sàng (chưa đăng nhập)");
     const category = categoryByKey("baohanh");
     if (!category) throw new Error("Thiếu định nghĩa loại ticket Bảo hành trong ticket-core");
@@ -285,6 +304,8 @@ function makeOpenWarrantyChannel(client: Client): OpenWarrantyChannelFn {
       orderCode,
       customerName,
       productSummary,
+      productCodeSummary,
+      purchasedAt,
     });
     const embed = new EmbedBuilder()
       .setColor(TICKET_PANEL_ACCENT)
