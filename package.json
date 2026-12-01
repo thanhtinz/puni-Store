@@ -38,6 +38,8 @@
     "test:savings": "tsx tests/savings.test.ts",
     "test:coupon": "tsx tests/coupon.test.ts",
     "test:feedback": "tsx tests/feedback.test.ts",
+    "test:warranty": "tsx tests/warranty.test.ts",
+    "test:staff": "tsx tests/staff.test.ts",
     "test:chatai": "tsx tests/chat-ai.test.ts"
   },
   "type": "commonjs",

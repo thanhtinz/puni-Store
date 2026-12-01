@@ -2,6 +2,8 @@ import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
 import { error, log, warn } from "../lib/logger";
 import { buildAdminCommand, handleAdminCommand } from "../lib/admin-command";
 import { buildUserCommand, handleUserCommand } from "../lib/user-command";
+import { applyStaffCommandPermissions, buildStaffCommand, handleStaffCommand } from "../lib/staff-command";
+import { startStaffOrderPoller } from "../lib/staff-order";
 import { attachClientDiagnostics, replyCommandNotReady, replyEphemeralSafe } from "../lib/interaction";
 import { buildPingCommand, handlePing } from "../lib/ping";
 import { buildShopCommands, handleShopInteraction, startOrderPoller } from "../lib/shop-commands";
@@ -17,6 +19,8 @@ import {
 } from "../lib/giveaway";
 import { handleArSelectInteraction, handleAutoresponderMessage, startArPendingSweep } from "../lib/autoresponder";
 import { startFeedbackPoller } from "../lib/feedback";
+import { startLeaderboardPoller } from "../lib/leaderboard";
+import { startWarrantyPoller } from "../lib/warranty";
 import { handleChatAiMessage } from "../lib/chat-ai";
 import {
   buildReactionCommand,
@@ -29,13 +33,15 @@ export const SHOP_COMMANDS = [
   buildPingCommand("ping", "Kiểm tra bot Puni Store còn sống"),
   buildAdminCommand(),
   buildUserCommand(),
+  buildStaffCommand(),
   buildGiveawayCommand(),
   buildReactionCommand(),
   ...buildShopCommands(),
 ];
 
 /** Tạo client bot bán hàng: /ping + /user (Mini App người dùng) + /taodon (staff tạo đơn hộ khách), /huydon (lib/shop-commands)
- *  + poller feedback theo đơn (đăng embed vào kênh feedback) + poller giao
+ *  + poller feedback theo đơn (đăng embed vào kênh feedback) + poller mở
+ *  ticket bảo hành theo đơn (job từ Mini App /user) + poller giao
  *  đơn đã thanh toán / huỷ đơn hết hạn + giveaway
  *  (slash/prefix/reaction/poller) + autoresponder + Chat AI khi bị
  *  @mention (cuối pipeline messageCreate) + sweep hàng đợi bền. */
@@ -60,6 +66,13 @@ export function createShopBot(): Client {
     startStockPoller(c);
     startRecruitmentPoller(c);
     startFeedbackPoller(c);
+    startLeaderboardPoller(c);
+    startWarrantyPoller(c);
+    startStaffOrderPoller(c);
+    // BEST-EFFORT: cấp quyền guild cho 2 role staff dùng /taodon +
+    // /staff (lệnh ẩn default_member_permissions "0") — fail-soft,
+    // lỗi chỉ log, không chặn bot (xem staff-command.ts).
+    void applyStaffCommandPermissions(c);
     startGiveawayPoller(c);
     startArPendingSweep(c);
     startWebHeartbeat(c, "shop", "bot");
@@ -99,6 +112,10 @@ export function createShopBot(): Client {
           await handleUserCommand(interaction);
           return;
         }
+        if (interaction.commandName === "staff") {
+          await handleStaffCommand(interaction);
+          return;
+        }
         if (interaction.commandName === "giveaway") {
           await handleGiveawayInteraction(interaction);
           return;
@@ -113,7 +130,7 @@ export function createShopBot(): Client {
           await replyCommandNotReady(
             interaction,
             "bot",
-            "Hiện bot mới đang chạy: /huydon, /user, /ping, /giveaway, /reaction (và /admin, /taodon cho quản trị).",
+            "Hiện bot mới đang chạy: /huydon, /user, /ping, /giveaway, /reaction (và /admin, /taodon, /staff cho quản trị/nhân viên).",
           );
         }
         return;

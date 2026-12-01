@@ -86,6 +86,23 @@ export async function requestAdminLaunch(discordId: string): Promise<AdminLaunch
   return "unavailable";
 }
 
+export type StaffLaunchVerdict = "ok" | "not_staff" | "disabled" | "unavailable";
+
+/** Nhờ web kiểm quyền mở APP NHÂN VIÊN cho lệnh /staff (web kiểm
+ *  role staff thật trong guild chính + công tắc + ghi launch intent
+ *  đích "staff"). Khác /user: KHÔNG phải ai cũng mở được — người
+ *  không mang role Nhân viên/Quản lý nhận "not_staff". Cầu nối chết
+ *  / chưa cấu hình -> "unavailable" để handler báo lỗi mềm, không
+ *  mở bừa (fail-closed như /admin). */
+export async function requestStaffLaunch(discordId: string): Promise<StaffLaunchVerdict> {
+  const r = await bridgePost("bot", { action: "staffLaunch", discordId });
+  if (!r) return "unavailable";
+  if (r.ok) return "ok";
+  if (r.reason === "not_staff") return "not_staff";
+  if (r.reason === "disabled") return "disabled";
+  return "unavailable";
+}
+
 export type UserLaunchVerdict = "ok" | "disabled" | "unavailable";
 
 /** Nhờ web ghi launch intent cho lệnh /user (Mini App NGƯỜI DÙNG).

@@ -31,6 +31,7 @@ export interface AppConfig {
   appEncKey: string | null;
   shopBotToken: string | null;
   shopClientId: string | null;
+  shopClientSecret: string | null;
   ticketBotToken: string | null;
   ticketClientId: string | null;
   guildId: string | null;
@@ -51,6 +52,7 @@ export function getConfig(): AppConfig {
     appEncKey: clean(process.env.APP_ENC_KEY),
     shopBotToken: clean(process.env.DISCORD_BOT_TOKEN),
     shopClientId: clean(process.env.DISCORD_CLIENT_ID),
+    shopClientSecret: clean(process.env.DISCORD_CLIENT_SECRET),
     ticketBotToken: clean(process.env.TICKET_BOT_TOKEN),
     ticketClientId: clean(process.env.TICKET_CLIENT_ID),
     guildId: clean(process.env.DISCORD_GUILD_ID),
