@@ -157,6 +157,7 @@ model Order {
   savingsLogs SavingsLog[]
   couponRedemption CouponRedemption?
   feedback Feedback?
+  warrantyJobs WarrantyTicketJob[]
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
@@ -895,6 +896,99 @@ model FeedbackPostJob {
   nextRetryAt DateTime @default(now())
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@index([status, nextRetryAt])
+}
+
+// ---------- Ticket BẢO HÀNH theo ĐƠN (Tín lệnh 2026-11-30 18:43 EST) ----------
+// Trong Mini App /user, đơn ĐÃ GIAO có nút "Bảo hành": khách bấm ->
+// phía web ghi 1 job WarrantyTicketJob PENDING -> poller bot mở
+// ticket loại BẢO HÀNH (DiscordTicket.category = "baohanh") qua
+// ĐÚNG lõi ticket đợt 4, tin mở kênh ghi mã đơn + sản phẩm + khách
+// (TUYỆT ĐỐI không kèm nội dung đã giao). orderId KHÔNG unique:
+// 1 đơn chỉ có 1 ticket bảo hành ĐANG MỞ tại 1 thời điểm (bot kiểm
+// trước khi tạo + web kiểm khi ghi job), ticket cũ đóng rồi thì
+// khách mở lại được bằng job mới. Trần 1 ticket mở/người của hệ
+// ticket vẫn áp: khách đang có ticket mở khác -> job DONE kèm
+// lastError bắt đầu bằng "BLOCKED_OTHER_TICKET" + channelId của
+// ticket đang mở đó, KHÔNG tạo thêm (web đọc lại trạng thái thật
+// từ DiscordTicket khi hiển thị cho khách).
+model WarrantyTicketJob {
+  id          String   @id @default(cuid())
+  orderId     String
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  guildId     String
+  discordId   String // khách (chủ đơn)
+  status      String   @default("PENDING") // PENDING | DONE | FAILED
+  attempts    Int      @default(0)
+  lastError   String?
+  ticketId    String? // DiscordTicket đã mở cho đơn này
+  channelId   String?
+  nextRetryAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status, nextRetryAt])
+  @@index([orderId, createdAt])
+}
+
+// ---------- APP NHÂN VIÊN (Tín lệnh 2026-11-30 18:52 EST) ----------
+// App Nhân viên là Discord Activity đích "staff" (lệnh /staff mở,
+// web kiểm role Nhân viên/Quản lý trong guild chính
+// 1505404647924564091). 3 bảng dưới đây do PHÍA WEB ghi/đọc bằng SQL
+// thô đúng tên bảng/cột này — schema Prisma ở đây là NGUỒN SỰ THẬT
+// của hợp đồng, đổi tên cột là vỡ cả hai phía.
+//  - StaffShift: ca làm việc của nhân viên (vào ca onAt / tan ca
+//    offAt; offAt null = đang trong ca). Phía web ghi, bot không
+//    ghi — model khai để schema khớp DB.
+//  - StaffRating: khách đánh giá nhân viên (sao + nhận xét) — tính
+//    năng phía khách do agent khác dựng song song; raterHash là
+//    băm định danh người đánh giá (chống spam, không lưu ID thô ở
+//    bề mặt hiển thị).
+//  - StaffOrderJob: hàng đợi TẠO ĐƠN từ App Nhân viên — web ghi
+//    PENDING, poller bot (staff-order.ts) tạo đơn bằng đúng lõi
+//    /taodon rồi chốt DONE + orderId/orderCode/dmSent.
+model StaffShift {
+  id             String    @id @default(cuid())
+  staffDiscordId String
+  staffName      String?
+  onAt           DateTime  @default(now())
+  offAt          DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([staffDiscordId, offAt])
+}
+
+model StaffRating {
+  id             String   @id @default(cuid())
+  staffDiscordId String
+  staffName      String?
+  stars          Int
+  comment        String?
+  raterHash      String
+  createdAt      DateTime @default(now())
+
+  @@index([staffDiscordId, createdAt])
+}
+
+model StaffOrderJob {
+  id                String    @id @default(cuid())
+  staffDiscordId    String
+  staffName         String?
+  customerDiscordId String
+  variantId         String
+  quantity          Int       @default(1)
+  couponCode        String?
+  status            String    @default("PENDING") // PENDING | DONE | FAILED
+  orderId           String?
+  orderCode         String?
+  dmSent            Boolean?
+  lastError         String?
+  attempts          Int       @default(0)
+  nextRetryAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   @@index([status, nextRetryAt])
 }
