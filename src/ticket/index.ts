@@ -8,7 +8,12 @@ import { error, log, warn } from "../lib/logger";
 import { attachClientDiagnostics, replyCommandNotReady, replyEphemeralSafe } from "../lib/interaction";
 import { buildPingCommand, handlePing } from "../lib/ping";
 import { registerCommands } from "../lib/register-commands";
-import { buildTicketPanelCommand, handleTicketButton, handleTicketPanelCommand } from "../lib/ticket";
+import {
+  buildTicketPanelCommand,
+  handleTicketButton,
+  handleTicketPanelCommand,
+  startTicketPrioritySweeper,
+} from "../lib/ticket";
 import { startWebHeartbeat } from "../lib/web-bridge";
 
 const TICKET_COMMANDS = [
@@ -34,6 +39,9 @@ async function main(): Promise<void> {
   client.once(Events.ClientReady, (c) => {
     log("ticket", `Đăng nhập thành công: ${c.user.tag}`);
     startWebHeartbeat(c, "ticket", "ticket");
+    // Hàng đợi ticket ưu tiên theo rank khách: quét sắp lại vị trí
+    // kênh trong category mỗi 5 phút (chỉ gọi API khi thứ tự đổi).
+    startTicketPrioritySweeper(c);
   });
 
   attachClientDiagnostics(client, "ticket");

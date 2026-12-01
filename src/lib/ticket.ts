@@ -18,10 +18,13 @@ import {
   SlashCommandBuilder,
   TextChannel,
   type APIInteractionGuildMember,
+  type Client,
+  type Guild,
   type GuildMember,
   type MessageCreateOptions,
   type MessageEditOptions,
 } from "discord.js";
+import type { OrderStatus } from "@prisma/client";
 import { requirePrisma } from "./db";
 import { error, log } from "./logger";
 import { replyEphemeralSafe } from "./interaction";
@@ -45,6 +48,17 @@ import {
   ticketConfigKey,
   type TicketGuildConfig,
 } from "./ticket-core";
+import {
+  RANK_SPEND_STATUSES,
+  RANK_TIERS_SETTING_KEY,
+  buildRankFieldValue,
+  channelOrdersEqual,
+  computeOpenerRank,
+  parseRankTiers,
+  planCategoryOrder,
+  type OpenerRankInfo,
+  type PriorityTicketRow,
+} from "./ticket-priority";
 
 const SCOPE = "ticket";
 
@@ -123,6 +137,230 @@ export async function markTicketDeleted(db: Db, ticketId: string, deletedById: s
     data: { deletedAt: new Date(), deletedById, channelId: null },
   });
   return r.count === 1;
+}
+
+// ---------- Ưu tiên theo rank (Tín lệnh 2026-11-30 19:07) ----------
+// Ticket của khách rank CAO nằm TRÊN ticket rank thấp trong category
+// Khu hỗ trợ; cùng rank thì ticket mở trước nằm trước. Rank lấy từ
+// nguồn dùng chung với web (Setting discord_rank_tiers + tổng chi
+// tiêu đã chốt trong DB) — xem src/lib/ticket-priority.ts.
+
+/** Nguồn đọc JSON bộ bậc rank — mặc định là Setting dùng chung;
+ *  test tiêm nguồn giả (đúng pattern deps của recruitment). */
+export type LoadRankTiersRaw = () => Promise<string | null>;
+const defaultLoadRankTiersRaw: LoadRankTiersRaw = () => getSetting(RANK_TIERS_SETTING_KEY);
+
+/** Rank của người mở ticket. Mọi lỗi tra cứu (Setting hỏng, DB lỗi)
+ *  -> rank thường: FAIL-OPEN cho việc mở ticket, không bao giờ chặn
+ *  ticket vì lỗi tra rank. */
+export async function getOpenerRankInfo(
+  db: Db,
+  openerId: string,
+  loadTiersRaw: LoadRankTiersRaw = defaultLoadRankTiersRaw,
+): Promise<OpenerRankInfo> {
+  try {
+    const tiers = parseRankTiers(await loadTiersRaw().catch(() => null));
+    if (!tiers.length) return computeOpenerRank(tiers, 0);
+    const agg = await db.order.aggregate({
+      where: { userId: openerId, status: { in: [...RANK_SPEND_STATUSES] as OrderStatus[] } },
+      _sum: { totalVnd: true },
+    });
+    return computeOpenerRank(tiers, Number(agg._sum.totalVnd ?? 0n));
+  } catch (e) {
+    error(SCOPE, `Tra rank của ${openerId} lỗi — coi như bậc thường, ticket vẫn mở`, e);
+    return computeOpenerRank([], 0);
+  }
+}
+
+/** Mọi ticket ĐANG MỞ của guild kèm chỉ số rank của người mở — đọc
+ *  bộ bậc 1 lần + groupBy tổng chi tiêu 1 lần cho mọi người mở
+ *  (không N+1). Ticket mất kênh (channelId null) bị loại. */
+export async function listOpenTicketsByPriority(
+  db: Db,
+  guildId: string,
+  loadTiersRaw: LoadRankTiersRaw = defaultLoadRankTiersRaw,
+): Promise<PriorityTicketRow[]> {
+  const rows = await db.discordTicket.findMany({
+    where: { guildId, status: "OPEN", channelId: { not: null } },
+    orderBy: { createdAt: "asc" },
+  });
+  if (!rows.length) return [];
+  const tiers = parseRankTiers(await loadTiersRaw().catch(() => null));
+  const spendByUser = new Map<string, number>();
+  if (tiers.length) {
+    const openerIds = [...new Set(rows.map((r) => r.openerId))];
+    const grouped = await db.order
+      .groupBy({
+        by: ["userId"],
+        where: { userId: { in: openerIds }, status: { in: [...RANK_SPEND_STATUSES] as OrderStatus[] } },
+        _sum: { totalVnd: true },
+      })
+      .catch(() => []);
+    for (const g of grouped) spendByUser.set(g.userId, Number(g._sum.totalVnd ?? 0n));
+  }
+  return rows.flatMap((r) =>
+    r.channelId
+      ? [
+          {
+            channelId: r.channelId,
+            rankIndex: computeOpenerRank(tiers, spendByUser.get(r.openerId) ?? 0).tierIndex,
+            createdAt: r.createdAt,
+            number: r.number,
+          },
+        ]
+      : [],
+  );
+}
+
+// Hình tối thiểu của guild/category mà engine sắp xếp cần — để test
+// bằng guild giả, không phải dựng cả discord.js.
+export interface ReorderChannelLike {
+  id: string;
+  position: number;
+}
+export interface ReorderCategoryLike {
+  children: { cache: ReadonlyMap<string, ReorderChannelLike> };
+}
+export interface ReorderGuildLike {
+  channels: {
+    fetch(id: string): Promise<unknown>;
+    setPositions(positions: { channel: string; position: number }[]): Promise<unknown>;
+  };
+}
+
+/** Sắp lại vị trí kênh trong category theo ưu tiên rank — 1 lượt.
+ *  Trả true khi ĐÃ gọi API đổi vị trí; false khi thứ tự đã đúng /
+ *  không đủ dữ kiện (category trống, chưa có ticket mở). Lỗi Discord
+ *  API ném ra cho tầng gọi ghi log — không nuốt tại đây. */
+export async function reorderTicketChannelsOnce(
+  db: Db,
+  guild: ReorderGuildLike,
+  cfg: TicketGuildConfig,
+  loadTiersRaw: LoadRankTiersRaw = defaultLoadRankTiersRaw,
+): Promise<boolean> {
+  const fetched = await guild.channels.fetch(cfg.parentCategoryId).catch(() => null);
+  const category = fetched as ReorderCategoryLike | null;
+  if (!category || !category.children) return false;
+  const current = [...category.children.cache.values()]
+    .map((ch) => ({ channelId: ch.id, position: ch.position }))
+    .sort((a, b) => a.position - b.position);
+  if (current.length < 2) return false;
+  const openRows = await listOpenTicketsByPriority(db, cfg.guildId, loadTiersRaw);
+  if (!openRows.length) return false;
+  const closedRows = await db.discordTicket.findMany({
+    where: { guildId: cfg.guildId, status: "CLOSED", channelId: { not: null } },
+    select: { channelId: true },
+  });
+  const closedIds = new Set(
+    closedRows.map((r) => r.channelId).filter((x): x is string => typeof x === "string" && x.length > 0),
+  );
+  const desired = planCategoryOrder(current, openRows, closedIds);
+  if (channelOrdersEqual(desired, current.map((c) => c.channelId))) return false;
+  const base = Math.min(...current.map((c) => c.position));
+  await guild.channels.setPositions(
+    desired.map((channelId, i) => ({ channel: channelId, position: base + i })),
+  );
+  log(SCOPE, `Đã sắp lại ${desired.length} kênh trong category ${cfg.parentCategoryId} theo ưu tiên rank`);
+  return true;
+}
+
+// Chốt chống gọi API dồn dập: nhiều sự kiện mở/đóng liên tiếp gộp
+// thành 1 lượt chạy; 2 lượt chạy cách nhau tối thiểu 30s/guild.
+export const TICKET_REORDER_DEBOUNCE_MS = 3_000;
+export const TICKET_REORDER_MIN_INTERVAL_MS = 30_000;
+/** Nhịp quét định kỳ toàn bộ guild có cấu hình ticket. */
+export const TICKET_PRIORITY_SWEEP_MS = 5 * 60_000;
+
+interface ReorderState {
+  timer: NodeJS.Timeout | null;
+  running: boolean;
+  queued: boolean;
+  lastRunAt: number;
+}
+const reorderStates = new Map<string, ReorderState>();
+
+function reorderStateFor(guildId: string): ReorderState {
+  let st = reorderStates.get(guildId);
+  if (!st) {
+    st = { timer: null, running: false, queued: false, lastRunAt: 0 };
+    reorderStates.set(guildId, st);
+  }
+  return st;
+}
+
+/** Hẹn sắp xếp sau một khoảng ngắn (gộp các sự kiện liên tiếp). */
+export function scheduleTicketReorder(
+  guild: Guild,
+  cfg: TicketGuildConfig,
+  delayMs: number = TICKET_REORDER_DEBOUNCE_MS,
+): void {
+  const st = reorderStateFor(cfg.guildId);
+  if (st.timer) return;
+  st.timer = setTimeout(() => {
+    st.timer = null;
+    void runTicketReorder(guild, cfg);
+  }, delayMs);
+  st.timer.unref?.();
+}
+
+/** Chạy sắp xếp ngay — có chốt chống chạy trùng + khoảng cách tối
+ *  thiểu giữa 2 lượt. Lỗi chỉ ghi log, không ném ra ngoài. */
+export async function runTicketReorder(guild: Guild, cfg: TicketGuildConfig): Promise<void> {
+  const st = reorderStateFor(cfg.guildId);
+  if (st.running) {
+    st.queued = true;
+    return;
+  }
+  const wait = TICKET_REORDER_MIN_INTERVAL_MS - (Date.now() - st.lastRunAt);
+  if (wait > 0) {
+    scheduleTicketReorder(guild, cfg, wait);
+    return;
+  }
+  st.running = true;
+  st.lastRunAt = Date.now();
+  try {
+    const db = requirePrisma();
+    await reorderTicketChannelsOnce(db, guild as unknown as ReorderGuildLike, cfg);
+  } catch (e) {
+    error(SCOPE, "Sắp xếp kênh ticket theo rank lỗi (bỏ qua — lượt quét sau thử lại)", e);
+  } finally {
+    st.running = false;
+    if (st.queued) {
+      st.queued = false;
+      scheduleTicketReorder(guild, cfg);
+    }
+  }
+}
+
+let prioritySweeperStarted = false;
+
+/** Quét định kỳ: sắp lại category của MỌI guild có cấu hình ticket —
+ *  bắt cả ticket do bot bán hàng tạo (Stock Sale / Bảo hành / Tuyển
+ *  dụng mở kênh trong cùng category). Chỉ gọi API khi thứ tự thật
+ *  sự thay đổi (trong reorderTicketChannelsOnce). */
+export function startTicketPrioritySweeper(client: Client): void {
+  if (prioritySweeperStarted) return;
+  prioritySweeperStarted = true;
+  const tick = async () => {
+    try {
+      const db = requirePrisma();
+      const prefix = ticketConfigKey("");
+      const rows = await db.setting.findMany({ where: { key: { startsWith: prefix } } });
+      for (const row of rows) {
+        const guildId = row.key.slice(prefix.length);
+        const cfg = parseTicketConfig(row.value, guildId);
+        if (!cfg) continue;
+        const guild =
+          client.guilds.cache.get(guildId) ?? (await client.guilds.fetch(guildId).catch(() => null));
+        if (guild) await runTicketReorder(guild, cfg);
+      }
+    } catch (e) {
+      error(SCOPE, "Vòng quét ưu tiên ticket lỗi", e);
+    }
+  };
+  setTimeout(() => void tick(), 20_000);
+  setInterval(() => void tick(), TICKET_PRIORITY_SWEEP_MS);
+  log(SCOPE, `Quét ưu tiên ticket theo rank đã chạy (mỗi ${TICKET_PRIORITY_SWEEP_MS / 60_000} phút)`);
 }
 
 // ---------- Tiện ích ----------
@@ -235,6 +473,9 @@ export async function handleTicketOpenButton(interaction: ButtonInteraction): Pr
       return;
     }
 
+    // Rank của khách hiện ngay trong tin mở để staff nhận biết mức
+    // ưu tiên (tra cứu lỗi -> không hiện field, ticket vẫn mở).
+    const rankFieldValue = buildRankFieldValue(await getOpenerRankInfo(db, interaction.user.id));
     const embed = new EmbedBuilder()
       .setColor(TICKET_PANEL_ACCENT)
       .setTitle(`🎫 ${name} — ${parsed.category.label}`)
@@ -243,6 +484,7 @@ export async function handleTicketOpenButton(interaction: ButtonInteraction): Pr
           "Hãy mô tả nhu cầu của bạn — đội ngũ hỗ trợ sẽ vào xử lý ngay.\n\n" +
           "Chỉ nhân viên mới đóng được ticket; khi xong việc, nhân viên sẽ bấm **Đóng ticket** ở tin này.",
       );
+    if (rankFieldValue) embed.addFields({ name: "Rank của khách", value: rankFieldValue });
     await channel
       .send({ embeds: [embed], components: [buildCloseRow()], allowedMentions: { parse: [] } })
       .catch((e) => error(SCOPE, "Gửi tin chào ticket thất bại", e));
@@ -253,6 +495,8 @@ export async function handleTicketOpenButton(interaction: ButtonInteraction): Pr
       })
       .catch((e) => error(SCOPE, "Gửi tin ping staff thất bại", e));
 
+    // Ticket mới mở -> hẹn sắp lại hàng đợi theo ưu tiên rank.
+    scheduleTicketReorder(guild, cfg);
     log(SCOPE, `Mở ticket ${name} (${parsed.category.key}) cho ${interaction.user.tag} — kênh ${channel.id}`);
     await respond(`Đã mở ticket ${name}: <#${channel.id}>`);
   });
@@ -305,6 +549,8 @@ export async function handleTicketCloseButton(interaction: ButtonInteraction): P
       .catch(() => {});
   }
   log(SCOPE, `Đóng ticket ${buildChannelName(ticket.number)} (kênh ${ticket.channelId}) bởi ${interaction.user.tag}`);
+  // Ticket vừa đóng -> hẹn sắp lại hàng đợi theo ưu tiên rank.
+  if (interaction.guild) scheduleTicketReorder(interaction.guild, cfg);
   // Nút Xoá chỉ gắn vào tin ephemeral của CHÍNH người đóng (chốt bản cũ).
   await interaction
     .reply({
