@@ -36,7 +36,7 @@ import { getSetting } from "./settings";
 import { isStaffMember, parseTicketConfig, ticketConfigKey } from "./ticket-core";
 import { formatVnd, formatVnDateTime } from "./format";
 import { renderSuccessInvoice } from "./invoice";
-import { error as logError } from "./logger";
+import { error as logError, log as logInfo } from "./logger";
 import {
   ShopError,
   cancelPendingOrder,
@@ -460,31 +460,99 @@ async function handleTaodonVariantMenu(interaction: StringSelectMenuInteraction)
   }
 }
 
+/** Quyết định THUẦN của /huydon — tách ra để test không cần
+ *  Discord/DB. Đầu vào: đơn theo (code + chính chủ người gọi) có
+ *  hay không; đơn theo code một mình (chỉ tra khi người gọi là
+ *  staff và không có đơn chính chủ); người gọi có phải staff
+ *  (cổng isTaodonStaff dùng chung với /taodon) hay không.
+ *  Fail-closed + không lộ thông tin: người THƯỜNG tra mã đơn của
+ *  người khác -> "not_found" Y HỆT đơn không tồn tại. */
+export type HuydonDecision =
+  | { kind: "own_cancel" }
+  | { kind: "own_wrong_status"; status: string }
+  | { kind: "staff_cancel"; ownerId: string }
+  | { kind: "staff_wrong_status"; status: string }
+  | { kind: "not_found" };
+
+export function decideHuydonAction(args: {
+  ownOrder: { status: string } | null;
+  codeOrder: { userId: string; status: string } | null;
+  isStaff: boolean;
+}): HuydonDecision {
+  if (args.ownOrder) {
+    return args.ownOrder.status === "AWAITING_PAYMENT"
+      ? { kind: "own_cancel" }
+      : { kind: "own_wrong_status", status: args.ownOrder.status };
+  }
+  if (args.isStaff && args.codeOrder) {
+    return args.codeOrder.status === "AWAITING_PAYMENT"
+      ? { kind: "staff_cancel", ownerId: args.codeOrder.userId }
+      : { kind: "staff_wrong_status", status: args.codeOrder.status };
+  }
+  return { kind: "not_found" };
+}
+
 /** /huydon — khách huỷ đơn CỦA CHÍNH MÌNH đang chờ thanh toán:
  *  huỷ + nhả kho; đơn Stock Sale thì hoàn slot + lượt qua
- *  releaseStockForOrder (điểm lệch C-2: áp hành vi bot cũ — hoàn). */
+ *  releaseStockForOrder (điểm lệch C-2: áp hành vi bot cũ — hoàn).
+ *  NHÁNH STAFF (Tín lệnh App Nhân viên 2026-11-30): staff (đúng
+ *  cổng isTaodonStaff của /taodon) huỷ THAY cho khách được đơn
+ *  AWAITING_PAYMENT của khách theo mã đơn — vẫn qua ĐÚNG
+ *  cancelOrderAndReleaseStock, có ghi log audit + ghi chú ở tin
+ *  hoá đơn ticket. Đơn đã trả tiền/giao -> từ chối như thường. */
 async function handleHuydonCommand(interaction: ChatInputCommandInteraction): Promise<void> {
   const code = (interaction.options.getString("order", true) || "").trim().toUpperCase();
   await interaction.deferReply({ ephemeral: true });
   const db = requirePrisma();
-  const order = await db.order.findFirst({ where: { code, userId: interaction.user.id } });
-  if (!order) {
+  const ownOrder = await db.order.findFirst({ where: { code, userId: interaction.user.id } });
+  // Chỉ khi không có đơn chính chủ mới xét nhánh staff: kiểm cổng
+  // staff (dùng chung isTaodonStaff) rồi mới tra đơn theo code.
+  let codeOrder: { id: string; code: string; userId: string; status: string } | null = null;
+  let staff = false;
+  if (!ownOrder) {
+    staff = await isTaodonStaff(interaction);
+    if (staff) {
+      codeOrder = await db.order.findFirst({ where: { code } });
+    }
+  }
+  const decision = decideHuydonAction({
+    ownOrder: ownOrder ? { status: ownOrder.status } : null,
+    codeOrder: codeOrder ? { userId: codeOrder.userId, status: codeOrder.status } : null,
+    isStaff: staff,
+  });
+
+  if (decision.kind === "not_found") {
     await interaction.editReply({ content: `Không tìm thấy đơn **${code}** của bạn.` });
     return;
   }
-  if (order.status !== "AWAITING_PAYMENT") {
+  if (decision.kind === "own_wrong_status" || decision.kind === "staff_wrong_status") {
     await interaction.editReply({
-      content: `Đơn **${code}** đang ở trạng thái ${STATUS_LABEL[order.status] ?? order.status} — chỉ huỷ được đơn đang chờ thanh toán.`,
+      content: `Đơn **${code}** đang ở trạng thái ${STATUS_LABEL[decision.status] ?? decision.status} — chỉ huỷ được đơn đang chờ thanh toán.`,
     });
     return;
   }
-  const canceled = await cancelOrderAndReleaseStock(db, order.id);
+
+  const target = decision.kind === "own_cancel" ? ownOrder! : codeOrder!;
+  const canceled = await cancelOrderAndReleaseStock(db, target.id);
   if (!canceled) {
     await interaction.editReply({ content: `Đơn **${code}** vừa đổi trạng thái — không huỷ được nữa.` });
     return;
   }
-  const note = `🚫 **Đơn ${order.code} đã huỷ** theo yêu cầu của bạn — kho đã được nhả lại.`;
-  await updateTicketInvoiceMessage(interaction.client, order.id, "canceled", note);
+  if (decision.kind === "staff_cancel") {
+    // Audit phía bot: mã đơn + nhân viên huỷ thay + chủ đơn.
+    logInfo(
+      "shop",
+      `AUDIT huydon-staff: nhân viên ${interaction.user.id} (${interaction.user.tag}) đã huỷ thay đơn ${target.code} của khách ${decision.ownerId}`,
+    );
+    const note = `🚫 **Đơn ${target.code} đã huỷ** bởi nhân viên shop (huỷ thay cho khách) — kho đã được nhả lại.`;
+    await updateTicketInvoiceMessage(interaction.client, target.id, "canceled", note);
+    await interaction.editReply({
+      content: `Đã huỷ đơn **${code}** thay cho khách <@${decision.ownerId}> (nhân viên huỷ thay). Kho (và lượt pick nếu là đơn Stock Sale) đã được hoàn lại.`,
+    });
+    return;
+  }
+  const note = `🚫 **Đơn ${target.code} đã huỷ** theo yêu cầu của bạn — kho đã được nhả lại.`;
+  await updateTicketInvoiceMessage(interaction.client, target.id, "canceled", note);
   await interaction.editReply({ content: `Đã huỷ đơn **${code}**. Kho (và lượt pick nếu là đơn Stock Sale) đã được hoàn lại.` });
 }
 
