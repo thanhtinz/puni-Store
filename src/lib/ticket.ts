@@ -36,6 +36,7 @@ import {
   buildChannelName,
   buildChannelOverwrites,
   buildCloseRow,
+  buildTicketAiRow,
   buildDeleteConfirmRow,
   buildDeleteRow,
   buildOpenPing,
@@ -486,7 +487,7 @@ export async function handleTicketOpenButton(interaction: ButtonInteraction): Pr
       );
     if (rankFieldValue) embed.addFields({ name: "Rank của khách", value: rankFieldValue });
     await channel
-      .send({ embeds: [embed], components: [buildCloseRow()], allowedMentions: { parse: [] } })
+      .send({ embeds: [embed], components: [buildCloseRow(), buildTicketAiRow()], allowedMentions: { parse: [] } })
       .catch((e) => error(SCOPE, "Gửi tin chào ticket thất bại", e));
     await channel
       .send({

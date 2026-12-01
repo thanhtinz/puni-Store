@@ -14,11 +14,14 @@ import {
   handleTicketPanelCommand,
   startTicketPrioritySweeper,
 } from "../lib/ticket";
+import { isTicketAiButtonId } from "../lib/ticket-core";
+import { buildAiFaqCommand, handleAiFaqCommand, handleTicketAiButton, handleTicketAiChannelMessage } from "../lib/ticket-ai";
 import { startWebHeartbeat } from "../lib/web-bridge";
 
 const TICKET_COMMANDS = [
   buildPingCommand("ping", "Kiểm tra bot ticket Puni Store còn sống"),
   buildTicketPanelCommand(),
+  buildAiFaqCommand(),
 ];
 
 async function main(): Promise<void> {
@@ -60,6 +63,10 @@ async function main(): Promise<void> {
           await handleTicketPanelCommand(interaction);
           return;
         }
+        if (interaction.commandName === "aifaq") {
+          await handleAiFaqCommand(interaction);
+          return;
+        }
         warn("ticket", `Lệnh /${interaction.commandName} chưa có handler — đã trả lời chờ dựng`);
         await replyCommandNotReady(
           interaction,
@@ -70,6 +77,10 @@ async function main(): Promise<void> {
       }
       if (interaction.isButton()) {
         log("ticket", `Nhận nút ${interaction.customId} từ ${interaction.user.tag}`);
+        if (isTicketAiButtonId(interaction.customId)) {
+          await handleTicketAiButton(interaction);
+          return;
+        }
         const handled = await handleTicketButton(interaction);
         if (!handled) {
           warn("ticket", `Nút không rõ nguồn (customId=${interaction.customId}) — bỏ qua`);
@@ -81,6 +92,12 @@ async function main(): Promise<void> {
         await replyEphemeralSafe(interaction, "❌ Có lỗi xảy ra, thử lại sau ít phút nhé.", "ticket");
       }
     }
+  });
+
+  // Đợt C: phân loại thụ động tin khách trong kênh ticket (intent/
+  // sentiment/spam) — không key thì im lặng, spam chỉ gắn cờ cảnh báo.
+  client.on(Events.MessageCreate, async (message) => {
+    await handleTicketAiChannelMessage(message);
   });
 
   try {

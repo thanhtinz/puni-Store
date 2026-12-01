@@ -171,6 +171,41 @@ export function parseOpenCustomId(
 
 export const CLOSE_BUTTON_CUSTOM_ID = "tk:close";
 
+// ---------- Nút AI ticket (Đợt C) ----------
+// Hàng nút thứ hai trong tin chào ticket — CHỈ staff bấm được (cổng
+// quyền kiểm ở handler ticket-ai). Tóm tắt: tkai:summary hiện bản đã
+// lưu (chưa có thì sinh + lưu), tkai:summary:regen sinh lại. Phân
+// tích: intent/sentiment/spam. Gợi ý + Dịch: ephemeral cho staff.
+export const AI_SUMMARY_BUTTON_ID = "tkai:summary";
+export const AI_SUMMARY_REGEN_BUTTON_ID = "tkai:summary:regen";
+export const AI_ANALYZE_BUTTON_ID = "tkai:analyze";
+export const AI_REPLY_BUTTON_ID = "tkai:reply";
+export const AI_TRANSLATE_BUTTON_ID = "tkai:translate";
+
+export function isTicketAiButtonId(customId: string): boolean {
+  return customId.startsWith("tkai:");
+}
+
+/** Hàng nút AI gắn dưới hàng Đóng trong tin chào ticket. */
+export function buildTicketAiRow(): ActionRowBuilder<ButtonBuilder> {
+  return new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setCustomId(AI_SUMMARY_BUTTON_ID).setLabel("AI tóm tắt").setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(AI_ANALYZE_BUTTON_ID).setLabel("AI phân tích").setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(AI_REPLY_BUTTON_ID).setLabel("AI gợi ý trả lời").setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(AI_TRANSLATE_BUTTON_ID).setLabel("AI dịch").setStyle(ButtonStyle.Secondary),
+  );
+}
+
+/** Nút "Tạo lại tóm tắt" gắn vào tin ephemeral hiện tóm tắt đã lưu. */
+export function buildSummaryRegenRow(): ActionRowBuilder<ButtonBuilder> {
+  return new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId(AI_SUMMARY_REGEN_BUTTON_ID)
+      .setLabel("Tạo lại tóm tắt bằng AI")
+      .setStyle(ButtonStyle.Secondary),
+  );
+}
+
 export function buildDeleteCustomId(ticketId: string): string {
   return `tk:delete:${ticketId}`;
 }

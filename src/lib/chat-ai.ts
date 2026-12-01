@@ -24,6 +24,7 @@ import {
   type AiChatConfig,
 } from "./chat-ai-core";
 import { CooldownMap } from "./cooldown";
+import { aiRecommendProducts, isRecommendationQuestion } from "./ticket-ai-core";
 import { requirePrisma } from "./db";
 import { formatVnd } from "./format";
 import { warn } from "./logger";
@@ -36,8 +37,9 @@ let catalogCache: { lines: string[]; at: number } | null = null;
 const CATALOG_TTL_MS = 60_000;
 
 /** Đọc cấu hình Chat AI từ Setting (apiKey giải mã tại đây, chỉ giữ
- *  trong bộ nhớ của lần gọi). Lỗi đọc/giải mã -> cấu hình tắt. */
-async function loadAiChatConfig(): Promise<AiChatConfig> {
+ *  trong bộ nhớ của lần gọi). Lỗi đọc/giải mã -> cấu hình tắt.
+ *  Export cho Đợt C (ticket-ai) DÙNG CHUNG — không dựng loader thứ hai. */
+export async function loadAiChatConfig(): Promise<AiChatConfig> {
   const keys = [AI_CHAT_KEYS.enabled, AI_CHAT_KEYS.apiKey, AI_CHAT_KEYS.model, AI_CHAT_KEYS.systemPrompt];
   const settings = new Map<string, string | null>();
   let apiKeyPlain: string | null = null;
@@ -59,8 +61,9 @@ async function loadAiChatConfig(): Promise<AiChatConfig> {
 }
 
 /** Ngữ cảnh sản phẩm THẬT từ DB (sản phẩm + gói đang bật), cache 60s.
- *  Lỗi DB -> rỗng (AI vẫn trả lời theo prompt, không bịa giá). */
-async function loadCatalogLines(): Promise<string[]> {
+ *  Lỗi DB -> rỗng (AI vẫn trả lời theo prompt, không bịa giá).
+ *  Export cho Đợt C (gợi ý sản phẩm/trả lời trong ticket) dùng chung. */
+export async function loadCatalogLines(): Promise<string[]> {
   if (catalogCache && Date.now() - catalogCache.at < CATALOG_TTL_MS) return catalogCache.lines;
   let lines: string[] = [];
   try {
@@ -122,6 +125,22 @@ export async function handleChatAiMessage(client: Client, message: Message): Pro
     }
     try {
       const catalogLines = await loadCatalogLines();
+      // Đợt C (13): câu hỏi xin gợi ý/tư vấn -> prompt gợi ý chuyên
+      // biệt, vẫn qua callGeminiChat + catalog THẬT; không có dữ liệu
+      // sản phẩm -> rơi về trả lời thường (không để AI bịa).
+      if (isRecommendationQuestion(question) && catalogLines.length) {
+        const rec = await aiRecommendProducts(
+          (messages) =>
+            callGeminiChat({ apiKey: cfg.apiKey, model: cfg.model, messages }),
+          question,
+          cfg.systemPrompt,
+          catalogLines,
+        );
+        if (rec) {
+          await message.reply({ content: rec, allowedMentions: { parse: [] } }).catch(() => {});
+          return;
+        }
+      }
       const answer = await callGeminiChat({
         apiKey: cfg.apiKey,
         model: cfg.model,
