@@ -495,7 +495,7 @@ async function processOneStockTicketJob(
         [
           `Xin chào <@${job.discordId}>! Đây là ticket riêng cho **đơn ${order.code}**.`,
           "",
-          "Chọn cách thanh toán ở tin đơn ngay bên dưới. Hàng sẽ được giao tự động ngay khi thanh toán được xác nhận.",
+          "Chọn cách thanh toán ở tin đơn ngay bên dưới. Sau khi thanh toán được xác nhận, nhân viên sẽ giao hàng cho bạn ngay tại ticket này.",
           "Khi đã xong, nhân viên sẽ đóng ticket này giúp bạn.",
         ].join("\n"),
       );
@@ -625,7 +625,7 @@ async function handlePayChooseButton(interaction: ButtonInteraction, code: strin
           `Ngân hàng: **${cfg.bankCode}** — Số tài khoản: **${cfg.bankAccount}**${cfg.bankHolder ? ` — Chủ TK: **${cfg.bankHolder}**` : ""}`,
           `Nội dung chuyển khoản (bắt buộc đúng): **${order.code}**`,
           order.expiresAt ? `⏰ Hạn thanh toán: **${formatVnDateTime(order.expiresAt)}**` : "",
-          "Hàng tự giao vào DM ngay khi tiền về được xác nhận.",
+          "Sau khi tiền về được xác nhận, nhân viên sẽ giao hàng cho bạn.",
         ].filter(Boolean).join("\n"),
       );
     if (qr) emb.setImage(qr);
@@ -689,7 +689,7 @@ async function handlePayChooseButton(interaction: ButtonInteraction, code: strin
       ...(qrPng ? ["📷 **Quét ảnh QR thanh toán đính kèm** để mở trang thanh toán — ví và đúng số USDT đã có sẵn trên trang. Không quét được thì thanh toán tay theo thông tin dưới đây:"] : []),
       ...(created.paymentAddress ? [`Địa chỉ ví nhận: \`${created.paymentAddress}\``] : []),
       `⏰ Hạn thanh toán: **${formatVnDateTime(created.expiresAt ?? order.expiresAt ?? new Date())}**`,
-      "Hàng tự giao vào DM ngay khi cổng xác nhận thanh toán.",
+      "Sau khi cổng xác nhận thanh toán, nhân viên sẽ giao hàng cho bạn.",
     ].join("\n");
     const emb = new EmbedBuilder().setColor(BRAND_COLOR).setTitle(`Đơn ${order.code} — chờ thanh toán USDT`).setDescription(lines);
     if (qrPng) emb.setImage(`attachment://${qrName}`);

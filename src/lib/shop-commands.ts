@@ -154,7 +154,7 @@ export async function presentSepayPayment(args: {
     `Ngân hàng: **${cfg.bankCode}** — Số tài khoản: **${cfg.bankAccount}**${cfg.bankHolder ? ` — Chủ TK: **${cfg.bankHolder}**` : ""}`,
     `Nội dung chuyển khoản (bắt buộc đúng): **${result.orderCode}**`,
     `⏰ Hạn thanh toán: **${formatVnDateTime(result.expiresAt)}** — quá hạn đơn tự huỷ và kho được nhả lại.`,
-    "Hàng sẽ tự giao vào DM này ngay khi tiền về được xác nhận.",
+    "Nhân viên sẽ giao hàng cho bạn ngay khi thanh toán được xác nhận.",
   ].join("\n");
 
   let dmSent = false;
