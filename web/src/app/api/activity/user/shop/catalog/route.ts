@@ -11,6 +11,29 @@ import { puniUserError, puniUserNotConfigured } from "../../_shared";
 
 export const dynamic = "force-dynamic";
 
+/** MỌI món decor đang bán đều bị cổng số dư SubSavr đóng hay
+ *  không: groupBy giá vốn rẻ nhất theo từng sản phẩm thuộc các
+ *  bộ đang bật rồi hỏi lib/subsavr-gate MỘT lần cho cả danh
+ *  sách. Không có món nào đang bán -> false (card ghim không
+ *  gắn nhãn hết hàng cho một mục vốn trống). */
+async function decorAllOutOfStock(collectionIds: number[]): Promise<boolean> {
+  if (!collectionIds.length) return false;
+  const { prisma } = await import("@/lib/db");
+  const { getSubsavrAffordability } = await import("@/lib/subsavr-gate");
+  const rows = await prisma.premiumVariant.groupBy({
+    by: ["productId"],
+    where: {
+      active: true, price: { gt: 0 },
+      product: { active: true, providerId: { not: null }, categoryId: { in: collectionIds } },
+    },
+    _min: { cost: true },
+  });
+  const costs = rows.map((r) => r._min.cost ?? 0).filter((c) => c > 0);
+  if (!costs.length) return false;
+  const flags = await getSubsavrAffordability(costs);
+  return flags.every((f) => !f);
+}
+
 /**
  * GET /api/activity/user/shop/catalog — catalog cho mục MUA HÀNG
  * ở /user BẢN WEB: catalog HỢP NHẤT của shop (listShopCatalog —
@@ -46,13 +69,17 @@ export async function GET(req: NextRequest) {
     const cardStats = legacyCardStats
       ? { ...legacyCardStats, products: { ...legacyCardStats.products, ...shopCardStats } }
       : { products: shopCardStats, boost: { avg: null, rated: 0, sold: 0 }, decor: { avg: null, rated: 0, sold: 0 } };
+    /* Sản phẩm đang bật mà CHƯA CÓ GÓI vẫn hiện trên lưới với
+     * dòng giá "Liên hệ" (Tín chốt 2026-12-05 08:56
+     * "Chưa có gói thì hiện liên hệ") — KHÔNG lọc bỏ theo số
+     * gói nữa; variants có thể rỗng, client render theo khuôn
+     * liên hệ. Chỉ sản phẩm bị tắt (active=false) mới ẩn. */
     let products = catalog.products
       .filter((p) => p.active)
       .map((p) => ({
         ...p,
         variants: catalog.variants.filter((v) => v.productId === p.id && v.active),
-      }))
-      .filter((p) => p.variants.length > 0);
+      }));
     let categories = catalog.categories.filter((c) => c.active);
     /* TẠM HẾT HÀNG theo duration (2 nguồn Veyra + SubSavr — lib
      * boost-stock): tính cho TỪNG gói theo đúng số boost của gói;
@@ -117,6 +144,13 @@ export async function GET(req: NextRequest) {
         // 21:49); null khi chưa có món nào đang bán.
         minPrice: decorRange?.minPrice ?? null,
         maxPrice: decorRange?.maxPrice ?? null,
+        // Cổng số dư SubSavr (lib/subsavr-gate): MỌI món đều bị
+        // cổng đóng -> card ghim hiện "Tạm hết hàng" như thật.
+        // Tính từ giá vốn RẺ NHẤT của từng món đang bán (món
+        // còn giao được khi gói rẻ nhất của nó còn trong sức
+        // số dư) — fail-soft: lỗi tính thì false (không gắn
+        // nhãn oan), tầng tạo đơn vẫn là lớp chặn thật.
+        allOutOfStock: await decorAllOutOfStock(decorCollections.map((c) => c.id)).catch(() => false),
       },
       pay: {
         sepayReady: puniSepayReady(cfg),

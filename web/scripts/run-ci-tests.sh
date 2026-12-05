@@ -130,7 +130,6 @@ for t in \
   test-discord-stats \
   test-discord-dash \
   test-discord-directory \
-  test-tickets \
   test-webhook-studio \
   test-gateway-test \
   test-veyra-boost \

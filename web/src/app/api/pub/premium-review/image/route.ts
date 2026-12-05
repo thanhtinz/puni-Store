@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { resolvePremiumReviewIdentity } from "@/lib/premium-review";
 import { storeUploadedImage } from "@/lib/media";
 
 export const dynamic = "force-dynamic";
@@ -7,15 +7,17 @@ export const dynamic = "force-dynamic";
 /**
  * POST /api/pub/premium-review/image — tải lên ẢNH ĐÍNH KÈM
  * cho form đánh giá Premium công khai (ReviewFormPub). Cổng
- * phiên TÀI KHOẢN WEB (cùng phiên với form mua Premium +
- * route nộp /api/pub/premium-review); ảnh qua
- * storeUploadedImage như route ảnh feedback phía bot (kiểm
- * định dạng bằng magic bytes, lưu bền /media/<id>, tối đa
- * 5MB). FormData: file.
+ * phiên như route nộp /api/pub/premium-review:
+ * resolvePremiumReviewIdentity — phiên dashboard HOẶC phiên
+ * CỬA WEB (sửa 2026-12-05; trước đây chỉ nhận phiên
+ * dashboard nên khách cửa web không đính kèm được ảnh); ảnh
+ * qua storeUploadedImage như route ảnh feedback phía bot
+ * (kiểm định dạng bằng magic bytes, lưu bền /media/<id>,
+ * tối đa 5MB). FormData: file.
  */
 export async function POST(req: NextRequest) {
-  const session = await getSession().catch(() => null);
-  if (!session) {
+  const identity = await resolvePremiumReviewIdentity();
+  if (!identity.loggedIn) {
     return NextResponse.json({ ok: false, error: "Bạn cần đăng nhập để tải ảnh." }, { status: 401 });
   }
   const form = await req.formData().catch(() => null);

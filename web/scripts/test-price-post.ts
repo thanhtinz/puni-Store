@@ -1,8 +1,11 @@
 // Test "Đăng giá lên Discord" phía WEB (Tín lệnh 2026-12-04 11:04
 // + chỉnh 11:08/11:11/11:12) — chạy: npx tsx scripts/test-price-post.ts
 // Chứng minh phần THUẦN của src/lib/price-post.ts:
-//  (1) chiết quyền lợi từ mô tả thật: mô tả dạng danh sách ->
-//      benefits; văn xuôi -> [] (không bịa quyền lợi);
+//  (1) chiết quyền lợi từ text dạng danh sách -> benefits; văn
+//      xuôi -> [] (không bịa quyền lợi). Từ 2026-12-05 nguồn
+//      benefits của 2 builder Premium = THÔNG TIN GÓI RIÊNG của
+//      từng gói (variant.detail) — KHÔNG còn suy từ mô tả sản
+//      phẩm; gói không điền -> tin không có khối "Gói bao gồm".
 //  (2) builders 4 họ: dòng giá đúng dữ kiện; ảnh map đúng cơ chế
 //      (logo vuông -> icon, bìa -> banner; 1 ảnh dùng cả 2 vị
 //      trí; catalog bot/Boost chưa có trường ảnh -> để trống);
@@ -42,38 +45,57 @@ async function main(): Promise<void> {
   console.log("PASS price-post-web: chiết quyền lợi + bóc HTML + màu");
 
 
-  // (2a) Premium catalog bot: giá theo gói, không ảnh (chưa có trường ảnh)
+  // (2a) Premium catalog bot: giá theo gói, không ảnh (chưa có trường ảnh).
+  // Benefits lấy từ THÔNG TIN GÓI RIÊNG của từng gói đang bán
+  // (luật 2026-12-05) — dòng gạch đầu dòng trong MÔ TẢ SẢN PHẨM
+  // không còn lọt vào khối "Gói bao gồm" nữa.
   const bot = buildPremiumBotPayload(
     {
       name: "Spotify Premium",
-      description: "- Nghe nhạc không quảng cáo\n- Tải nhạc offline",
+      description: "- Dòng mô tả sản phẩm một\n- Dòng mô tả sản phẩm hai",
       categoryName: "Âm nhạc",
     },
     [
-      { name: "1 tháng", priceVnd: 35000, active: true },
-      { name: "12 tháng", priceVnd: 299000, active: true },
-      { name: "Gói ẩn", priceVnd: 1, active: false },
+      { name: "1 tháng", priceVnd: 35000, active: true, detail: "<p>Nghe nhạc không quảng cáo</p><p>Tải nhạc offline</p>" },
+      { name: "12 tháng", priceVnd: 299000, active: true, detail: null },
+      { name: "Gói ẩn", priceVnd: 1, active: false, detail: "<p>Dòng của gói ẩn không được lên</p><p>Dòng hai của gói ẩn</p>" },
     ],
   );
   assert.equal(bot.title, "Spotify Premium");
   assert.equal(bot.priceLines.length, 2, "gói ẩn không lên tin");
   assert.equal(bot.priceLines[0].priceText, "35.000đ");
-  assert.deepEqual(bot.benefits, ["Nghe nhạc không quảng cáo", "Tải nhạc offline"]);
+  assert.deepEqual(bot.benefits, ["Nghe nhạc không quảng cáo", "Tải nhạc offline"], "benefits = thông tin gói riêng, không phải mô tả sản phẩm");
   assert.equal(bot.description, null, "có benefits -> mô tả thường để trống");
   assert.equal(bot.iconUrl, null);
   assert.equal(bot.imageUrl, null);
 
-  // (2b) Premium web: logo -> icon, bìa -> banner; chỉ 1 ảnh -> dùng cả 2
+  // (2a2) Không gói nào điền thông tin gói -> KHÔNG có khối
+  // "Gói bao gồm" dù mô tả sản phẩm có dạng danh sách; mô tả
+  // chuyển thành đoạn giới thiệu thường.
+  const botNoInfo = buildPremiumBotPayload(
+    {
+      name: "Spotify Premium",
+      description: "- Nghe nhạc không quảng cáo\n- Tải nhạc offline",
+      categoryName: "Âm nhạc",
+    },
+    [{ name: "1 tháng", priceVnd: 35000, active: true }],
+  );
+  assert.deepEqual(botNoInfo.benefits, [], "gói không điền thông tin -> không có khối Gói bao gồm");
+  assert.equal(botNoInfo.description, "- Nghe nhạc không quảng cáo\n- Tải nhạc offline");
+
+  // (2b) Premium web: logo -> icon, bìa -> banner; chỉ 1 ảnh -> dùng cả 2.
+  // Benefits cũng từ thông tin gói riêng (detail của gói), mô tả
+  // sản phẩm dạng danh sách KHÔNG còn là nguồn (luật 2026-12-05).
   const web = buildPremiumWebPayload(
     {
       name: "CapCut Pro",
       tagline: "Dựng video chuyên nghiệp",
-      description: "<ul><li>Xuất 4K không watermark</li><li>Kho hiệu ứng Pro</li></ul>",
+      description: "<ul><li>Dòng mô tả sản phẩm A</li><li>Dòng mô tả sản phẩm B</li></ul>",
       color: "#3178fc",
       imageUrl: "https://cdn.example.com/capcut-banner.png",
       logoUrl: "https://cdn.example.com/capcut-logo.png",
     },
-    [{ name: "1 tháng", price: 79000, active: true }],
+    [{ name: "1 tháng", price: 79000, active: true, detail: "<ul><li>Xuất 4K không watermark</li><li>Kho hiệu ứng Pro</li></ul>" }],
   );
   assert.equal(web.iconUrl, "https://cdn.example.com/capcut-logo.png");
   assert.equal(web.imageUrl, "https://cdn.example.com/capcut-banner.png");

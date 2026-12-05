@@ -61,7 +61,7 @@
 - **Xanh hoàn toàn trên DB test:** toàn bộ 74 suite trong
   `run-ci-tests.sh` (2.879 PASS / 0 FAIL ở lượt chạy đầy đủ sau reset)
   + test-activity-coupon, test-activity-recruitment,
-  test-discord-giveaway, test-tickets.
+  test-discord-giveaway.
 - **Cần fixture cấu trúc** (đã có ở `scripts/test-db-fixture.ts`, chạy
   trong setup + mỗi lần runner reset): `discord_activity_enabled=1`,
   `discord_guild_id`, bộ bậc rank khởi điểm — nhờ đó

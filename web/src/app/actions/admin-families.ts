@@ -49,7 +49,7 @@ export async function famToggleProduct(fd: FormData) {
 }
 
 /** Bật/tắt ĐỒNG BỘ cho từng sản phẩm (lệnh Tín 2026-11-18): tắt thì mọi
- *  đợt đồng bộ (CheapCord / nguồn chuẩn) bỏ qua sản phẩm này — không cập
+ *  đợt đồng bộ (nguồn decor đời đầu / nguồn chuẩn) bỏ qua sản phẩm này — không cập
  *  nhật giá/tên/gói, vòng quét cũng không tắt gói của nó. Sản phẩm vẫn
  *  bán bình thường; bật lại thì đồng bộ tiếp như cũ. */
 export async function famToggleSyncProduct(fd: FormData) {

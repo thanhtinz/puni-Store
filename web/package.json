@@ -50,5 +50,6 @@
     "test": "bash scripts/run-ci-tests.sh",
     "test:ci": "bash scripts/run-ci-tests.sh"
   },
-  "version": "1.0.0"
+  "version": "1.0.0",
+  "author": "thanhtinz"
 }

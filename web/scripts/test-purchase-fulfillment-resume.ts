@@ -17,7 +17,7 @@ import "./test-bootstrap";
  *   F) NCC chuẩn đã có mã -> đối soát history -> DELIVERED.
  * SubSavr chạy trên mock scripts/mock-subsavr.mjs (port 3997); NCC
  * chuẩn chạy trên stub HTTP trong chính test này (port 3998).
- * (Bản cũ chạy A/B/C qua FZR rồi CheapCord — cả hai đã gỡ hẳn, ba ca
+ * (Bản cũ chạy A/B/C qua FZR rồi nguồn decor đời đầu — cả hai đã gỡ hẳn, ba ca
  * này dời sang SubSavr vì cùng cơ chế claim + chống trùng theo mã đơn.)
  */
 import { spawn, type ChildProcess } from "node:child_process";

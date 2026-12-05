@@ -1,0 +1,309 @@
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { prisma } from "./db";
+import { decryptSecret } from "./secret-box";
+import { getSettings } from "./settings";
+import type { Provider } from "@prisma/client";
+
+/**
+ * Client SubSavr (nguồn Trang trí Discord — Phase B2, lệnh Tín: thêm
+ * nguồn SubSavr thay dần CheapCord). Đối chiếu tài liệu chính thức
+ * subsavr.store/reseller-api-docs (đã đọc ở dự án top-up, kiểm chứng
+ * lại với driver ở đó):
+ * - Base: https://subsavr.store/api/reseller/v1 — auth
+ *   `Authorization: Bearer <apiKey>`, JSON, timeout 30s.
+ * - Tiền: EUR cents (unit_eur_cents / balance_eur_cents /
+ *   total_eur_cents). Quy đổi giá vốn EUR -> USD cents theo tỉ giá CỐ
+ *   ĐỊNH EUR_USD_RATE = 1.08 (tiền lệ driver top-up): lib/rates.ts của
+ *   BNT Shop CHỈ quản USD/USDT (FX_BASE_CODES) — EUR đã bị loại khỏi
+ *   danh sách quản trị từ 2026-11-22, key rate_eur chỉ còn là legacy
+ *   không ai đồng bộ nữa, nên KHÔNG có tỉ giá EUR đang sống để dùng.
+ * - Lỗi: body { error: "<code>", message }; HTTP dứt điểm
+ *   400/401/403/404/409; 429/503/mạng = tạm thời. Mã lỗi chuẩn hoá
+ *   "SUBSAVR_<CODE>" (vd SUBSAVR_NOT_FOUND, SUBSAVR_INSUFFICIENT_BALANCE).
+ * - Idempotency: request_id = UUID v4 xác định từ
+ *   sha256("subsavr:<orderCode>-<itemIndex>"); trước khi tạo đơn phải
+ *   GET /orders/{request_id}, chỉ khi SUBSAVR_NOT_FOUND mới quote+tạo.
+ *
+ * NƠI LƯU KHOÁ (quyết định B2): API key + apiUrl lưu ở dòng Provider
+ * driver "SUBSAVR" (Provider.apiKey) — ĐÚNG chuẩn mọi nguồn trong
+ * BNT Shop (CheapCord cũng vậy; sync/orders/poll đều đọc qua Provider).
+ * Settings CHỈ giữ: subsavr_enabled, markup, và subsavr_webhook_secret
+ * (Provider không có cột cho khoá ký webhook; khoá chứa "secret" nên
+ * setSetting tự mã hoá bằng secret-box).
+ */
+
+/** Dấu gói do ADMIN tự thêm/tự đặt giá (deliveryType = "CUSTOM") — đồng bộ
+ *  không bao giờ ghi đè gói có dấu này. (Hằng số dùng chung; chuyển về
+ *  SubSavr khi gỡ CheapCord 2026-11-28 — nơi duy nhất còn dùng.) */
+export const ADMIN_VARIANT_MARK = "CUSTOM";
+
+export const SS_GROUP = "subsavr";
+export const SS_DEFAULT_API_URL = "https://subsavr.store/api/reseller/v1";
+export const EUR_USD_RATE = 1.08;
+
+export const SS_TYPE_LABELS: Record<string, string> = {
+  avatar_decoration: "Trang trí avatar",
+  profile_effect: "Hiệu ứng hồ sơ",
+  nameplate: "Nameplate",
+  profile_frame: "Khung hồ sơ",
+  bundle: "Bundle",
+};
+
+/** Lỗi SubSavr: definitive = NCC từ chối dứt điểm (đơn chắc chắn không
+ *  được tạo) -> hoàn tiền khách; tạm thời (429/503/mạng) -> giữ đơn
+ *  chờ đối soát, không hoàn vội. */
+export class SubsavrError extends Error {
+  status: number;
+  definitive: boolean;
+  code: string;
+  constructor(status: number, message: string, code = "") {
+    super(message);
+    this.status = status;
+    this.definitive = [400, 401, 403, 404, 409].includes(status);
+    this.code = code || `SUBSAVR_HTTP_${status}`;
+  }
+}
+
+function ssBase(provider: Provider): string {
+  return (provider.apiUrl || SS_DEFAULT_API_URL).replace(/\/+$/, "");
+}
+
+export async function ssFetch<T = any>(provider: Provider, path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${ssBase(provider)}${path}`, {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${decryptSecret(provider.apiKey)}`,
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(init?.headers || {}),
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch (e: any) {
+    throw new SubsavrError(0, `Không gọi được SubSavr: ${String(e?.message || e).slice(0, 160)}`, "SUBSAVR_UNREACHABLE");
+  }
+  const text = await res.text();
+  let json: any = null;
+  try { json = JSON.parse(text); } catch { /* giữ null */ }
+  const errCode = typeof json?.error === "string" && json.error ? `SUBSAVR_${String(json.error).toUpperCase()}` : "";
+  if (!res.ok || errCode) {
+    const msg = String(json?.message || text || `HTTP ${res.status}`).slice(0, 300);
+    throw new SubsavrError(res.status, `SubSavr ${res.status}: ${msg}`, errCode || undefined);
+  }
+  if (json === null) throw new SubsavrError(res.status, "SubSavr trả về dữ liệu không hợp lệ", "SUBSAVR_BAD_JSON");
+  return json as T;
+}
+
+export interface SsCatalogItem {
+  id: string; name: string; category: string; type: string;
+  unit_eur_cents: number; image_url: string | null; available: boolean;
+}
+export interface SsOrder {
+  status: string; request_id: string;
+  gift_links?: string[]; partial_delivery?: { links?: string[] };
+}
+
+export async function ssBalanceEurCents(provider: Provider): Promise<number> {
+  const j = await ssFetch<{ balance_eur_cents?: number }>(provider, "/balance");
+  const n = Number(j?.balance_eur_cents);
+  if (!Number.isFinite(n)) throw new SubsavrError(0, "SubSavr trả số dư không hợp lệ", "SUBSAVR_BAD_BALANCE");
+  return n;
+}
+
+/** Kéo TOÀN BỘ catalog (cursor, tối đa 60 trang × 100) — bỏ qua vật
+ *  phẩm available === false và vật phẩm thiếu id/giá. */
+export async function ssListCatalog(provider: Provider): Promise<SsCatalogItem[]> {
+  const items: SsCatalogItem[] = [];
+  let cursor = "";
+  for (let page = 0; page < 60; page++) {
+    const j = await ssFetch<{ items?: any[]; next_cursor?: string | null }>(
+      provider, `/catalog?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+    );
+    const arr = Array.isArray(j?.items) ? j.items : [];
+    for (const it of arr) {
+      if (!it || it.available === false) continue;
+      const id = String(it.id ?? "");
+      const eur = Number(it.unit_eur_cents);
+      if (!id || !Number.isFinite(eur) || eur <= 0) continue;
+      items.push({
+        id,
+        name: String(it.name ?? id).slice(0, 150),
+        category: String(it.category ?? "").trim(),
+        type: String(it.type ?? "").trim(),
+        unit_eur_cents: eur,
+        image_url: typeof it.image_url === "string" && it.image_url ? it.image_url : null,
+        available: true,
+      });
+    }
+    cursor = typeof j?.next_cursor === "string" ? j.next_cursor : "";
+    if (!cursor) break;
+  }
+  return items;
+}
+
+export async function ssQuote(provider: Provider, cart: { id: string; qty: number }[]): Promise<number> {
+  const j = await ssFetch<{ total_eur_cents?: number }>(provider, "/quote", {
+    method: "POST", body: JSON.stringify({ cart }),
+  });
+  const n = Number(j?.total_eur_cents);
+  if (!Number.isFinite(n)) throw new SubsavrError(0, "SubSavr trả quote không hợp lệ", "SUBSAVR_BAD_QUOTE");
+  return n;
+}
+
+export async function ssCreateOrder(
+  provider: Provider,
+  cart: { id: string; qty: number }[],
+  expectedTotalEurCents: number,
+  requestId: string,
+): Promise<SsOrder> {
+  return ssFetch<SsOrder>(provider, "/orders", {
+    method: "POST",
+    body: JSON.stringify({ cart, expected_total_eur_cents: expectedTotalEurCents, request_id: requestId }),
+  });
+}
+
+export async function ssGetOrder(provider: Provider, requestId: string): Promise<SsOrder> {
+  return ssFetch<SsOrder>(provider, `/orders/${encodeURIComponent(requestId)}`);
+}
+
+/** request_id xác định (UUID v4 từ sha256) — phát lại/recovery luôn
+ *  dùng lại đúng request_id cũ nên SubSavr không trừ tiền hai lần. */
+export function subsavrRequestId(orderCode: string, itemIndex = 0): string {
+  const h = createHash("sha256").update(`subsavr:${orderCode}-${itemIndex}`).digest("hex");
+  const variant = ((parseInt(h.slice(16, 18), 16) & 0x3f) | 0x80).toString(16).padStart(2, "0");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${variant}${h.slice(18, 20)}-${h.slice(20, 32)}`;
+}
+
+/** Giá VỐN (cent USD) từ EUR cents: ceil(eurCents × 1.08) — đúng tiền
+ *  lệ driver top-up. */
+export function ssEurCostCents(eurCents: number): number {
+  if (!(eurCents > 0)) return 0;
+  return Math.ceil(eurCents * EUR_USD_RATE);
+}
+
+/** Giá BÁN (cent USD) = giá vốn làm tròn LÊN sau markup % (ceil sau
+ *  markup, tính bằng số nguyên basis-point, không float cho phần markup). */
+export function ssSellCents(eurCents: number, markupPercent: number): number {
+  const cost = ssEurCostCents(eurCents);
+  if (cost <= 0) return 0;
+  const bp = BigInt(Math.round(Math.max(0, markupPercent) * 100));
+  const num = BigInt(cost) * (BigInt(10000) + bp);
+  return Number((num + BigInt(9999)) / BigInt(10000)); // ceil
+}
+
+/** GĐ3: giá VỐN bằng VNĐ nguyên của một EUR cents — chuỗi quy đổi tại
+ *  biên nhà cung cấp: EUR -> USD cent (x1.08 như trên) -> VNĐ (x260,
+ *  ĐÚNG hệ số đợt chuyển đổi tiền lõi 26.000đ/$) để giá đồng bộ khớp
+ *  tuyệt đối với dữ liệu đã chuyển đổi; tiền lõi không còn USD. */
+export function ssEurCostVnd(eurCents: number): number {
+  return ssEurCostCents(eurCents) * 260;
+}
+
+/** Làm tròn giá BÁN VNĐ về NGHÌN ĐỒNG (luật Tín 2026-11-30, CHỈ áp
+ *  cho giá bán của nguồn decor/SubSavr): phần lẻ theo nghìn >= 0,6
+ *  (tức từ 600đ) -> tròn LÊN nghìn kế tiếp; dưới 0,6 -> tròn XUỐNG;
+ *  giá đã chẵn nghìn giữ nguyên. Giá VỐN không làm tròn (sổ sách nội
+ *  bộ giữ đúng số quy đổi). */
+export function ssRoundSellVnd(vnd: number): number {
+  if (!(vnd > 0)) return 0;
+  const rem = vnd % 1000;
+  if (rem === 0) return vnd;
+  return rem >= 600 ? vnd + (1000 - rem) : vnd - rem;
+}
+
+/** Giá BÁN bằng VNĐ = giá bán USD cent (đã gồm markup) x260, rồi làm
+ *  tròn về nghìn đồng theo ssRoundSellVnd. */
+export function ssSellVnd(eurCents: number, markupPercent: number): number {
+  return ssRoundSellVnd(ssSellCents(eurCents, markupPercent) * 260);
+}
+
+/** Slug hoá `type` của SubSavr cho khoá markup riêng: type là CHUỖI TỰ
+ *  DO phía NCC (không phải enum cố định như CheapCord) nên markup
+ *  riêng theo loại dùng khoá subsavr_markup_<slug-type>; chưa đặt
+ *  riêng thì lùi về markup chung subsavr_markup_percent, rồi 0. */
+export function subsavrTypeSlug(type: string): string {
+  return String(type || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+}
+
+function parseMarkupPct(raw: unknown): number | null {
+  const n = parseFloat(String(raw ?? ""));
+  return Number.isFinite(n) ? Math.max(0, Math.min(1000, n)) : null;
+}
+
+export function subsavrMarkupFor(s: Record<string, string>, type?: string): number {
+  if (type) {
+    const per = parseMarkupPct(s[`subsavr_markup_${subsavrTypeSlug(type)}`]);
+    if (per !== null) return per;
+  }
+  return parseMarkupPct(s.subsavr_markup_percent) ?? 0;
+}
+
+export async function subsavrMarkupPct(type?: string): Promise<number> {
+  return subsavrMarkupFor((await getSettings()) as Record<string, string>, type);
+}
+
+export async function subsavrEnabled(): Promise<boolean> {
+  const s = await getSettings();
+  return s.subsavr_enabled === "1";
+}
+
+/** Provider SubSavr đã cấu hình đủ để gọi API chưa (có dòng Provider
+ *  + API key đã giải mã khác rỗng). */
+export function subsavrConfigured(provider: Provider | null): provider is Provider {
+  return !!provider && !!decryptSecret(provider.apiKey || "").trim();
+}
+
+export async function getSubsavrProvider(): Promise<Provider | null> {
+  return prisma.provider.findFirst({ where: { driver: "SUBSAVR" }, orderBy: { id: "asc" } });
+}
+
+/* ---------------- Webhook ---------------- */
+
+/** Khoá ký webhook SubSavr — lưu mã hoá (secret-box) trong settings
+ *  dưới khoá subsavr_webhook_secret; getSettings đã giải mã sẵn. */
+export async function getSubsavrWebhookSecret(): Promise<string> {
+  const s = await getSettings().catch(() => null);
+  return s?.subsavr_webhook_secret || "";
+}
+
+/** Chữ ký webhook theo tài liệu: "sha256=" + hex HMAC-SHA256(
+ *  "{timestamp}.{raw_body}", secret); timestamp lệch > 5 phút từ
+ *  chối; so sánh hằng-thời-gian trên RAW body trước khi parse. */
+export function verifySubsavrSignature(rawBody: string, timestamp: string, signature: string, secret: string): boolean {
+  if (!secret || !timestamp || !signature) return false;
+  const ts = Number(timestamp);
+  if (!Number.isFinite(ts) || Math.abs(Date.now() / 1000 - ts) > 300) return false;
+  const expected = "sha256=" + createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest("hex");
+  const a = Buffer.from(signature);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Ánh xạ trạng thái đơn SubSavr -> trạng thái nội bộ (hàm THUẦN để
+ *  test): completed + link http(s) -> DELIVERED; completed chưa link
+ *  -> PROCESSING (chưa giao thật, không chốt); cancelled -> FAILED;
+ *  còn lại -> PROCESSING. Chỉ nhận link ^https?:// (chống scheme lạ
+ *  lọt xuống trang đơn). */
+export function mapSubsavrOrder(j: SsOrder | null | undefined): {
+  status: "DELIVERED" | "PARTIAL" | "PROCESSING" | "FAILED";
+  links: string[];
+  requestId: string;
+} {
+  const st = String(j?.status ?? "").toLowerCase();
+  const rawLinks = Array.isArray(j?.gift_links) && j!.gift_links!.length
+    ? j!.gift_links!
+    : (Array.isArray(j?.partial_delivery?.links) ? j!.partial_delivery!.links! : []);
+  const links = rawLinks.map(String).filter((l) => /^https?:\/\//i.test(l));
+  const requestId = typeof j?.request_id === "string" ? j.request_id : "";
+  if (st === "cancelled") return { status: "FAILED", links: [], requestId };
+  if (st === "completed") {
+    if (!links.length) return { status: "PROCESSING", links: [], requestId };
+    // Có partial_delivery mà gift_links rỗng = giao một phần.
+    if (!Array.isArray(j?.gift_links) || !j!.gift_links!.length) return { status: "PARTIAL", links, requestId };
+    return { status: "DELIVERED", links, requestId };
+  }
+  return { status: "PROCESSING", links, requestId };
+}

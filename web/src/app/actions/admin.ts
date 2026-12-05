@@ -85,7 +85,7 @@ export async function adminSaveProvider(formData: FormData) {
   // GĐ2: đặt API key nhà cung cấp mới = thao tác nhạy cảm, phải xác thực
   // lại (step-up). Trước đây assertStepUp redirect thẳng làm MẤT TOÀN BỘ
   // dữ liệu đã nhập trong modal (Tín báo 2026-11-17: bấm "Lưu nhà cung
-  // cấp" CheapCord nhưng không lưu được) — nay gói toàn bộ form vào
+  // cấp" nguồn decor đời đầu nhưng không lưu được) — nay gói toàn bộ form vào
   // phiên chờ (lib/pending-provider: key mã hoá, hạn 10 phút, dùng một
   // lần) rồi mới sang /step-up; xác thực xong trang resume tự lưu tiếp.
   // Lớp máy chủ vẫn giữ nguyên: chưa qua step-up thì key mới không bao
@@ -114,7 +114,7 @@ async function saveProvider(actor: Awaited<ReturnType<typeof requireAdmin>>, for
   const id = parseInt(String(formData.get("id") || "0"));
   const rawKey = String(formData.get("apiKey") || "").trim();
   const postedDriverRaw = String(formData.get("driver") || "STANDARD");
-  // Driver CHEAPCORD đã gỡ hẳn 2026-11-28 — form web chỉ còn STANDARD.
+  // Driver Nguồn decor đời đầu đã gỡ hẳn 2026-11-28 — form web chỉ còn STANDARD.
   // SubSavr cấu hình riêng ở Mini App admin (không qua form này): nếu
   // bản ghi đang sửa là provider SUBSAVR thì GIỮ nguyên driver, không
   // để form web ép về STANDARD.

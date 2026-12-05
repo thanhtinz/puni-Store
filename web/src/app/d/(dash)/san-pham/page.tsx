@@ -11,16 +11,12 @@ import { DashPager } from "../pager";
 import DashImageField from "../image-field";
 import { PricePostButton } from "./price-post";
 import { ProductTableTools } from "./table-tools";
-import { AiCoverButton } from "./ai-cover";
+import { DeleteProductButton } from "./delete-product";
 import { foldVi } from "./fold";
 import {
   saveWebProductAction,
   toggleDecorCollectionAction, toggleHomePinAction,
-  applyAiCoverAction, discardAiCoverAction,
 } from "./actions";
-import { getSettings } from "@/lib/settings";
-import { toDashJobView, type DashJobView } from "@/lib/dash-jobs";
-import { aiCoverDraftKey } from "@/lib/ai-cover";
 import { getPuniBoostBasePrices } from "@/lib/puni-boost";
 import { getBoostAvailability } from "@/lib/boost-stock";
 import { getHomePins } from "@/lib/home-pins";
@@ -62,8 +58,10 @@ export const dynamic = "force-dynamic";
  * cột Ảnh + Tên · Type (tag) · Danh mục · Giá từ · Trạng
  * thái bán (badge chấm + switch bật/tắt ngay trên hàng) ·
  * Ghim trang chủ (nút ghim ngay trên hàng) · Thao tác
- * (Đăng Discord / Sửa mở hàng chi tiết chứa form sửa +
- * nút đăng giá thật, Gói → sang trang Gói).
+ * (Đăng Discord mở hàng chi tiết chứa nút đăng giá thật,
+ * Sửa → TRANG SỬA RIÊNG /tinklh/sanpham/<id>, Gói → sang
+ * trang Gói, Xoá → hộp xác nhận riêng — Tín lệnh
+ * 2026-12-05 13:22: sửa không còn tại chỗ trong bảng).
  *
  * LỌC + PHÂN TRANG Ở SERVER (Tín lệnh 2026-12-04 22:22):
  * bộ lọc (theo TYPE, tìm kiếm, danh mục, trạng thái) và
@@ -323,25 +321,29 @@ export default async function SanPhamPage({
     return s ? `/tinklh/sanpham?${s}` : "/tinklh/sanpham";
   };
 
-  /* BÌA AI: bìa nháp đang chờ duyệt (Setting ai_cover_draft_<id>)
-   * + job sinh bìa gần nhất của từng sản phẩm Premium ở trang
-   * hiện tại — nạp gộp 1 lượt cho khối Ảnh bìa trong form sửa. */
+  /* Số ĐƠN theo sản phẩm ở trang hiện tại — cho HỘP XÁC
+   * NHẬN XOÁ ở từng dòng nêu đúng hệ quả (có đơn = chỉ tắt
+   * bán giữ lịch sử; trắng = xoá hẳn) như cơ chế ở
+   * deleteWebProductAction. Bìa AI + form sửa KHÔNG còn ở
+   * trang này: đã chuyển sang TRANG SỬA RIÊNG
+   * /tinklh/sanpham/<id> (Tín lệnh 2026-12-05 13:22). */
   const pagePremiumIds = pageRows.filter((r) => r.kind === "premium").map((r) => (r as { p: WebProduct }).p.id);
-  const settingsAll = await getSettings().catch(() => ({}) as Record<string, string>);
-  const coverDrafts = new Map<number, string>();
-  for (const pid of pagePremiumIds) {
-    const d = (settingsAll[aiCoverDraftKey(pid)] || "").trim();
-    if (d) coverDrafts.set(pid, d);
-  }
-  const coverJobs = new Map<number, DashJobView>();
-  if (pagePremiumIds.length) {
-    const jobRows = await prisma.dashJob.findMany({
-      where: { kind: { in: pagePremiumIds.map((i) => `ai_cover_${i}`) } },
-      orderBy: { startedAt: "desc" },
-    }).catch(() => [] as Parameters<typeof toDashJobView>[0][]);
-    for (const r of jobRows) {
-      const pid = Number(String(r.kind).replace("ai_cover_", ""));
-      if (Number.isFinite(pid) && !coverJobs.has(pid)) coverJobs.set(pid, toDashJobView(r));
+  const orderCountByProduct = new Map<number, number>();
+  {
+    const vToP = new Map<number, number>();
+    for (const wp of webProducts) {
+      if (pagePremiumIds.includes(wp.id)) for (const v of wp.variants) vToP.set(v.id, wp.id);
+    }
+    if (vToP.size) {
+      const groups = await prisma.premiumOrder.groupBy({
+        by: ["variantId"],
+        where: { variantId: { in: [...vToP.keys()] } },
+        _count: { _all: true },
+      }).catch(() => [] as { variantId: number; _count: { _all: number } }[]);
+      for (const g of groups) {
+        const pid = vToP.get(g.variantId);
+        if (pid != null) orderCountByProduct.set(pid, (orderCountByProduct.get(pid) ?? 0) + g._count._all);
+      }
     }
   }
 
@@ -426,7 +428,7 @@ export default async function SanPhamPage({
         </td>
         <td><span className="tag blue">Premium</span></td>
         <td>{p.category?.name || <span style={{ color: "var(--muted)" }}>Chưa phân loại</span>}</td>
-        <td className="r">{minPrice != null ? <span className="money">{vnd(minPrice)}</span> : <span style={{ color: "var(--muted)" }}>Giá từ · Liên hệ</span>}</td>
+        <td className="r">{minPrice != null ? <span className="money">{vnd(minPrice)}</span> : <span style={{ color: "var(--muted)" }}>Liên hệ</span>}</td>
         <td><span className={`badge ${p.active ? "green" : "gray"}`}><i />{p.active ? "Đang bán" : "Đang tắt"}</span></td>
         <td className="c">
           <form action={toggleHomePinAction} className="inline">
@@ -443,67 +445,32 @@ export default async function SanPhamPage({
             <button type="button" className="btn soft sm" data-detail-btn={key}>
               <SendIcon /> Đăng giá
             </button>
-            <button type="button" className="btn pri sm" data-detail-btn={key}>
+            <Link className="btn pri sm" href={`/tinklh/sanpham/${p.id}`}>
               <EditIcon /> Sửa
-            </button>
+            </Link>
             <a className="btn violet sm" href={`/tinklh/goi?sp=web-${p.id}`}>
               <LayersIcon /> Quản lý gói
             </a>
+            <DeleteProductButton
+              productId={p.id}
+              productName={p.name}
+              orderCount={orderCountByProduct.get(p.id) ?? 0}
+              variantCount={p.variants.length}
+              ret="/tinklh/sanpham"
+            />
           </div>
         </td>
       </tr>,
       <tr key={`${key}-detail`} data-detail={key} style={{ display: "none" }}>
         <td colSpan={7} style={detailTd}>
-          <div className="stack" style={{ gap: 14 }}>
-            <form action={saveWebProductAction} className="flex flex-wrap items-end gap-2">
-              <input type="hidden" name="id" value={p.id} />
-              <div className="min-w-44 flex-1"><label className={labelCls}>Tên sản phẩm</label><input name="name" defaultValue={p.name} className={inputCls} /></div>
-              <div className="w-44"><label className={labelCls}>Danh mục</label>
-                <select name="categoryId" defaultValue={p.categoryId ?? ""} className={inputCls}>
-                  <option value="">— Không thuộc danh mục —</option>
-                  {shopWebCats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </div>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 8, paddingBottom: 10, fontSize: 13.5 }}>
-                <label className="tk-sw"><input type="checkbox" name="active" defaultChecked={p.active} /><i /></label>
-                Đang bán
-              </span>
-              <button className={btnPrimary}>Lưu</button>
-              <div style={{ flexBasis: "100%" }}>
-                <DashImageField id={`cover-${p.id}`} name="imageUrl" label="Ảnh bìa (tải lên hoặc để AI tạo bên dưới)" defaultValue={p.imageUrl || ""} />
-              </div>
-            </form>
-            <div style={{ borderTop: "1px dashed var(--line-soft)", paddingTop: 12 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 700, color: "var(--muted)", letterSpacing: ".04em", textTransform: "uppercase", marginBottom: 8 }}>
-                Bìa AI tự thiết kế
-              </div>
-              <AiCoverButton productId={p.id} hasCover={!!p.imageUrl} initialJob={coverJobs.get(p.id) ?? null} />
-              {coverDrafts.get(p.id) && (
-                <div className="flex flex-wrap items-start gap-3" style={{ marginTop: 12 }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={coverDrafts.get(p.id)} alt="Bìa AI nháp" style={{ width: 320, maxWidth: "100%", borderRadius: 10, border: "1px solid var(--line-soft)" }} />
-                  <div className="stack" style={{ gap: 8 }}>
-                    <span className="tag amber">Bìa AI mới — chưa áp dụng</span>
-                    <div className="flex flex-wrap gap-2">
-                      <form action={applyAiCoverAction} className="inline">
-                        <input type="hidden" name="id" value={p.id} />
-                        <button className={btnPrimary}>Dùng bìa này</button>
-                      </form>
-                      <form action={discardAiCoverAction} className="inline">
-                        <input type="hidden" name="id" value={p.id} />
-                        <button className={btnGhost}>Bỏ bìa nháp</button>
-                      </form>
-                    </div>
-                    <span className="text-xs text-slate-400">Bìa hiện tại vẫn đang dùng — chỉ thay khi bấm &quot;Dùng bìa này&quot;.</span>
-                  </div>
-                </div>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <PricePostButton family="PREMIUM_WEB" refId={String(p.id)} groups={pricePostGroups} directoryError={pricePostDirError} />
-              <a href={`/tinklh/goi?sp=web-${p.id}`} className="btn violet sm"><LayersIcon /> Quản lý gói ({p.variants.length})</a>
-              {!img && <span className="tag amber">Chưa có ảnh — tin đăng giá sẽ thiếu ảnh</span>}
-            </div>
+          {/* Hàng chi tiết nay CHỈ còn khối Đăng giá — form sửa
+           * + bìa AI đã chuyển hẳn sang TRANG SỬA RIÊNG
+           * /tinklh/sanpham/<id> (Tín lệnh 2026-12-05 13:22). */}
+          <div className="flex flex-wrap items-center gap-2">
+            <PricePostButton family="PREMIUM_WEB" refId={String(p.id)} groups={pricePostGroups} directoryError={pricePostDirError} />
+            <a href={`/tinklh/goi?sp=web-${p.id}`} className="btn violet sm"><LayersIcon /> Quản lý gói ({p.variants.length})</a>
+            <Link className="btn pri sm" href={`/tinklh/sanpham/${p.id}`}><EditIcon /> Sửa sản phẩm (trang riêng)</Link>
+            {!img && <span className="tag amber">Chưa có ảnh — tin đăng giá sẽ thiếu ảnh</span>}
           </div>
         </td>
       </tr>,

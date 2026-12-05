@@ -40,7 +40,7 @@ function check(name: string, cond: boolean, extra?: unknown) {
 async function main() {
   const { prisma } = await import("../src/lib/db");
   const { getSettings, setSetting } = await import("../src/lib/settings");
-  const { ssEurCostCents, ssSellCents, ssSellVnd, ssRoundSellVnd, subsavrRequestId, mapSubsavrOrder, subsavrMarkupFor, ssQuote, ssCreateOrder, parseSsListingAssets, parseSsCollectionBanner, ssCollectionPageSlugs } = await import("../src/lib/subsavr");
+  const { ssEurCostCents, ssSellCents, ssSellVnd, ssRoundSellVnd, subsavrRequestId, mapSubsavrOrder, subsavrMarkupFor, ssQuote, ssCreateOrder, parseSsListingAssets } = await import("../src/lib/subsavr");
   const { syncSubsavrCatalog } = await import("../src/lib/subsavr-sync");
   const { executeSubsavrPremiumOrder, pollSubsavrPremiumOrder } = await import("../src/lib/subsavr-orders");
   const { createPremiumOrder, ensurePremiumOrderFulfillment } = await import("../src/lib/orders");
@@ -101,17 +101,6 @@ async function main() {
   check("P6f avatar decoration: animated_image_path -> animUrl", avDeco.animUrl === `https://cdn.discordapp.com/assets/content/${fxHash2}` && avDeco.fxLayers === null, avDeco);
   const avStatic = parseSsListingAssets({ sku: { tenant_metadata: { collectibles: { type: 0, item: { asset: "x", assets: { static_image_path: `assets/content/${fxHash}` } } } } } });
   check("P6g avatar decoration tĩnh thật -> animUrl null", avStatic.animUrl === null && avStatic.fxLayers === null, avStatic);
-  // P7: trích bìa bộ sưu tập từ trang công khai (fixture đúng hình
-  // dạng HTML thật): hero fetchPriority="high" + alt "<Tên> Discord
-  // Shop collection" mới nhận; chuẩn hoá media.discordapp.net ->
-  // cdn.discordapp.com và bỏ query; sai tên/thiếu hero/host lạ -> null.
-  const coverHash = "bdf25e3f353922985858d54753595b695271ad2d4bcaa3674633724067182d4e";
-  const coverHtml = `<html><body><img src="https://cdn.discordapp.com/media/v1/collectibles-shop/${"a".repeat(64)}" alt="thumb"/><img src="https://media.discordapp.net/media/v1/collectibles-shop/${coverHash}?format=webp" alt="12 Days of Discord Discord Shop collection" fetchPriority="high" class="absolute inset-0"/></body></html>`;
-  check("P7a bìa: hero khớp tên -> URL cdn chuẩn, bỏ query", parseSsCollectionBanner(coverHtml, "12 Days of Discord") === `https://cdn.discordapp.com/media/v1/collectibles-shop/${coverHash}`, parseSsCollectionBanner(coverHtml, "12 Days of Discord"));
-  check("P7b bìa: sai tên bộ -> null (không gắn nhầm)", parseSsCollectionBanner(coverHtml, "Zenless Zone Zero") === null);
-  check("P7c bìa: thiếu fetchPriority high -> null", parseSsCollectionBanner(coverHtml.replace('fetchPriority="high"', ""), "12 Days of Discord") === null);
-  check("P7d bìa: host lạ -> null", parseSsCollectionBanner(coverHtml.replace("media.discordapp.net", "evil.example.com"), "12 Days of Discord") === null);
-  check("P7e slugs: slug DB bỏ tiền tố đứng đầu", ssCollectionPageSlugs("12 Days of Discord", "ss-12-days-of-discord")[0] === "12-days-of-discord", ssCollectionPageSlugs("12 Days of Discord", "ss-12-days-of-discord"));
   check("P5a plan: khoá lạ -> lỗi", planSubsavrWrites({ hacker: "1" }).ok === false);
   check("P5b plan: secret trống -> không ghi", (() => { const p = planSubsavrWrites({ apiKey: "", webhookSecret: "" }); return p.ok && !p.secretsUpdated.length; })());
   check("P5c plan: markup rác -> lỗi", planSubsavrWrites({ markupPercent: "abc" }).ok === false);

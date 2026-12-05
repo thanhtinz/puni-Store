@@ -1,0 +1,2309 @@
+// SMMv2 — SMM Panel + Premium Shop
+// Tiền tệ: VND lưu dạng Int (đồng) để tránh lỗi thập phân.
+// Đổi sang Postgres: provider = "postgresql" + DATABASE_URL tương ứng.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  STAFF
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  BANNED
+}
+
+// Cấp khách: chiết khấu % áp trên giá dịch vụ SMM
+enum UserLevel {
+  MEMBER // 0%
+  RESELLER // 5%
+  AGENCY // 10%
+  VIP // 15%
+}
+
+model User {
+  id             Int        @id @default(autoincrement())
+  username       String     @unique @db.VarChar(50)
+  email          String     @unique @db.VarChar(191)
+  phone          String?    @db.VarChar(20)
+  fullName       String?    @db.VarChar(100)
+  passwordHash   String     @db.VarChar(191)
+  sessionVersion Int        @default(0) // tăng khi đổi mật khẩu -> mọi phiên JWT cũ bị huỷ
+  totpSecret     String?    @db.VarChar(255) // khoá TOTP 2FA (mã hoá bằng secret-box khi có APP_ENC_KEY)
+  totpEnabled    Boolean    @default(false)
+  emailVerified  Boolean    @default(false) // đã xác thực email (gắn cờ + nhắc, không khoá tính năng)
+  verifyGate     Boolean    @default(false)
+  discordId      String?    @unique @db.VarChar(32) // liên kết Discord: OAuth đăng nhập web ghi vào đây (trước 2026-11-20 là qua mã /login của bot); tài khoản bóng dc_<id> là tài khoản riêng của bot
+  telegramId     String?    @unique @db.VarChar(32) // GĐ2 bot Telegram: liên kết tường minh qua mã /login (tài khoản bóng tg_<id> không dùng cột này) // đợt auth 2026-11-15: true CHỈ với tài khoản đăng ký mới khi SMTP đã sẵn sàng — chưa xác thực email bằng MÃ thì chưa đăng nhập được; tài khoản cũ luôn false nên không bị khoá oan
+  googleId       String?    @unique @db.VarChar(64) // liên kết Google qua OAuth đăng nhập mạng xã hội (2026-11-20)
+  facebookId     String?    @unique @db.VarChar(64) // liên kết Facebook qua OAuth đăng nhập mạng xã hội (2026-11-20)
+  emailVerifyToken String?  @db.VarChar(64) // sha256 của token xác thực email
+  emailVerifyExpiry DateTime?
+  passwordResetToken String?  @db.VarChar(64) // sha256 của token đặt lại mật khẩu (quên mật khẩu)
+  passwordResetExpiry DateTime?
+  notifyPrefs    String?    @db.Text // JSON {order,deposit,refund,promo,system,ticket} — tuỳ chỉnh loại thông báo
+  emailNotify    Boolean    @default(true) // nhận EMAIL thông báo KHÔNG thiết yếu (thông báo hệ thống — đợt 119); mail giao dịch + cảnh báo đăng nhập luôn gửi, không bị cột này chặn
+  backupCodes    String?    @db.Text // JSON mảng HASH bcrypt của mã dự phòng 2FA (mỗi mã dùng 1 lần)
+  role           Role       @default(USER)
+  status         UserStatus @default(ACTIVE)
+  level          UserLevel  @default(MEMBER)
+  balance        Int        @default(0) // VND
+  totalDeposited Int        @default(0)
+  totalSpent     Int        @default(0)
+  apiKey         String     @unique @db.VarChar(64)
+  apiKeyIps      String?    @db.Text // whitelist IP cho API key — mỗi IP/CIDR 1 dòng; trống = không giới hạn (GĐ3)
+  apiKeyIpsEnabled Boolean? // công tắc whitelist: null = theo danh sách (có IP = bật), true/false = khách tự chọn
+  mcpToken       String?    @unique @db.VarChar(80) // token link "Kết nối với AI" (/api/mcp/<token>) — tạo/thu hồi ở trang Hồ sơ, KHÔNG dùng chung API key
+  mcpLastUsedAt  DateTime? // lần gần nhất một AI gọi MCP bằng link này
+  // Điểm rủi ro gian lận 0-100 (bảo mật Enterprise GĐ3 — tính bởi lib/risk.ts)
+  riskScore      Int        @default(0)
+  riskLevel      String     @default("LOW") @db.VarChar(10) // LOW | MEDIUM | HIGH | CRITICAL
+  riskFactors    Json? // mảng {key,label,points} giải thích điểm hiện tại
+  riskUpdatedAt  DateTime?
+  riskReviewedAt DateTime? // admin/chủ panel đã duyệt: không tự hạn chế lại cho tới khi có tín hiệu mới
+  depositCode    String     @unique @db.VarChar(12) // nội dung CK: SMM <code>
+  refCode        String?    @unique @db.VarChar(12) // mã giới thiệu (trang Kiếm tiền)
+  affiliateBalance Int      @default(0) // số dư hoa hồng giới thiệu RIÊNG — rút về ví chính khi đủ mức tối thiểu (affiliate_withdraw_min)
+  affiliateEnrolledAt DateTime? // mốc ĐÃ đăng ký tham gia chương trình giới thiệu (null = chưa tham gia -> thấy trang giới thiệu chương trình)
+  passExpiresAt DateTime? // hạn gói Pass (thành viên trả phí — lib/pass.ts); null hoặc quá khứ = không còn hạn
+  passTermMonths Int? // kỳ đang dùng của Pass (1/3/12 tháng) — ghi khi mua/đổi gói/tự gia hạn; null = có hạn từ trước khi có tính năng ghi kỳ
+  passCancelledAt DateTime? // mốc khách bấm HUỶ GÓI: quyền lợi dùng tiếp tới hết hạn đã trả, tự gia hạn tắt cưỡng bức; mua/gia hạn/đổi gói lại sẽ xoá mốc này
+  passAutoRenew Boolean @default(false) // TỰ GIA HẠN: cron /api/cron/sync tự trừ ví theo giá kỳ đang dùng khi sắp hết hạn (mặc định TẮT)
+  passRenewAttemptFor DateTime? // giá trị hạn dùng mà vòng tự gia hạn đã thử xử lý — chống trừ trùng + không thử lại vô hạn trong cùng một chu kỳ hết hạn
+  tgLang         String?    @db.VarChar(5) // bot Telegram: ngôn ngữ khách chọn lúc /start (vi|en); null = chưa chọn
+  tgCurrency     String?    @db.VarChar(3) // bot Telegram: tiền tệ hiển thị khách chọn lúc /start (USD|VND); null = chưa chọn (mặc định USD)
+  webhookUrl     String?    @db.VarChar(255) // URL nhận thông báo trạng thái đơn (Webhook ra hệ thống ngoài của khách)
+  termsAcceptedVersion Int  @default(0) // phiên bản điều khoản đã xác nhận (đối chiếu settings terms_version)
+  referredById   Int? // người đã giới thiệu tài khoản này
+  referredBy     User?      @relation("Referral", fields: [referredById], references: [id])
+  referrals      User[]     @relation("Referral")
+  lastLoginAt    DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  smmOrders     SmmOrder[]
+  premiumOrders PremiumOrder[]
+  premiumReviews PremiumReview[]
+  reviewHelpful PremiumReviewHelpful[]
+  campaigns     Campaign[]
+  subscriptions Subscription[]
+  deposits      Deposit[]
+  purchasePayments PurchasePayment[]
+  transactions  Transaction[]
+  affiliateTxns AffiliateTxn[]
+  affiliateClicks AffiliateClick[] @relation("AffiliateClicks")
+  passGiftClaims PassGiftClaim[]
+  tickets       Ticket[]
+  notifications Notification[]
+  mailLogs      MailLog[]
+  loginEvents   LoginEvent[]
+  sessions      UserSession[]
+  auditLogs     AuditLog[]
+  passkeys      UserPasskey[]
+  riskEvents    RiskEvent[]
+
+}
+
+enum Fulfillment {
+  API // tự động đẩy qua nhà cung cấp
+  MANUAL // admin xử lý tay trong hàng đợi
+}
+
+enum ProviderKind {
+  SMM // chỉ dịch vụ social
+  PREMIUM // chỉ sản phẩm (API mua sản phẩm kiểu ThaTim)
+  BOTH // cả hai (vd ThaTim)
+}
+
+model Provider {
+  id            Int          @id @default(autoincrement())
+  kind          ProviderKind @default(BOTH)
+  driver        String       @default("STANDARD") @db.VarChar(20) // STANDARD = chuẩn SMM v2/ThaTim | FZR = FazerCards (api.fzr.cards)
+  name          String       @db.VarChar(100)
+  apiUrl        String   @db.VarChar(255) // vd https://slike.vn/api/v2
+  apiKey        String   @db.VarChar(191)
+  currency      String   @default("VND") @db.VarChar(10) // VND | USD
+  exchangeRate  Int      @default(1) // 1 đơn vị tiền gốc = ? VND (USD: 26000)
+  markupPercent Float    @default(30) // % cộng lãi khi đồng bộ dịch vụ (cho phép số lẻ, vd 17.45)
+  syncServices    Boolean @default(true) // cho phép đồng bộ dịch vụ
+  autoSync        Boolean @default(true) // tự động đồng bộ catalog mỗi ngày (công tắc riêng từng nguồn — lệnh Tín 2026-11-18); tắt = chỉ đồng bộ khi bấm tay
+  syncCategories  Boolean @default(true) // cho phép đồng bộ danh mục
+  autoUpdatePrice Boolean @default(true) // tự cập nhật giá khi đồng bộ
+  syncContent     Boolean @default(false) // đồng bộ cả tên + mô tả dịch vụ khi sync
+  filterHtml      Boolean @default(true) // lọc thẻ HTML khỏi mô tả khi đồng bộ
+  syncAdvanced    Boolean @default(false) // đồng bộ nâng cao: refill / cancel / dripfeed
+  coupon          String? @db.VarChar(60) // mã giảm giá phía API của nhà cung cấp (nếu có)
+  cronSyncLimit   Int     @default(50) // giới hạn số đơn đồng bộ mỗi vòng cron cho nguồn này
+  minBalanceAlert Int     @default(0) // ngưỡng cảnh báo số dư thấp (VNĐ quy đổi)
+  dailyLimit      Int     @default(0) // giới hạn đặt hàng tối đa mỗi ngày (0 = không giới hạn)
+  balanceCache  Int      @default(0) // số dư quy VND, cập nhật khi check
+  active        Boolean  @default(true)
+  note          String?  @db.Text
+  lastSyncAt    DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  services      SmmService[] @relation("SmmMainProvider")
+  backupServices SmmService[] @relation("SmmBackupProvider")
+  orders        SmmOrder[]
+  premiumProducts PremiumProduct[]
+  premiumOrders   PremiumOrder[]
+  premiumVariants PremiumVariant[] @relation("VariantProvider")
+}
+
+model SmmCategory {
+  id       Int     @id @default(autoincrement())
+  platform String  @db.VarChar(30) // facebook | tiktok | instagram | youtube | telegram | shopee | x | spotify | other
+  name     String  @db.VarChar(120)
+  sort     Int     @default(0)
+  active   Boolean @default(true)
+
+  services SmmService[]
+}
+
+enum SmmOrderStatus {
+  PENDING
+  PROCESSING
+  IN_PROGRESS
+  COMPLETED
+  PARTIAL
+  CANCELED
+  REFUNDED
+}
+
+model SmmService {
+  id               Int         @id @default(autoincrement())
+  categoryId       Int
+  category         SmmCategory @relation(fields: [categoryId], references: [id])
+  name             String      @db.VarChar(255)
+  description      String?     @db.Text
+  notice           String?     @db.Text // thông báo dịch vụ: hiện nổi bật cho khách khi đặt đơn (vd đang chậm, bảo trì)
+  rate             Int // giá bán / 1000 (VND, trước chiết khấu cấp khách)
+  costRate         Int         @default(0) // giá vốn / 1000 (VND)
+  min              Int         @default(10)
+  max              Int         @default(100000)
+  avgTime          String?     @db.VarChar(60) // "0-15 phút", "1-2 giờ"...
+  type             String      @default("Default") @db.VarChar(30) // Default | Comments | Reactions | WatchTime...
+  customMarkup     Int? // % lãi riêng của dịch vụ (đè % của nhà cung cấp khi đồng bộ)
+  refill           Boolean     @default(false)
+  cancelable       Boolean     @default(false)
+  dripfeed         Boolean     @default(false)
+  fulfillment      Fulfillment @default(MANUAL)
+  providerId       Int?
+  provider         Provider?   @relation("SmmMainProvider", fields: [providerId], references: [id])
+  providerServiceId String?    @db.VarChar(50)
+  // Smart Routing + Failover: nhà cung cấp dự phòng (đẩy sang khi chính lỗi / đắt hơn / sắp hết tiền)
+  backupProviderId       Int?
+  backupProvider         Provider? @relation("SmmBackupProvider", fields: [backupProviderId], references: [id])
+  backupProviderServiceId String?  @db.VarChar(50)
+  backupCostRate         Int       @default(0) // giá vốn / 1000 tại provider dự phòng
+  autoRefill             Boolean   @default(false) // tự động refill khi phát hiện tụt số sau khi hoàn thành
+  autoSyncPrice          Boolean   @default(true) // tự cập nhật giá bán theo giá vốn NCC khi đồng bộ
+  qtyAdjustPercent       Int       @default(0) // điều chỉnh % số lượng khi đẩy sang API (+tăng / -giảm)
+  autoUid                Boolean   @default(false) // tự lấy UID từ link khi đẩy đơn
+  telegramBot            String?   @db.VarChar(60) // bot Telegram báo đơn riêng (id trong settings telegram_bots; null = bot hệ thống)
+  active           Boolean     @default(true)
+  sort             Int         @default(0)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  subscriptions    Subscription[]
+
+  orders SmmOrder[]
+
+  @@index([providerId, providerServiceId])
+}
+
+model SmmOrder {
+  id             Int            @id @default(autoincrement())
+  code           String         @unique @db.VarChar(16) // SMM100001
+  userId         Int
+  user           User           @relation(fields: [userId], references: [id])
+  serviceId      Int
+  service        SmmService     @relation(fields: [serviceId], references: [id])
+  link           String         @db.VarChar(500)
+  quantity       Int
+  charge         Int // tiền khách trả (VND)
+  cost           Int            @default(0) // tiền vốn (VND)
+  startCount     Int?
+  remains        Int?
+  status         SmmOrderStatus @default(PENDING)
+  fulfillment    Fulfillment
+  providerId     Int?
+  provider       Provider?      @relation(fields: [providerId], references: [id])
+  providerOrderId String?       @db.VarChar(50)
+  viaApi         Boolean        @default(false) // đặt qua API reseller
+  campaignId     Int?
+  campaign       Campaign?  @relation(fields: [campaignId], references: [id])
+  subscriptionId Int?
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id])
+  commission     Int            @default(0) // hoa hồng đã trả cho chủ panel (VND)
+  params         String?        @db.Text // JSON tham số phụ kiểu ThaTim: comments, reaction, minutes, duration, posts
+  note           String?        @db.Text // ghi chú của khách
+  adminNote      String?        @db.Text
+  flagNote       String?        @db.VarChar(255) // cờ rủi ro/trùng đơn do hệ thống gắn (Duplicate/Risk Detection)
+  promoCode      String?        @db.VarChar(40)
+  promoDiscount  Int            @default(0)
+  passDiscount   Int            @default(0) // giảm thêm của Pass — áp SAU flash + mã giảm giá (lib/pass.ts)
+  events         OrderEvent[]
+  refundedAmount Int            @default(0)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status, fulfillment])
+}
+
+model PremiumCategory {
+  id              Int     @id @default(autoincrement())
+  name            String  @db.VarChar(100)
+  slug            String  @unique @db.VarChar(100)
+  description     String? @db.Text
+  icon            String? @db.VarChar(60)
+  sort            Int     @default(0)
+  active          Boolean @default(true)
+  // SEO riêng của danh mục (đợt 121): trang /premium?cat=<id> dùng khi có;
+  // trống = theo mặc định toàn web. Cùng chuẩn độ dài với PremiumProduct.
+  metaTitle       String? @db.VarChar(255)
+  metaDescription String? @db.VarChar(320)
+  // Ảnh bìa CHÍNH THỨC của bộ sưu tập (chỉ CheapCord dùng): API không trả
+  // ảnh bộ sưu tập nên đồng bộ lấy URL bìa Discord chính chủ (cdn.discordapp.com)
+  // từ trang bộ sưu tập công khai; trống = banner chỉ hiện nền + tên, KHÔNG
+  // thay bằng ảnh khác (lệnh Tín 2026-11-17 tối).
+  bannerUrl       String? @db.VarChar(500)
+
+  products PremiumProduct[]
+}
+
+enum PremiumFulfillment {
+  AUTO_STOCK // có kho: giao ngay khi mua
+  MANUAL // admin giao tay (nâng cấp chính chủ, add family/team...)
+  API // dự phòng: đẩy qua API đối tác (xử lý như MANUAL nếu chưa cấu hình)
+}
+
+model PremiumProduct {
+  id          Int                @id @default(autoincrement())
+  categoryId  Int?
+  category    PremiumCategory?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  name        String             @db.VarChar(150)
+  slug        String             @unique @db.VarChar(150)
+  tagline     String?            @db.VarChar(255)
+  description String?            @db.Text
+  color       String             @default("#3178fc") @db.VarChar(9) // màu nhận diện thẻ
+  fulfillment PremiumFulfillment @default(MANUAL)
+  providerId       Int?
+  provider         Provider? @relation(fields: [providerId], references: [id])
+  providerProductId String?  @db.VarChar(191) // ID sản phẩm phía nhà cung cấp (khi fulfillment = API) — 191 vì game_id FZR dài tới 54+ ký tự (đo thật 2026-11-15, bản 50 làm sập đồng bộ)
+  providerPlatform String?  @db.VarChar(60) // nền tảng phía NCC (FZR gamekeys: item.platform, vd "Steam") — dữ liệu thật từ API, hiện + lọc phía khách; admin sửa được (ghi vào providerOverride để sync không ghi đè)
+  providerRegion   String?  @db.VarChar(60) // vùng phía NCC (FZR gamekeys: item.region, vd "GLOBAL"/"CIS") — như platform
+  providerAppId    Int? // app id phía NCC (FZR gamekeys: item.appid khi include_ui=1) — chỉ để hiện (admin + chi tiết khách)
+  providerRegionRestricted Boolean? // FZR gamekeys: item.region_restriction — key giới hạn quốc gia kích hoạt; null = NCC không báo
+  providerRegionInfo String?  @db.Text // JSON chi tiết quốc gia từ GET /gamekeys/region-restriction {regionType, available:[{code,name}], unavailable:[{code,name}]} — chỉ kéo khi region_restriction=true
+  providerOverride String?  @db.Text // JSON mảng khoá thuộc tính ADMIN đã đặt tay (platform|region|appid|description|kind): đồng bộ FZR KHÔNG ghi đè các thuộc tính này nữa
+  providerKind     String?  @db.VarChar(40) // kiểu thực hiện phía NCC (FZR manual-services: category.kind, vd "replenishment") — dữ liệu thật từ API, hiện ở chip loại giao trên thẻ + trang mua
+  buyNote     String?  @db.Text // hướng dẫn riêng của sản phẩm, hiện trong hộp phía trên form mua (kiểu thatim) — Text vì admin dán cả văn bản miễn trừ dài (bản cũ VarChar(500) cắt mất chữ, Tín báo 2026-11-14)
+  imageUrl    String?  @db.VarChar(500) // ảnh sản phẩm hiện ở trang chi tiết
+  animUrl     String?  @db.VarChar(500) // ảnh ĐỘNG tự ghép cho profile effect CheapCord (poster + lớp APNG lặp → WebP, scripts/gen-cc-fx-anim.py) — đồng bộ KHÔNG ghi đè; cc-store ưu tiên dùng thay imageUrl khi có
+  logoUrl     String?  @db.VarChar(500) // ảnh logo vuông của sản phẩm — hiện ở thẻ trang chủ + danh sách đơn (lệnh Tín 2026-11-14)
+  metaTitle       String?  @db.VarChar(255) // SEO: tiêu đề tuỳ chỉnh (trống = tự động theo tên sản phẩm)
+  metaDescription String?  @db.VarChar(320) // SEO: mô tả tuỳ chỉnh (trống = tự động theo mô tả ngắn/nội dung)
+  images      String?  @db.Text // JSON mảng URL — nhiều ảnh sản phẩm (ảnh đầu = ảnh bìa, đồng bộ vào imageUrl)
+  usageGuide  String?  @db.Text // hướng dẫn sử dụng sau khi mua
+  warrantyInfo String? @db.Text // thông tin/điều kiện bảo hành riêng của sản phẩm
+  // Nội dung TIẾNG ANH (lệnh Tín 2026-11-14 tối): khách để ngôn ngữ English
+  // thì hiện các trường này; trống = lùi về nội dung tiếng Việt tương ứng.
+  nameEn        String? @db.VarChar(150)
+  taglineEn     String? @db.VarChar(255)
+  descriptionEn String? @db.Text
+  buyNoteEn     String? @db.Text
+  warrantyInfoEn String? @db.Text
+  usageGuideEn  String? @db.Text
+  syncEnabled Boolean            @default(true) // admin tắt = mọi đợt đồng bộ BỎ QUA sản phẩm này (lệnh Tín 2026-11-18)
+  active      Boolean            @default(true)
+  sort        Int                @default(0)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  variants PremiumVariant[]
+  reviews  PremiumReview[]
+}
+
+model PremiumVariant {
+  id          Int            @id @default(autoincrement())
+  productId   Int
+  product     PremiumProduct @relation(fields: [productId], references: [id])
+  name        String         @db.VarChar(100) // "1 tháng", "1 năm"...
+  price       Int // VND
+  cost        Int            @default(0)
+  warrantyDays Int           @default(0)
+  providerCycle Int? // chu kỳ tháng phía nhà cung cấp (1, 3, 6, 12) — bắt buộc khi sản phẩm đấu API kiểu ThaTim
+  providerId    Int? // nhà cung cấp của RIÊNG gói này (driver FZR: mỗi gói là 1 item phía FazerCards)
+  provider      Provider?      @relation("VariantProvider", fields: [providerId], references: [id])
+  providerGroup String?        @db.VarChar(30) // nhóm FZR: gamekeys | giftcards | topups | manual | steam_topup | steam_gift | telegram_stars | telegram_premium
+  providerItemId String?       @db.VarChar(120) // id item phía FZR (manual: "<serviceId>:<offerId>", topups: "<offerId>|<amountUsd>", telegram_premium: số tháng, steam_topup: mệnh giá USD, steam_gift: appid)
+  deliveryType String?       @db.VarChar(8) // FAST | SLOW — loại giao hàng của gói (lệnh Tín 2026-11-07 23:34); null = mặc định theo hình thức giao của sản phẩm (AUTO_STOCK/API: nhanh, MANUAL: chậm), admin ghi đè từng gói
+  outOfStock   Boolean        @default(false) // chặn bán thủ công cho gói MANUAL/API (gói AUTO_STOCK theo dõi bằng dòng kho, không dùng cờ này)
+  stockQty     Int? // tồn kho theo SỐ LƯỢNG cho gói MANUAL/API (nắp kho của shop trên cả provider); null = không theo dõi (không giới hạn); gói AUTO_STOCK để null — kho của chúng là dòng PremiumStock
+  providerStock Int? // tồn kho PHÍA NCC báo (FZR gamekeys: keys[].stock theo từng edition) — chỉ hiện + suy "hết hàng" ở khu Game Key; KHÔNG phải nắp kho của shop (stockQty) và không bị trừ khi đặt (NCC tự thực thi lúc gọi order)
+  minOrderQty  Int? // số lượng mua TỐI THIỂU mỗi đơn phía NCC (FZR gamekeys keys[] + giftcards offers: min_order_quantity) — createPremiumOrder chặn trước khi gọi NCC; null = không giới hạn
+  maxOrderQty  Int? // số lượng mua TỐI ĐA mỗi đơn phía NCC (max_order_quantity) — như trên; null = không giới hạn
+  compareAtPrice Int? // giá so sánh hiển thị phía khách (CheapCord: giá bán lẻ trên Discord, discord_price_usd quy cent) — chỉ để hiện giá gạch + % tiết kiệm, KHÔNG dùng tính tiền
+  imageUrl    String?        @db.VarChar(500) // ảnh riêng của TỪNG GÓI (Eris: ảnh gói phía NCC trả trong catalog) — trang mua hiện cạnh tên gói; trống thì lùi về ảnh bìa sản phẩm
+  providerNote String?       @db.Text // ghi chú theo GÓI phía NCC (FZR manual-services offers: note_product; ThaTim: note của option) — chỉ để hiện ở trang mua
+  detail      String?        @db.Text
+  nameEn      String?        @db.VarChar(100) // tên gói tiếng Anh (trống = dùng tên tiếng Việt)
+  detailEn    String?        @db.Text // thông tin gói tiếng Anh (trống = dùng bản tiếng Việt) // chi tiết riêng của TỪNG GÓI (lệnh Tín 2026-11-14 "Chi tiết theo từng gói") — admin soạn ở popup Gói bán, hiện ở mục "Chi tiết gói" trang sản phẩm
+  deliveryMinutes Int? // thời gian giao điển hình theo phút phía NCC báo (FZR manual-services offers: delivery_minutes) — chỉ để hiện
+  active      Boolean        @default(true)
+  sort        Int            @default(0)
+
+  stocks PremiumStock[]
+  orders PremiumOrder[]
+}
+
+enum StockStatus {
+  AVAILABLE
+  SOLD
+}
+
+// Claim hoàn tiền của thanh toán trực tiếp (full-audit 3d1309c P2-06):
+// khoá duy nhất (phiên, dòng, loại hoàn) — insert claim và cộng ví nằm
+// trong CÙNG transaction ở refundOnce (lib/purchase) nên hai lượt settle
+// chạy song song không thể cùng cộng một khoản hoàn: một lượt thắng
+// claim, lượt còn lại nhận unique-violation và coi như đã hoàn.
+// Sổ ghi nhận từng khoản cổng báo cho một phiên mua (full-audit
+// a75d260 P2-03): mỗi txRef chỉ được cộng vào receivedVnd ĐÚNG một
+// lần — webhook retry sau lỗi tạm (receipt PUR bị nhả) hay hai
+// webhook khác giao dịch tới đồng thời đều không cộng trùng/mất.
+// Claim cộng điểm thưởng (full-audit a75d260 P3-03): mỗi ref (theo
+// đơn) chỉ cộng điểm ĐÚNG một lần ở tầng DB — trước đây award() chỉ
+// findFirst ApiLog rồi mới insert trong transaction, hai lượt đồng
+// bộ chạy đồng thời cùng qua được và cộng điểm hai lần.
+// Bộ đếm rate-limit DÙNG CHUNG ở DB (full-audit a75d260 P3-02):
+// cửa sổ cố định theo (key, bucketStart), increment nguyên tử bằng
+// INSERT ... ON CONFLICT — nhiều instance cùng chia một quota cho
+// các giới hạn bảo mật (reset mật khẩu, 2FA, API, step-up). Lớp
+// in-memory trong lib/rate-limit.ts vẫn chạy làm lớp phụ.
+model RateLimitBucket {
+  key         String   @db.VarChar(160)
+  bucketStart DateTime
+  count       Int      @default(0)
+
+  @@id([key, bucketStart])
+  @@index([bucketStart])
+}
+
+model PurchasePaymentReceipt {
+  id                Int      @id @default(autoincrement())
+  purchasePaymentId Int
+  txRef             String   @db.VarChar(80)
+  amount            Int
+  createdAt         DateTime @default(now())
+
+  @@unique([purchasePaymentId, txRef])
+  @@index([purchasePaymentId])
+}
+
+model PurchaseRefundClaim {
+  id                Int      @id @default(autoincrement())
+  purchasePaymentId Int
+  lineNo            Int
+  kind              String   @db.VarChar(4) // DIFF | FULL
+  amount            Int
+  createdAt         DateTime @default(now())
+
+  @@unique([purchasePaymentId, lineNo, kind])
+}
+
+model WebhookReceipt {
+  id        Int      @id @default(autoincrement())
+  ref       String   @unique @db.VarChar(120) // id giao dịch phía cổng (SePay...) — chống cộng tiền trùng nguyên tử
+  createdAt DateTime @default(now())
+}
+
+model PremiumReview {
+  id        Int            @id @default(autoincrement())
+  productId Int
+  product   PremiumProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId    Int
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating    Int // 1..5 sao
+  content   String         @db.Text
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  helpfulMarks PremiumReviewHelpful[]
+
+  @@unique([productId, userId])
+  @@index([productId])
+}
+
+model PremiumReviewHelpful {
+  id        Int           @id @default(autoincrement())
+  reviewId  Int
+  review    PremiumReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  userId    Int
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+
+  @@unique([reviewId, userId])
+  @@index([reviewId])
+}
+
+model PremiumStock {
+  id        Int            @id @default(autoincrement())
+  variantId Int
+  variant   PremiumVariant @relation(fields: [variantId], references: [id])
+  payload   String         @db.Text // nội dung giao: tài khoản / mã / hướng dẫn
+  // Hash SHA-256 của payload đã chuẩn hoá (full-audit a75d260 P3-01):
+  // unique theo (variantId, payloadHash) chặn nhập trùng ở tầng DB —
+  // kể cả payload đã SOLD và hai admin nhập đồng thời. Dòng cũ chưa
+  // có hash được backfill bằng scripts/backfill-stock-hash.ts.
+  payloadHash String?      @db.VarChar(64)
+  status    StockStatus    @default(AVAILABLE)
+  orderId   Int?
+  createdAt DateTime       @default(now())
+
+  @@unique([variantId, payloadHash])
+  @@index([variantId, status])
+}
+
+enum PremiumOrderStatus {
+  PENDING // đang xử lý (đơn qua API chờ nhà cung cấp)
+  PAID // đã thanh toán — đơn THỦ CÔNG chờ admin giao tay (lệnh Tín 2026-11-15)
+  PARTIAL // ĐÃ BỎ (lệnh Tín 2026-11-29): không bề mặt nào chọn/hiển thị, không đường nào gán nữa — giữ giá trị enum inert cho dữ kiện cũ, KHÔNG xoá khỏi enum
+  DELIVERED // đã giao (tự động hoặc admin vừa giao)
+  COMPLETED
+  WARRANTY // đang bảo hành / đổi acc
+  AWAITING_PAYMENT // chờ thanh toán — đơn Discord tạo trước, trả qua phiên PurchasePayment (bot Discord 2026-11-16)
+  CANCELED
+  REFUNDED
+}
+
+model PremiumOrder {
+  id            Int                @id @default(autoincrement())
+  code          String             @unique @db.VarChar(16) // PUNI100001 (đơn cũ PRE100001 giữ nguyên mã đã lưu)
+  userId        Int
+  user          User               @relation(fields: [userId], references: [id])
+  variantId     Int
+  variant       PremiumVariant     @relation(fields: [variantId], references: [id])
+  quantity      Int                @default(1)
+  total         Int
+  cost          Int                @default(0)
+  status        PremiumOrderStatus @default(PENDING)
+  providerId    Int?
+  provider      Provider?          @relation(fields: [providerId], references: [id])
+  providerOrderId String?          @db.Text // mã phía nhà cung cấp; driver FZR lưu NHIỀU mã đơn con cách nhau dấu phẩy (Telegram Premium theo lượt) — TEXT từ full-audit 6750109 P2-03, VARCHAR(60) tràn khi nhiều lượt
+  // Liên kết PHIÊN THANH TOÁN TRỰC TIẾP (tái-audit P2-01 2026-11-14):
+  // đơn do settlePurchasePayment tạo thì ghi id phiên + số dòng; cặp này
+  // DUY NHẤT (Postgres cho nhiều NULL nên đơn thường không va nhau) —
+  // recovery chỉ nhận lại đơn theo đúng cặp khoá này, hết nhận nhầm theo
+  // thuộc tính chung (cùng khách/gói/số lượng/cửa sổ thời gian).
+  purchasePaymentId Int?
+  purchaseLineNo    Int?
+  providerRaw   String?            @db.Text // JSON thô đơn phía nhà cung cấp (driver FZR: đơn không có schema cố định — giữ nguyên để đối soát + trích nội dung giao)
+  commission    Int                @default(0) // hoa hồng đã trả cho chủ panel (VND)
+  buyerInfo     String?            @db.Text // email/tài khoản khách cần nâng cấp (gói MANUAL)
+  // Nguồn đơn + dấu vết Discord (bot Discord 2026-11-16): đơn WEB giữ
+  // mặc định; đơn Discord mang source DISCORD + id/tên Discord của khách
+  // và discordMeta JSON (id tin nhắn thanh toán/thẻ quản lý, cờ đã DM...).
+  source        String             @default("WEB") @db.VarChar(12)
+  discordUserId String?            @db.VarChar(32)
+  discordName   String?            @db.VarChar(100)
+  discordMeta   String?            @db.Text
+  // Dấu vết Telegram (bot Telegram bán hàng 2026-11-16): đơn Telegram
+  // mang source TELEGRAM + id/tên Telegram của khách và telegramMeta
+  // JSON (id tin nhắn thanh toán/thẻ quản lý, phiên Stars, cờ đã gửi...).
+  telegramUserId String?           @db.VarChar(32)
+  telegramName   String?           @db.VarChar(100)
+  telegramMeta   String?           @db.Text
+  promoCode     String?            @db.VarChar(40)
+  promoDiscount Int                @default(0)
+  passDiscount  Int                @default(0) // giảm thêm của Pass — áp SAU flash + mã giảm giá (lib/pass.ts)
+  // Sổ hoàn tiền của đơn (full-audit 3d1309c P2-01): tổng đã hoàn + số đơn vị
+  // đã hoàn/trả kho — MỌI đường hoàn (FZR thực thi/poll, NCC chuẩn, admin huỷ)
+  // ghi qua lib/refund-ledger để tổng REFUND của một đơn không bao giờ vượt total.
+  refundedAmount Int               @default(0)
+  refundedUnits  Int               @default(0)
+  deliveryData  String?            @db.Text // nội dung đã giao (kho hoặc admin nhập)
+  warrantyUntil DateTime?
+  adminNote     String?            @db.Text
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  manualChat ManualChatMessage[]
+
+  @@unique([purchasePaymentId, purchaseLineNo])
+  @@index([userId, createdAt])
+  @@index([source, createdAt])
+  @@index([status])
+}
+
+// Tin nhắn chat của đơn Manual Services với nhà cung cấp FZR (đợt
+// 2026-11-08): tài liệu FZR có đủ GET/POST /manual-services/orders/{id}/chat
+// nên chat chạy thật — tin khách/admin gửi được POST lên NCC, tin NCC trả
+// lời được GET về khi mở khung chat (webhook FZR không có sự kiện chat nên
+// không có đường đẩy tức thời). dedupeKey = hash(sender|created_at|body|
+// image) để đồng bộ lặp không nhân đôi tin; direction OUT = phía web gửi,
+// IN = phía NCC.
+model ManualChatMessage {
+  id         Int          @id @default(autoincrement())
+  orderId    Int
+  order      PremiumOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  direction  String       @db.VarChar(4)
+  senderRaw  String?      @db.VarChar(80)
+  body       String?      @db.Text
+  imageUrl   String?      @db.Text
+  providerTs String?      @db.VarChar(40)
+  dedupeKey  String       @db.VarChar(80)
+  createdAt  DateTime     @default(now())
+
+  @@unique([orderId, dedupeKey])
+  @@index([orderId])
+}
+
+enum DepositMethod {
+  BANK
+  MOMO
+  CARD
+  USDT
+  PAYPAL
+  STRIPE
+}
+
+enum DepositStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Deposit {
+  id        Int           @id @default(autoincrement())
+  code      String        @unique @db.VarChar(16) // NAP100001
+  userId    Int
+  user      User          @relation(fields: [userId], references: [id])
+  method    DepositMethod @default(BANK)
+  amount    Int
+  bonus     Int           @default(0)
+  status    DepositStatus @default(PENDING)
+  content   String?       @db.VarChar(100) // nội dung chuyển khoản
+  externalId String?      @unique @db.VarChar(90) // mã phiên phía PayPal/Stripe — chống cộng trùng
+  providerRef String?     @db.VarChar(80) // mã đơn phía cổng ngoài (BntPay orderId btl_...)
+  providerData String?    @db.Text // JSON dữ liệu cổng: BntPay {externalOrderId, checkoutUrl, paymentAddress, cryptoAmount, network, expiresAt, rateVndPerUsd, paidTxHash, settlementType, bntPayStatus}
+  usdCents  Int? // số USD đã thu (cent) với cổng quốc tế
+  auto      Boolean       @default(false) // cộng qua webhook
+  adminNote String?       @db.VarChar(255)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status])
+}
+
+// Thanh toán TRỰC TIẾP cho một lần mua giỏ hàng (không qua ví) — model riêng,
+// KHÔNG dùng Deposit: Deposit mang ngữ nghĩa nạp ví ở mọi bề mặt (hàng đợi
+// admin, thống kê, thưởng nạp, settlement cộng ví), còn bản ghi này khi trả
+// xong phải THỰC THI đơn Premium chứ không cộng ví. Đơn chỉ được tạo sau khi
+// cổng xác nhận đã trả (settle trong lib/purchase.ts).
+// GĐ2 bot Discord: mã đăng nhập/liên kết Discord một lần, hạn 5 phút.
+// Chỉ lưu SHA-256 của mã; mã gốc chỉ hiện một lần trên web lúc tạo.
+model DiscordLoginCode {
+  id        Int       @id @default(autoincrement())
+  codeHash  String    @unique @db.VarChar(64)
+  userId    Int? // LINK: chủ mã ngay từ lúc tạo; LOGIN: gán khi bot xác nhận
+  purpose   String    @db.VarChar(8) // LINK | LOGIN
+  status    String    @default("PENDING") @db.VarChar(10) // PENDING | DONE | USED | EXPIRED
+  discordId String?   @db.VarChar(32)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([status, expiresAt])
+}
+
+// GĐ2 bot Telegram: mã đăng nhập web một lần (gương DiscordLoginCode) —
+// web tạo ở trang đăng nhập, khách gõ /login <mã> trong bot, bot xác nhận.
+model TelegramLoginCode {
+  id         Int       @id @default(autoincrement())
+  codeHash   String    @unique @db.VarChar(64)
+  userId     Int? // gán khi bot xác nhận
+  purpose    String    @db.VarChar(8) // LOGIN
+  status     String    @default("PENDING") @db.VarChar(10) // PENDING | DONE | USED | EXPIRED
+  telegramId String?   @db.VarChar(32)
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([status, expiresAt])
+}
+
+// GĐ3 bot Discord: hồ sơ cảnh cáo (warn) của member — unwarn nhắm đúng bản ghi.
+model DiscordWarn {
+  id            Int       @id @default(autoincrement())
+  guildId       String    @db.VarChar(32)
+  discordUserId String    @db.VarChar(32)
+  discordName   String?   @db.VarChar(100)
+  modId         String    @db.VarChar(32)
+  modName       String?   @db.VarChar(100)
+  reason        String    @db.Text
+  active        Boolean   @default(true)
+  removedBy     String?   @db.VarChar(32)
+  removedAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([discordUserId, active])
+}
+
+model DiscordGiveaway {
+  id             Int       @id @default(autoincrement())
+  guildId        String    @db.VarChar(32)
+  channelId      String    @db.VarChar(32)
+  messageId      String    @unique @db.VarChar(32)
+  prize          String    @db.VarChar(300)
+  winnerCount    Int       @default(1)
+  requiredRoleId String?   @db.VarChar(32) // role bắt buộc để tham gia, null = ai cũng tham gia được
+  sponsor        String?   @db.VarChar(200) // nhà tài trợ hiện trong embed (Tín 2026-11-29); trống -> người tổ chức
+  requirement    String?   @db.VarChar(300) // yêu cầu tham gia dạng chữ tự do; trống -> suy từ role / "Không có"
+  hostId         String    @db.VarChar(32)
+  hostName       String?   @db.VarChar(100)
+  status         String    @default("RUNNING") @db.VarChar(16) // RUNNING | ENDED
+  endsAt         DateTime
+  endedAt        DateTime?
+  winners        String    @default("[]") @db.Text // JSON mảng Discord user id đã trúng (reroll cộng thêm)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([status, endsAt])
+  @@index([guildId, status])
+}
+
+// Ý định mở Mini App (Discord Activities) — GĐ0 kiểm chứng
+// (docs/DAC-TA-DISCORD-MINIAPP-v1.md mục 3.6): khi khách bấm nút
+// "Mua tự động" trên bảng giá, bot ghi đích đến (nhóm sản phẩm)
+// theo discordId TRƯỚC khi trả LAUNCH_ACTIVITY; trong app, sau khi
+// xác thực OAuth phía server, API tra ý định mới nhất còn hạn của
+// CHÍNH user đó. Một user chỉ giữ một ý định (ý định mới ghi đè);
+// hết hạn 120 giây, đọc trúng hạn thì tự xoá.
+model ActivityLaunchIntent {
+  discordId String   @id @db.VarChar(32)
+  target    String   @db.VarChar(120) // groupKey của bảng giá nơi khách bấm nút
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model DiscordGiveawayBan {
+  id            Int      @id @default(autoincrement())
+  guildId       String   @db.VarChar(32)
+  discordUserId String   @db.VarChar(32)
+  discordName   String?  @db.VarChar(100)
+  reason        String?  @db.Text
+  modId         String   @db.VarChar(32)
+  createdAt     DateTime @default(now())
+
+  @@unique([guildId, discordUserId])
+  @@index([guildId])
+}
+
+// Yêu cầu dọn kênh từ Mini App admin (Tín lệnh 2026-11-28): Mini App
+// chạy ở tiến trình web KHÔNG có client Discord → web ghi yêu cầu
+// vào bảng này, poller của bot nhặt (PENDING → RUNNING bằng CAS) và
+// thực thi bằng client của bot (clean = bulkDelete, nuke = clone +
+// trỏ lại cấu hình + xoá kênh cũ, theo đúng lõi lệnh /clear /nuke),
+// rồi ghi kết quả (DONE/FAILED + result) để tab Lịch sử đọc lại.
+// Cùng phong cách hàng đợi của hệ (giveaway requests qua setting).
+model DiscordModRequest {
+  id            Int       @id @default(autoincrement())
+  kind          String    @db.VarChar(8) // CLEAN | NUKE
+  channelId     String    @db.VarChar(32)
+  channelName   String?   @db.VarChar(120)
+  amount        Int? // CLEAN: số tin nhắn cần xoá (1..100 như /clear)
+  requestedBy   String    @db.VarChar(32) // Discord ID của admin tạo yêu cầu
+  requestedByName String? @db.VarChar(120)
+  source        String    @default("MINIAPP") @db.VarChar(16)
+  status        String    @default("PENDING") @db.VarChar(10) // PENDING | RUNNING | DONE | FAILED
+  result        String?   @db.Text
+  newChannelId  String?   @db.VarChar(32) // NUKE: ID kênh mới sau khi nhân bản
+  createdAt     DateTime  @default(now())
+  doneAt        DateTime?
+
+  @@index([status, id])
+  @@index([createdAt])
+}
+
+model PurchasePayment {
+  id           Int       @id @default(autoincrement())
+  code         String    @unique @db.VarChar(16) // MUA100001
+  userId       Int
+  user         User      @relation(fields: [userId], references: [id])
+  method       String    @db.VarChar(12) // SEPAY | BNTPAY | STRIPE | PAYPAL
+  amount       Int // VNĐ phải trả (tổng giỏ tại thời điểm tạo)
+  status       String    @default("PENDING") @db.VarChar(12) // PENDING | PROCESSING | EXECUTED | EXPIRED | CANCELED | FAILED
+  providerRef  String?   @unique @db.VarChar(120) // BntPay:<code> | Stripe session id | PayPal order id
+  providerData String?   @db.Text // JSON: dữ liệu hiển thị bước thanh toán + kết quả thực thi
+  // Tổng tiền cổng đã báo nhận (VNĐ) — cột số riêng để cộng NGUYÊN TỬ ở
+  // DB (full-audit 6750109 P2-02): trước đây nằm trong providerData
+  // JSON, hai webhook SePay một phần tới đồng thời cùng đọc giá trị cũ
+  // rồi ghi đè lên nhau, làm thất lạc một phần tiền khách đã chuyển.
+  receivedVnd  Int       @default(0)
+  // Phần tiền thừa đã hoàn vào ví (VNĐ) — marker cho sweep hoàn thừa
+  // nguyên tử (full-audit a75d260 P2-03): tổng đã nhận trừ amount trừ
+  // excessCreditedVnd là phần thừa còn phải hoàn, CAS trên chính cột
+  // này để nhiều lượt settle đồng thời không hoàn trùng.
+  excessCreditedVnd Int  @default(0)
+  snapshot     String    @db.Text // JSON: { lines: [{variantId, qty, custom, buyerInfo, share}], promo }
+  orderCodes   String?   @db.Text // JSON mảng mã đơn Premium đã tạo
+  expiresAt    DateTime?
+  paidAt       DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status])
+}
+
+enum TxType {
+  DEPOSIT
+  SMM_ORDER
+  PREMIUM_ORDER
+  REFUND
+  ADJUST
+  BONUS
+  PANEL_COMMISSION
+  REFERRAL_COMMISSION
+  AFFILIATE_WITHDRAW
+  PANEL_FEE
+  PASS_PURCHASE // mua / gia hạn gói Pass bằng số dư ví (lib/pass.ts)
+  PASS_CASHBACK // hoàn % tiền đơn về ví cho thành viên Pass (+ cộng khi đơn thành công, − khi thu hồi theo phần hoàn tiền)
+}
+
+model Transaction {
+  id           Int      @id @default(autoincrement())
+  userId       Int
+  user         User     @relation(fields: [userId], references: [id])
+  type         TxType
+  amount       Int // + cộng / - trừ
+  balanceAfter Int
+  ref          String?  @db.VarChar(30)
+  note         String?  @db.VarChar(255)
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+// Sổ hoa hồng giới thiệu (số dư RIÊNG, tách khỏi ví chính): EARN cộng khi
+// người được giới thiệu mua hàng, CLAWBACK trừ khi đơn bị hoàn, WITHDRAW trừ
+// khi khách rút về ví chính. fromUserId = khách được giới thiệu đã tạo ra
+// dòng hoa hồng (để tính hoa hồng theo từng thành viên).
+model AffiliateTxn {
+  id           Int      @id @default(autoincrement())
+  userId       Int
+  user         User     @relation(fields: [userId], references: [id])
+  kind         String   @db.VarChar(10) // EARN | CLAWBACK | WITHDRAW
+  amount       Int // + cộng, - trừ
+  balanceAfter Int
+  fromUserId   Int?
+  ref          String?  @db.VarChar(30)
+  note         String?  @db.VarChar(255)
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([fromUserId])
+}
+
+// Lượt click vào link giới thiệu (?aff= / ?ref=): chống đếm trùng theo
+// (người giới thiệu × khách thăm × ngày) — dayKey dạng YYYY-MM-DD giờ VN.
+model AffiliateClick {
+  id         Int      @id @default(autoincrement())
+  referrerId Int
+  referrer   User     @relation("AffiliateClicks", fields: [referrerId], references: [id])
+  visitorId  String   @db.VarChar(40)
+  dayKey     String   @db.VarChar(10)
+  createdAt  DateTime @default(now())
+
+  @@unique([referrerId, visitorId, dayKey])
+  @@index([referrerId, createdAt])
+}
+
+// Lượt NHẬN QUÀ THÁNG của thành viên Pass (lib/pass.ts): mỗi khách còn hạn
+// Pass được nhận 1 lần trong 1 tháng dương lịch — khoá chống nhận trùng là
+// cặp duy nhất (userId, monthKey), monthKey dạng YYYY-MM giờ Việt Nam (cùng
+// quy ước affDayKey của AffiliateClick). orderCode = mã đơn Premium 0đ đã
+// tạo cho lượt nhận (đơn đi qua đúng đường giao hàng của createPremiumOrder).
+model PassGiftClaim {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id])
+  monthKey  String   @db.VarChar(7) // YYYY-MM (giờ VN)
+  orderCode String?  @db.VarChar(16)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, monthKey])
+  @@index([userId, createdAt])
+}
+
+enum TicketStatus {
+  OPEN
+  ANSWERED
+  CLOSED
+}
+
+model Ticket {
+  id        Int          @id @default(autoincrement())
+  rating    Int? // khách chấm sao hỗ trợ 1–5 (chỉ khi ticket đã đóng)
+  ratingNote String?     @db.VarChar(255)
+  userId    Int
+  user      User         @relation(fields: [userId], references: [id])
+  subject   String       @db.VarChar(200)
+  category  String       @default("other") @db.VarChar(30) // smm | premium | deposit | other
+  status    TicketStatus @default(OPEN)
+  priority  String       @default("normal") @db.VarChar(10)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  messages TicketMessage[]
+}
+
+model TicketMessage {
+  id        Int      @id @default(autoincrement())
+  ticketId  Int
+  ticket    Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  fromAdmin Boolean  @default(false)
+  body      String   @db.Text
+  attachments String? @db.Text // JSON mảng data-URL ảnh đính kèm (nén phía client, tối đa 3 ảnh/tin)
+  createdAt DateTime @default(now())
+}
+
+// Cấu hình site dạng key-value: site_name, bank_*, momo_*, deposit_bonus_tiers,
+// support_*, maintenance...
+model ContactWidget {
+  id        Int         @id @default(autoincrement())
+  name      String      @db.VarChar(120)
+  link      String      @db.VarChar(500)
+  image     String?     @db.Text
+  active    Boolean     @default(true)
+  sort      Int         @default(0)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+}
+
+// Kho ảnh tải lên (đợt watermark 2026-11-08): MỌI ảnh admin tải lên qua
+// pipeline dùng chung đều lưu vào DB (bền trên cả Vercel lẫn VPS, không phụ
+// thuộc đĩa) và phục vụ qua route /media/<id>. original = bản gốc đã chuẩn
+// hoá (xoay EXIF + giới hạn 1920px); stamped = bản đã đóng dấu mờ (JPEG) —
+// mặt công khai chỉ hiển thị bản stamped; logo/favicon tải với stamp=0 nên
+// stamped để trống (dấu hiệu của thương hiệu, không đóng dấu).
+model MediaAsset {
+  id        Int      @id @default(autoincrement())
+  mime      String   @db.VarChar(60) // mime của bản gốc
+  original  Bytes
+  stamped   Bytes?
+  createdAt DateTime @default(now())
+}
+
+// Banner hero trang chủ do admin quản lý (lệnh Tín 2026-11-08 21:46): mỗi
+// banner gắn MỘT ngôn ngữ hiển thị ("vi" | "en") — khách chọn ngôn ngữ nào
+// thì hero chỉ chạy banner của ngôn ngữ đó; ngôn ngữ chưa có banner thì
+// tạm dùng bộ banner của ngôn ngữ còn lại. Chưa có banner nào thì trang
+// chủ giữ slide tự tạo từ danh mục như trước. image = URL hoặc data-URL
+// admin tải lên; href trống = bấm vào không dẫn đi đâu.
+model HomeBanner {
+  id        Int      @id @default(autoincrement())
+  image     String   @db.Text
+  href      String?  @db.VarChar(500)
+  lang      String   @default("vi") @db.VarChar(5)
+  active    Boolean  @default(true)
+  sort      Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Setting {
+  key   String @id @db.VarChar(80)
+  value String @db.Text
+}
+
+model ApiLog {
+  id        Int      @id @default(autoincrement())
+  kind      String   @db.VarChar(30) // provider_out | reseller_in | webhook
+  ref       String?  @db.VarChar(100)
+  detail    String?  @db.Text
+  ok        Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([kind, createdAt])
+}
+
+// Lịch sử thay đổi trạng thái của 1 đơn SMM (Order Tracking 2.0)
+model OrderEvent {
+  id        Int      @id @default(autoincrement())
+  orderId   Int
+  order     SmmOrder @relation(fields: [orderId], references: [id])
+  status    String   @db.VarChar(20)
+  note      String?  @db.VarChar(255)
+  createdAt DateTime @default(now())
+
+  @@index([orderId, createdAt])
+}
+
+// Nhật ký EMAIL TỰ ĐỘNG gửi cho khách (đợt 119 — lib/customer-mail.ts):
+// mỗi lần hệ thống XỬ LÝ một thư cho khách đều ghi 1 dòng (kể cả khi bị chặn
+// bởi công tắc/tuỳ chọn của khách) để admin đối soát. status: SENT | FAILED |
+// SKIPPED; reason ghi lý do bỏ qua hoặc lỗi gửi (đã rút gọn).
+model MailLog {
+  id         Int           @id @default(autoincrement())
+  userId     Int?
+  user       User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  event      String        @db.VarChar(40) // order_created | order_delivered | ... | announcement
+  toEmail    String        @db.VarChar(191)
+  subject    String        @db.VarChar(255)
+  status     String        @db.VarChar(10) // SENT | FAILED | SKIPPED
+  reason     String?       @db.VarChar(255)
+  campaignId Int?
+  campaign   MailCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  createdAt  DateTime      @default(now())
+
+  @@index([createdAt])
+  @@index([event, createdAt])
+  @@index([userId, createdAt])
+}
+
+// Đợt PHÁT THÔNG BÁO HỆ THỐNG qua email (đợt 119): admin soạn 1 lần, cron
+// /api/cron/sync gửi theo LÔ (tối đa 50 khách/lượt) theo con trỏ lastUserId —
+// chỉ khách ACTIVE, còn nhận email thông báo và có id <= maxUserId (chụp tại
+// lúc tạo đợt, khách đăng ký sau không nhận). status: SENDING | DONE.
+model MailCampaign {
+  id           Int       @id @default(autoincrement())
+  subjectVi    String    @db.VarChar(255)
+  bodyVi       String    @db.Text
+  subjectEn    String?   @db.VarChar(255)
+  bodyEn       String?   @db.Text
+  status       String    @default("SENDING") @db.VarChar(12) // SENDING | DONE
+  totalCount   Int       @default(0) // tổng khách có email tại lúc tạo đợt
+  sentCount    Int       @default(0)
+  failedCount  Int       @default(0)
+  skippedCount Int       @default(0)
+  lastUserId   Int       @default(0)
+  maxUserId    Int       @default(0)
+  createdBy    Int? // userId của admin tạo đợt
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  logs MailLog[]
+
+  @@index([status, createdAt])
+}
+
+// Thông báo riêng cho từng khách (đơn hoàn thành/lỗi/hoàn tiền...)
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id])
+  title     String   @db.VarChar(150)
+  body      String   @db.VarChar(500)
+  link      String?  @db.VarChar(200)
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, read, createdAt])
+}
+
+
+// Mã giảm giá: áp khi đặt đơn SMM / mua Premium (kiểu panel mẫu)
+model DiscountCode {
+  id          Int       @id @default(autoincrement())
+  code        String    @unique @db.VarChar(40)
+  // Kho mã theo KÊNH (luật tách kênh Tín 2026-11-20): WEB = admin quản,
+  // chỉ áp ở web; DISCORD / TELEGRAM = tạo/sửa/xoá/áp ngay trên bot của
+  // kênh đó. Mã kênh nào chỉ áp cho đơn của kênh đó, không áp chéo.
+  channel     String    @default("WEB") @db.VarChar(10) // WEB | DISCORD | TELEGRAM
+  type        String    @default("PERCENT") @db.VarChar(10) // PERCENT | FIXED
+  value       Int // % giảm hoặc số tiền giảm
+  minOrder    Int       @default(0)
+  maxDiscount Int       @default(0) // trần giảm cho loại %, 0 = không trần
+  usageLimit  Int       @default(0) // 0 = không giới hạn
+  usedCount   Int       @default(0)
+  scope       String    @default("ALL") @db.VarChar(10) // ALL | SMM | PREMIUM
+  startsAt    DateTime?
+  endsAt      DateTime?
+  active      Boolean   @default(true)
+  isPublic    Boolean   @default(false) // hiện trên trang /uu-dai cho mọi khách xem; mặc định RIÊNG — admin bật tay mới công khai (lệnh Tín 2026-11-12)
+  createdAt   DateTime  @default(now())
+}
+
+// Tài khoản ngân hàng nhận nạp — quản lý dạng thẻ ở admin
+model BankAccount {
+  id            Int      @id @default(autoincrement())
+  bankName      String   @db.VarChar(80)
+  accountNumber String   @db.VarChar(40)
+  holder        String   @db.VarChar(80)
+  branch        String?  @db.VarChar(80)
+  qrImage       String?  @db.VarChar(300)
+  note          String?  @db.VarChar(200)
+  active        Boolean  @default(true)
+  sort          Int      @default(0)
+  createdAt     DateTime @default(now())
+}
+
+model PostCategory {
+  id          Int     @id @default(autoincrement())
+  name        String  @db.VarChar(80)
+  slug        String  @unique @db.VarChar(90)
+  description String? @db.VarChar(255)
+  active      Boolean @default(true)
+  posts       Post[]
+}
+
+model Post {
+  id         Int           @id @default(autoincrement())
+  title      String        @db.VarChar(200)
+  slug       String        @unique @db.VarChar(220)
+  excerpt    String?       @db.VarChar(300)
+  content    String        @db.Text
+  coverUrl   String?       @db.VarChar(300)
+  categoryId Int?
+  category   PostCategory? @relation(fields: [categoryId], references: [id])
+  published  Boolean       @default(false)
+  pinned     Boolean       @default(false)
+  views      Int           @default(0)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+}
+
+model IpBan {
+  id        Int         @id @default(autoincrement())
+  ip        String      @db.VarChar(64)
+  reason    String?     @db.VarChar(255)
+  createdAt DateTime    @default(now())
+
+  @@unique([ip])
+  @@index([ip])
+}
+
+
+// Đăng ký định kỳ (Smart Subscription): hệ thống tự đặt đơn theo lịch của khách
+model Subscription {
+  id            Int        @id @default(autoincrement())
+  userId        Int
+  user          User       @relation(fields: [userId], references: [id])
+  serviceId     Int
+  service       SmmService @relation(fields: [serviceId], references: [id])
+  link          String     @db.VarChar(500)
+  quantity      Int
+  intervalDays  Int        @default(1) // cách bao nhiêu ngày chạy 1 lần
+  intervalMinutes Int      @default(0) // chu kỳ theo phút cho gói Loop (0 = dùng intervalDays)
+  totalRuns     Int        @default(0) // tổng số lượt sẽ chạy rồi tự dừng (0 = không giới hạn; gói Schedule = 1)
+  kind          String     @default("RECURRING") @db.VarChar(20) // RECURRING | SCHEDULE | LOOP
+  dailyBudget   Int        @default(0) // trần chi cho các đơn định kỳ trong 1 ngày (0 = không giới hạn)
+  targetTotal   Int        @default(0) // tổng số lượng mục tiêu — đạt là tự tạm dừng (0 = không đặt)
+  deliveredQty  Int        @default(0) // tổng số lượng đã đặt qua gói này
+  runs          Int        @default(0)
+  active        Boolean    @default(true)
+  lastRunAt     DateTime?
+  nextRunAt     DateTime
+  lastError     String?    @db.VarChar(255)
+  createdAt     DateTime   @default(now())
+  orders        SmmOrder[]
+
+  @@index([active, nextRunAt])
+}
+
+// Chiến dịch (Campaign Manager): gom đơn theo chiến dịch + ngân sách
+model Campaign {
+  id        Int        @id @default(autoincrement())
+  userId    Int
+  user      User       @relation(fields: [userId], references: [id])
+  name      String     @db.VarChar(120)
+  budget    Int        @default(0) // ngân sách dự kiến (0 = không đặt)
+  note      String?    @db.VarChar(255)
+  active    Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  orders    SmmOrder[]
+}
+
+// Flash sale: giảm thêm % giá trong khung giờ.
+// scope: "SMM" (chỉ dịch vụ SMM — mặc định, hành vi cũ) | "PREMIUM" (chỉ sản phẩm Premium) | "ALL" (cả hai)
+model FlashSale {
+  id        Int      @id @default(autoincrement())
+  name      String   @db.VarChar(120)
+  percent   Int // % giảm thêm
+  startsAt  DateTime
+  endsAt    DateTime
+  scope     String   @default("SMM") @db.VarChar(10) // phạm vi áp dụng: SMM | PREMIUM | ALL
+  serviceIds String? @db.Text // JSON mảng id dịch vụ SMM; null/rỗng = áp toàn bộ dịch vụ
+  productIds String? @db.Text // JSON mảng id sản phẩm Premium; null/rỗng = áp toàn bộ sản phẩm
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([active, startsAt, endsAt])
+}
+
+// Lịch sử đăng nhập (bảo mật Enterprise GĐ1): mọi lần đăng nhập thành công/thất bại,
+// kèm dấu vết thiết bị để cảnh báo đăng nhập từ thiết bị mới.
+model LoginEvent {
+  id         Int      @id @default(autoincrement())
+  userId     Int? // null khi sai cả tên đăng nhập (không xác định được tài khoản)
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  username   String   @db.VarChar(80)
+  success    Boolean
+  reason     String?  @db.VarChar(255)
+  ip         String   @db.VarChar(64)
+  userAgent  String?  @db.VarChar(400)
+  deviceHash String?  @db.VarChar(64) // sha256(ip + userAgent)
+  isNewDevice Boolean @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+// Chống brute-force đăng nhập: đếm lần sai theo khoá (ip|username), khoá tạm khi vượt ngưỡng
+model LoginThrottle {
+  key         String    @id @db.VarChar(191)
+  fails       Int       @default(0)
+  lockedUntil DateTime?
+  updatedAt   DateTime  @updatedAt
+}
+
+// Nhật ký đăng ký theo IP (giới hạn số tài khoản tạo mỗi IP / giờ ở Cài đặt → Bảo mật)
+model RegAttempt {
+  id        Int      @id @default(autoincrement())
+  ip        String   @db.VarChar(64)
+  createdAt DateTime @default(now())
+
+  @@index([ip, createdAt])
+}
+
+// Nhật ký AI kiểm tra link đơn (trang Kiểm tra AI ở admin mẹ + panel con)
+model AiCheckLog {
+  id        Int      @id @default(autoincrement())
+  orderId   Int?
+  userId    Int?
+  link      String   @db.Text
+  verdict   String   @db.VarChar(16)
+  reason    String?  @db.Text
+  model     String?  @db.VarChar(120)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// Phiên đăng nhập (bảo mật Enterprise GĐ2): mỗi lần đăng nhập thành công tạo 1 dòng,
+// JWT mang claim sid trỏ về đây — thu hồi dòng = đăng xuất thiết bị đó từ xa.
+model UserSession {
+  id         Int       @id @default(autoincrement())
+  userId     Int
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sid        String    @unique @db.VarChar(64)
+  deviceHash String?   @db.VarChar(64) // sha256(ip + userAgent)
+  ip         String    @db.VarChar(64)
+  userAgent  String?   @db.VarChar(400)
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime  @default(now())
+  revokedAt  DateTime?
+
+  @@index([userId, revokedAt])
+}
+
+// Nhật ký kiểm toán BẤT BIẾN (bảo mật Enterprise GĐ2): chỉ ghi, không sửa/xoá.
+// Hash chain: hash = sha256(prevHash + nội dung dòng) — sửa/xoá dòng nào là đứt chuỗi.
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  actorId    Int?
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actorName  String   @db.VarChar(80)
+  role       String   @db.VarChar(20)
+  scope      String   @default("mother") @db.VarChar(20) // mother | panel
+  panelId    Int?
+  action     String   @db.VarChar(60)
+  targetType String?  @db.VarChar(40)
+  targetId   String?  @db.VarChar(60)
+  detail     String?  @db.Text
+  ip         String?  @db.VarChar(64)
+  prevHash   String   @db.VarChar(64)
+  hash       String   @db.VarChar(64)
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([action, createdAt])
+  @@index([panelId, createdAt])
+}
+
+// Sự kiện rủi ro (bảo mật Enterprise GĐ3): ghi khi điểm rủi ro thay đổi đáng kể,
+// khi tài khoản bị hạn chế giao dịch, hoặc khi API key bị chặn vì IP lạ — dùng để
+// giải thích "vì sao tài khoản này có điểm như vậy" ở Trung tâm bảo mật.
+model RiskEvent {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String   @db.VarChar(40) // signal | restricted | reviewed | api_ip_blocked
+  detail    String?  @db.Text
+  points    Int      @default(0) // thay đổi điểm tại sự kiện (delta)
+  score     Int      @default(0) // điểm tổng ngay sau sự kiện
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+// Passkey / WebAuthn (bảo mật Enterprise GĐ3): khoá công khai của thiết bị đăng nhập
+// nhanh (Face ID / Touch ID / Windows Hello). publicKey dạng base64url do thư viện
+// SimpleWebAuthn cấp; counter chống clone thiết bị.
+// Challenge passkey phía server (full-audit 6750109 P3-01): cookie JWT
+// chỉ là phương tiện vận chuyển; quyền SỬ DỤNG nằm ở dòng này — verify
+// phải claim nguyên tử (usedAt: null -> now) TRƯỚC khi xác minh, nên
+// cùng một assertion nộp song song chỉ một request qua được. Chỉ lưu
+// HASH của challenge, không lưu giá trị thô.
+model PasskeyChallenge {
+  id            Int       @id @default(autoincrement())
+  challengeHash String    @unique @db.VarChar(64)
+  purpose       String    @db.VarChar(12) // pk-login | pk-reg
+  uid           Int?
+  expiresAt     DateTime
+  usedAt        DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([expiresAt])
+}
+
+model UserPasskey {
+  id           Int       @id @default(autoincrement())
+  userId       Int
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialId String    @unique @db.VarChar(255) // base64url
+  publicKey    String    @db.Text // base64url
+  counter      Int       @default(0)
+  transports   String?   @db.VarChar(120) // JSON mảng transports (internal, hybrid...)
+  deviceName   String    @db.VarChar(100)
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+
+  @@index([userId])
+}
+
+// Hồ sơ RESELLER do Admin panel của bot riêng (Puni) quản qua
+// /api/bot/v1/resellers (đặc tả bot mục 6.12): hồ sơ + ví nằm ở DB
+// Shop (ví = tài khoản bóng dc_<id> của chính reseller); % chiết khấu
+// lưu tại đây và do Shop áp phía server khi tính giá vốn cho đơn qua
+// kênh của reseller — bot không tự tính giá vốn.
+model BotReseller {
+  id              Int      @id @default(autoincrement())
+  discordId       String   @unique @db.VarChar(32)
+  userId          Int // tài khoản bóng giữ ví reseller
+  discountPercent Int      @default(0)
+  // KIỂU GIẢM (Tín chốt lại 2026-11-28 23:06): "GLOBAL" = chỉ áp %
+  // toàn cục (discountPercent), BỎ QUA mọi dòng BotResellerDiscount;
+  // "PER_PRODUCT" = chỉ áp các dòng BotResellerDiscount, % toàn cục
+  // bị bỏ qua và sản phẩm không có dòng riêng = KHÔNG giảm (không
+  // fallback về toàn cục). Chọn ngay lúc cấp reseller ở Mini App.
+  discountMode    String   @default("GLOBAL") @db.VarChar(12)
+  guildIds        String?  @db.Text // JSON mảng guild được phép bán
+  locked          Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  discounts BotResellerDiscount[]
+}
+
+// % giảm RIÊNG theo sản phẩm của một reseller (Phase G — Tín lệnh
+// 2026-11-28, quản lý ở Mini App admin): CHỈ được áp khi reseller ở
+// kiểu giảm PER_PRODUCT (BotReseller.discountMode — Tín chốt lại
+// 2026-11-28 23:06); ở kiểu GLOBAL các dòng này được giữ nguyên dữ
+// liệu nhưng KHÔNG áp. scope PRODUCT trỏ productId của một sản phẩm
+// Premium tay; scope DECOR (productId NULL) đại diện TOÀN BỘ catalog
+// Trang trí Discord — luật Tín: decor tính là MỘT sản phẩm khi cấp
+// discount. Áp phía server trong computeCartPayable kênh DISCORD
+// (lib/reseller-pricing.ts); đơn đã ăn resell thì không ăn thêm mã
+// giảm giá / Pass.
+model BotResellerDiscount {
+  id         Int         @id @default(autoincrement())
+  resellerId Int
+  reseller   BotReseller @relation(fields: [resellerId], references: [id], onDelete: Cascade)
+  scope      String      @db.VarChar(10) // PRODUCT | DECOR
+  productId  Int? // chỉ khi scope = PRODUCT
+  percent    Int // 1–90 (0 = không lưu dòng — xoá override)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  @@unique([resellerId, scope, productId])
+  @@index([resellerId])
+}
+
+// ─────────────────────────────────────────────────────────────────
+// TOOL BOOST SERVER DISCORD (Tín lệnh 2026-11-28) — web tool ĐỘC LẬP
+// trên discord.bntshop.com (chỉ chủ shop). Dữ liệu tách riêng hoàn
+// toàn khỏi sản phẩm/đơn hàng/Mini App của shop: kho user token (lưu
+// MÃ HOÁ AES-256-GCM qua lib/secret-box), job chạy boost, sổ boost
+// đang hoạt động + sự kiện. Token KHÔNG bao giờ ra khỏi lib/boost.ts
+// ở dạng rõ ngoài lúc gọi API Discord. Lõi: lib/boost.ts +
+// lib/boost-discord.ts; trang: src/app/d/(dash)/boost/**.
+// ─────────────────────────────────────────────────────────────────
+
+model BoostToken {
+  id             Int       @id @default(autoincrement())
+  label          String    @db.VarChar(120) // nhãn chủ shop tự đặt — đổi tên được
+  note           String?   @db.Text // ghi chú / thông tin thêm — sửa được
+  tokenEnc       String    @db.Text // token MÃ HOÁ (tiền tố "enc:") — không bao giờ hiển thị/log
+  tokenHint      String    @db.VarChar(24) // dạng che "abcd…wxyz" để nhận diện trên UI
+  // Khoá 2FA (TOTP secret base32) của account, MÃ HOÁ AES như token
+  // (tiền tố "enc:") — null = account không có 2FA. Hệ tự lấy mã qua
+  // tích hợp 2fa.live (+ dự phòng TOTP nội bộ RFC 6238, lib/boost-2fa)
+  // khi Discord đòi MFA giữa pipeline; UI chỉ thấy cờ hasTwoFactor,
+  // secret KHÔNG bao giờ hiển thị/log như token.
+  twoFactorSecretEnc String? @db.Text
+  proxy          String?   @db.VarChar(255) // proxy riêng của token (tuỳ chọn)
+  nitroExpiresAt DateTime? // ngày hết hạn Nitro do chủ shop ghi — sửa được
+  // Nguồn gốc token: MANUAL = chủ shop dán tay ở trang Kho token;
+  // VEYRA = hệ thống tự mua từ nguồn VeyraBoosts cho một job (xem
+  // BoostSourceOrder) — sourceOrderId/sourceRef là mã đơn + khoá
+  // idempotency phía nguồn để đối soát, token vẫn mã hoá như token tay.
+  source         String    @default("MANUAL") @db.VarChar(16) // MANUAL | VEYRA
+  sourceOrderId  String?   @db.VarChar(120)
+  sourceRef      String?   @db.VarChar(120)
+  // Nhãn KỲ HẠN của token (Tín lệnh 2026-11-28): "1month" | "3month"
+  // | null = chưa rõ. Token Veyra tự gắn đúng mã sản phẩm của đợt mua
+  // đã lấy nó; token tay chọn khi thêm (mặc định chưa rõ để không gán
+  // sai) và sửa được sau. Job thủ công có chọn kỳ hạn chỉ dùng token
+  // đúng nhãn này.
+  term           String?   @db.VarChar(16)
+  // Kết quả kiểm tra gần nhất (lib/boost.ts checkBoostToken):
+  status         String    @default("UNCHECKED") @db.VarChar(16) // UNCHECKED | ALIVE | DEAD
+  username       String?   @db.VarChar(120)
+  discordUserId  String?   @db.VarChar(32)
+  hasNitro       Boolean   @default(false)
+  slotsTotal     Int       @default(0)
+  slotsFree      Int       @default(0)
+  slotsJson      String?   @db.Text // snapshot slot gần nhất [{id, usedGuildId, cooldownEndsAt}]
+  lastCheckedAt  DateTime?
+  lastError      String?   @db.Text
+  // Nghỉ cấp TOKEN (không phải từng slot): Discord trả mã 30013
+  // (đã join đủ 100 server) → executor đặt mốc này (mặc định +6 giờ)
+  // và các lượt chạy bỏ qua token cho tới khi hết mốc — token KHÔNG
+  // bị đánh chết. Hết mốc thì token tự quay lại vòng chạy.
+  cooldownUntil  DateTime?
+  // Trạng thái áp HỒ SƠ ACCOUNT mẫu (lib/boost.ts applyProfileToToken):
+  // PENDING | APPLYING | APPLIED | PARTIAL | FAILED | SKIPPED.
+  // profileResultsJson chỉ chứa tên trường + kết quả/lý do rút gọn —
+  // KHÔNG chứa token, avatar data URI hay giá trị bí mật nào.
+  profileStatus      String    @default("PENDING") @db.VarChar(16)
+  profileAppliedAt   DateTime? // lần gần nhất có ít nhất một trường áp thành công
+  profileAttemptedAt DateTime? // lần thử áp gần nhất (kể cả thất bại)
+  profileAutoClaimedAt DateTime? // mốc claim chống tự áp trùng cho token mới
+  profileResultsJson String?   @db.Text
+  profileError       String?   @db.Text
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  items         BoostJobItem[]
+  records       BoostRecord[]
+  reservations  BoostSlotReservation[]
+  profileEvents BoostTokenProfileEvent[]
+}
+
+/// Đặt trước slot boost cho một job đang chạy: hàng (tokenId, slotId)
+/// là DUY NHẤT toàn hệ — hai job không bao giờ đặt trùng một slot, nên
+/// tổng số boost áp ra không vượt số slot trống thật của token. Hàng
+/// được xoá khi slot đã áp xong (BoostRecord thành chứng cứ giữ slot),
+/// khi job kết thúc, hoặc khi phiên của job bị thu hồi.
+model BoostSlotReservation {
+  id        Int        @id @default(autoincrement())
+  jobId     Int
+  job       BoostJob   @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  tokenId   Int
+  token     BoostToken @relation(fields: [tokenId], references: [id], onDelete: Cascade)
+  slotId    String     @db.VarChar(64)
+  createdAt DateTime   @default(now())
+
+  @@unique([tokenId, slotId])
+  @@index([jobId])
+}
+
+model BoostTokenProfileEvent {
+  id         Int         @id @default(autoincrement())
+  tokenId    Int?
+  token      BoostToken? @relation(fields: [tokenId], references: [id], onDelete: SetNull)
+  tokenLabel String      @db.VarChar(120) // snapshot nhãn tại thời điểm áp — không chứa token
+  status     String      @db.VarChar(16) // APPLIED | PARTIAL | FAILED | SKIPPED
+  fieldsJson String?     @db.Text // [{field, ok, error?}] — chỉ tên trường + lý do rút gọn
+  detail     String?     @db.Text
+  createdAt  DateTime    @default(now())
+
+  @@index([tokenId, createdAt])
+}
+
+model BoostJob {
+  id           Int       @id @default(autoincrement())
+  inviteUrl    String    @db.VarChar(300)
+  inviteCode   String    @db.VarChar(120)
+  guildId      String?   @db.VarChar(32)
+  guildName    String?   @db.VarChar(200)
+  requested    Int // số boost cần áp
+  expectedDays Int? // hạn dự kiến (ngày) → BoostRecord.expiresAt = ngày áp + số ngày này
+  fastMode     Boolean   @default(false) // chế độ nhanh: nhiều token song song + delay bước thấp (cấu hình ở setting boost_fast_*)
+  note         String?   @db.Text
+  status       String    @default("QUEUED") @db.VarChar(16) // QUEUED | RUNNING | DONE | PARTIAL | FAILED | STOPPED
+  stopReason   String?   @db.Text
+  // Hàng đợi + thuê phiên của worker boost riêng (bntshop-boost-worker):
+  priority       Int       @default(0) // ưu tiên nhận job: cao trước, cùng mức thì FIFO theo id
+  attempts       Int       @default(0) // số lần worker đã nhận chạy job này
+  workerId       String?   @db.VarChar(64) // worker đang giữ phiên (lease) — null khi không ai chạy
+  heartbeatAt    DateTime? // nhịp tim gần nhất của worker đang chạy job
+  leaseExpiresAt DateTime? // phiên hết hạn lúc này — quá hạn mà job còn RUNNING = worker chết, job được thu hồi về QUEUED
+  pausedUntil    DateTime? // đang tạm dừng vì 429 (Retry-After) tới thời điểm này
+  rateLimitHits  Int       @default(0) // tổng số lần job này gặp 429 (vượt trần cấu hình → STOPPED)
+  // Nguồn token của job: MANUAL = chỉ dùng kho sẵn có; VEYRA = worker
+  // TỰ LẤY token từ nguồn Veyra vừa đủ số boost TRƯỚC khi boost (mỗi
+  // đợt mua là một BoostSourceOrder gắn ref duy nhất theo job).
+  source       String    @default("MANUAL") @db.VarChar(16) // MANUAL | VEYRA
+  sourceFetched Int      @default(0) // số token đã lấy từ nguồn cho job này (chỉ job VEYRA)
+  sourceCostText String? @db.VarChar(200) // tổng chi phí nguồn nếu API trả giá, dạng "15 EUR"
+  // Kỳ hạn token THEO JOB (Tín lệnh 2026-11-28): sourceProduct chỉ
+  // cho job VEYRA — mã sản phẩm job này mua ("1month" | "3month");
+  // null = dùng mã cấu hình toàn cục ở trang Nguồn token (hành vi
+  // cũ). tokenTerm chỉ cho job MANUAL — chỉ dùng token kho có nhãn
+  // kỳ hạn đúng mã này; null = bất kỳ token nào (hành vi cũ).
+  sourceProduct String?  @db.VarChar(16)
+  tokenTerm     String?  @db.VarChar(16)
+  createdAt    DateTime  @default(now())
+  startedAt    DateTime?
+  finishedAt   DateTime?
+
+  items        BoostJobItem[]
+  records      BoostRecord[]
+  reservations BoostSlotReservation[]
+  sourceOrders BoostSourceOrder[]
+
+  @@index([status])
+}
+
+// Một ĐỢT mua token từ nguồn Veyra cho một job boost (lib/boost.ts
+// ensureVeyraTokensForJob). ref là khoá idempotency phía nguồn gắn
+// job: "bnt-boost-<jobId>-<batchNo>" — chạy lại/restart KHÔNG mua
+// trùng vì đợt đã ORDERED được đếm lại từ DB, đợt PENDING (đã gửi
+// lệnh mua nhưng chưa rõ kết quả, vd rớt mạng giữa chừng) CHẶN job
+// lại chờ chủ shop xác nhận tay (VOID) thay vì mua liều lần hai.
+// tokenHashes: sha256 của từng token đã nhập kho từ đợt này — lấy
+// lại chi tiết đơn (getOrder) mà không nhập trùng token.
+model BoostSourceOrder {
+  id            Int      @id @default(autoincrement())
+  jobId         Int
+  job           BoostJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  batchNo       Int // đợt thứ mấy trong job (1, 2, 3…)
+  ref           String   @unique @db.VarChar(120)
+  quantity      Int // số token đã đặt mua trong đợt
+  product       String?  @db.VarChar(16) // mã sản phẩm ĐÃ MUA trong đợt ("1month" | "3month") — kỳ hạn hiệu lực của job lúc mua; null = đợt cũ trước khi có kỳ hạn theo job
+  status        String   @default("PENDING") @db.VarChar(16) // PENDING | ORDERED | FAILED | VOID
+  sourceOrderId String?  @db.VarChar(120) // mã đơn phía nguồn
+  costText      String?  @db.VarChar(120) // chi phí đợt nếu API trả giá, dạng "15 EUR"
+  tokensCreated Int      @default(0) // số token đã nhập kho từ đợt này
+  tokenHashes   String?  @db.Text // JSON [sha256(token)] đã nhập — khử trùng khi lấy lại đơn
+  error         String?  @db.Text
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([jobId, batchNo])
+  @@index([jobId])
+}
+
+model BoostJobItem {
+  id         Int        @id @default(autoincrement())
+  jobId      Int
+  job        BoostJob   @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  tokenId    Int?
+  token      BoostToken? @relation(fields: [tokenId], references: [id], onDelete: SetNull)
+  tokenLabel String     @db.VarChar(120) // snapshot nhãn lúc chạy (token bị xoá vẫn đọc được lịch sử)
+  slotId     String?    @db.VarChar(64)
+  step       String     @default("PENDING") @db.VarChar(16) // PENDING | JOINED | BOOSTED | FAILED | SKIPPED
+  attempts   Int        @default(0) // số lần thử lại vì lỗi tạm thời (mạng/5xx) của mục này
+  error      String?    @db.Text
+  joinedAt   DateTime?
+  boostedAt  DateTime?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  @@index([jobId])
+}
+
+model BoostRecord {
+  id         Int        @id @default(autoincrement())
+  jobId      Int?
+  job        BoostJob?  @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  itemId     Int?
+  tokenId    Int?
+  token      BoostToken? @relation(fields: [tokenId], references: [id], onDelete: SetNull)
+  tokenLabel String     @db.VarChar(120)
+  slotId     String?    @db.VarChar(64)
+  guildId    String     @db.VarChar(32)
+  guildName  String?    @db.VarChar(200)
+  appliedAt  DateTime   @default(now())
+  expiresAt  DateTime?
+  status     String     @default("ACTIVE") @db.VarChar(16) // ACTIVE | DROPPED | REFILLED | REMOVED | RECALLED
+  note       String?    @db.Text
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  events BoostEvent[]
+
+  @@index([status])
+  @@index([guildId])
+}
+
+model BoostEvent {
+  id        Int         @id @default(autoincrement())
+  recordId  Int
+  record    BoostRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  kind      String      @db.VarChar(24) // APPLIED | DROPPED | REFILL | REMOVED | NOTE
+  detail    String?     @db.Text
+  createdAt DateTime    @default(now())
+
+  @@index([recordId])
+}
+
+// ============================================================
+// DISCORD TICKET SYSTEM (PRD 2026-11-29) — bot ticket chạy bằng
+// TOKEN RIÊNG (process bntshop-ticket-bot riêng), CHUNG database
+// với Shop. Mọi bảng gắn guildId (multi-server sẵn sàng); triển
+// khai thật cho guild của Tín. PK Int autoincrement + snowflake
+// String theo quy ước codebase (không dùng UUID như PRD mẫu).
+// ============================================================
+
+model DiscordTicketGuildConfig {
+  guildId             String   @id @db.VarChar(32)
+  guildName           String?  @db.VarChar(200)
+  timezone            String   @default("Asia/Ho_Chi_Minh") @db.VarChar(64)
+  locale              String   @default("vi") @db.VarChar(8)
+  adminRoleIds        String   @default("[]") @db.Text // JSON [roleId] — Bot Admin
+  managerRoleIds      String   @default("[]") @db.Text // JSON [roleId] — Support Manager
+  staffRoleIds        String   @default("[]") @db.Text // JSON [roleId] — Support Staff mặc định
+  logChannelId        String?  @db.VarChar(32) // kênh nhận cảnh báo SLA/automation
+  closeLogChannelId   String?  @default("1505414059628171315") @db.VarChar(32) // kênh nhận LOG ĐÓNG ticket (embed tóm tắt + transcript) — Tín chỉ định 2026-11-29
+  archiveCategoryId   String?  @db.VarChar(32) // category chứa channel ticket đã đóng (archive)
+  transcriptRetentionDays Int  @default(365)
+  recordMessageEdits  Boolean  @default(true)
+  // Automation mặc định theo guild (category có thể ghi đè qua policyJson)
+  reminderMinutes     Int      @default(720) // nhắc khi ticket im lặng quá X phút (0 = tắt)
+  autoCloseMinutes    Int      @default(4320) // tự đóng khi im lặng quá X phút (0 = tắt)
+  autoCloseWarnMinutes Int     @default(60) // báo trước khi auto-close
+  autoAssignEnabled   Boolean  @default(false)
+  slaFirstResponseMinutes Int  @default(240) // SLA phản hồi đầu (0 = tắt)
+  slaResolutionMinutes    Int  @default(2880) // SLA giải quyết (0 = tắt)
+  slaWarnPercent      Int      @default(80) // cảnh báo khi dùng hết X% ngân sách SLA
+  feedbackEnabled     Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+}
+
+model DiscordTicketCounter {
+  guildId String @id @db.VarChar(32)
+  next    Int    @default(1)
+}
+
+model DiscordTicketPanel {
+  id          Int      @id @default(autoincrement())
+  guildId     String   @db.VarChar(32)
+  name        String   @db.VarChar(120)
+  channelId   String?  @db.VarChar(32) // kênh đăng panel
+  messageId   String?  @db.VarChar(32) // message đã đăng (sửa tại chỗ, không tạo mới)
+  title       String   @db.VarChar(256)
+  description String   @db.Text
+  color       Int      @default(3696332)
+  footer      String?  @db.VarChar(256)
+  imageFile   String?  @db.VarChar(160) // tên file ảnh banner trong data/panel-images (embed image = attachment://<imageFile>)
+  mode        String   @default("SELECT") @db.VarChar(8) // SELECT | BUTTONS
+  layout      String   @default("EMBED") @db.VarChar(8) // EMBED | V2 — V2 = Components V2 (nút nằm TRONG container, cờ IsComponentsV2); lưu trên bản ghi panel để mọi lần Gửi lại vẫn ra đúng dạng
+  categoryIds String   @default("[]") @db.Text // JSON [categoryId] theo thứ tự hiển thị
+  status      String   @default("DRAFT") @db.VarChar(10) // DRAFT | PUBLISHED | DISABLED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([guildId, status])
+}
+
+model DiscordTicketCategory {
+  id              Int      @id @default(autoincrement())
+  guildId         String   @db.VarChar(32)
+  name            String   @db.VarChar(120)
+  buttonLabel     String?  @db.VarChar(80) // nhãn nút trên panel (trống = dùng name)
+  description     String?  @db.Text
+  emoji           String?  @db.VarChar(80) // emoji unicode ("🎫") hoặc custom dạng "name:id" (vd "muahang:1573586806744555582")
+  staffRoleIds    String   @default("[]") @db.Text // JSON [roleId] phụ trách
+  parentChannelId String?  @db.VarChar(32) // Discord category chứa channel ticket
+  nameTemplate    String   @default("ticket-{number}") @db.VarChar(120)
+  maxOpenPerUser  Int      @default(1)
+  defaultPriority String   @default("NORMAL") @db.VarChar(8) // LOW | NORMAL | HIGH | URGENT
+  welcomeMessage  String?  @db.Text
+  openMessage     String?  @db.Text // tin ping đăng kèm khi ticket mở (nguyên văn, gồm cả <@&roleId> — engine gửi kèm allowedMentions để ping nổ thật)
+  policyJson      String   @default("{}") @db.Text // ghi đè automation/SLA/feedback theo category
+  enabled         Boolean  @default(true)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  form DiscordTicketForm?
+
+  @@index([guildId, enabled])
+}
+
+model DiscordTicketForm {
+  id         Int                 @id @default(autoincrement())
+  categoryId Int                 @unique
+  category   DiscordTicketCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  schemaJson String              @default("[]") @db.Text // JSON [{key,label,type:TEXT|PARAGRAPH|SELECT,required,options?,placeholder?,maxLength?}]
+  version    Int                 @default(1)
+  updatedAt  DateTime            @updatedAt
+}
+
+model DiscordTicket {
+  id             Int      @id @default(autoincrement())
+  guildId        String   @db.VarChar(32)
+  number         Int // số ticket tăng theo guild
+  categoryId     Int?
+  categoryName   String   @db.VarChar(120) // snapshot tên tại lúc tạo
+  openerId       String   @db.VarChar(32)
+  openerName     String?  @db.VarChar(120)
+  channelId      String?  @unique @db.VarChar(32)
+  status         String   @default("OPEN") @db.VarChar(20) // OPEN|IN_PROGRESS|WAITING_CUSTOMER|WAITING_STAFF|RESOLVED|CLOSED|REOPENED|CANCELLED
+  priority       String   @default("NORMAL") @db.VarChar(8)
+  assigneeId     String?  @db.VarChar(32) // staff đang phụ trách (claim/assign)
+  assigneeName   String?  @db.VarChar(120)
+  formAnswersJson String  @default("{}") @db.Text
+  closeReason    String?  @db.Text
+  closedById     String?  @db.VarChar(32) // Discord id người đóng ("system" khi automation đóng)
+  closedByName   String?  @db.VarChar(120)
+  deletedAt      DateTime? // staff xoá HẲN kênh Discord sau khi đóng — record GIỮ NGUYÊN (transcript/DM/log đã gửi vẫn hiệu lực, link transcript vẫn mở được)
+  deletedById    String?  @db.VarChar(32) // Discord id người xoá kênh
+  idempotencyKey String?  @unique @db.VarChar(80) // khoá chống tạo trùng (interaction/opener+category)
+  sourcePanelId  Int?
+  firstResponseAt DateTime? // staff phản hồi đầu tiên (SLA)
+  lastActivityAt DateTime @default(now()) // hoạt động cuối (tin nhắn/đổi trạng thái) — automation
+  lastStaffAt    DateTime?
+  lastCustomerAt DateTime?
+  reminderSentAt DateTime? // mốc nhắc gần nhất (chống gửi trùng)
+  autoCloseWarnedAt DateTime?
+  slaFirstWarnedAt DateTime?
+  slaFirstBreachedAt DateTime?
+  slaResWarnedAt DateTime?
+  slaResBreachedAt DateTime?
+  resolvedAt     DateTime?
+  closedAt       DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  members     DiscordTicketMember[]
+  assignments DiscordTicketAssignment[]
+  notes       DiscordTicketNote[]
+  events      DiscordTicketEvent[]
+  transcripts DiscordTicketTranscript[]
+  feedback    DiscordTicketFeedback?
+
+  @@unique([guildId, number])
+  @@index([guildId, status])
+  @@index([guildId, createdAt])
+  @@index([assigneeId, status])
+  @@index([openerId, status])
+}
+
+model DiscordTicketMember {
+  id        Int           @id @default(autoincrement())
+  ticketId  Int
+  ticket    DiscordTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  discordId String        @db.VarChar(32)
+  addedBy   String?       @db.VarChar(32)
+  createdAt DateTime      @default(now())
+
+  @@unique([ticketId, discordId])
+  @@index([ticketId])
+}
+
+model DiscordTicketAssignment {
+  id         Int           @id @default(autoincrement())
+  ticketId   Int
+  ticket     DiscordTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  staffId    String        @db.VarChar(32)
+  staffName  String?       @db.VarChar(120)
+  assignedBy String?       @db.VarChar(32)
+  kind       String        @default("CLAIM") @db.VarChar(10) // CLAIM | ASSIGN | TRANSFER | AUTO
+  startedAt  DateTime      @default(now())
+  endedAt    DateTime?
+
+  @@index([ticketId])
+  @@index([staffId])
+}
+
+model DiscordTicketNote {
+  id        Int           @id @default(autoincrement())
+  ticketId  Int
+  ticket    DiscordTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId  String        @db.VarChar(32)
+  authorName String?      @db.VarChar(120)
+  body      String        @db.Text
+  createdAt DateTime      @default(now())
+
+  @@index([ticketId, createdAt])
+}
+
+// Audit append-only của riêng hệ ticket (PRD §7) — tầng ứng dụng
+// không có đường update/delete; KHÔNG ghi secret.
+model DiscordTicketEvent {
+  id         Int           @id @default(autoincrement())
+  guildId    String        @db.VarChar(32)
+  ticketId   Int?
+  ticket     DiscordTicket? @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  actorId    String?       @db.VarChar(32)
+  actorName  String?       @db.VarChar(120)
+  eventType  String        @db.VarChar(40)
+  metadataJson String      @default("{}") @db.Text
+  createdAt  DateTime      @default(now())
+
+  @@index([guildId, createdAt])
+  @@index([ticketId, createdAt])
+}
+
+model DiscordTicketTranscript {
+  id         Int           @id @default(autoincrement())
+  ticketId   Int
+  ticket     DiscordTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  storageKey String        @db.VarChar(200) // đường dẫn tương đối trong thư mục private
+  format     String        @default("HTML") @db.VarChar(8)
+  checksum   String        @db.VarChar(64)
+  tokenHash  String?       @unique @db.VarChar(64) // sha256 của token xem transcript online (/transcript/<token>) — chỉ lưu HASH, token gốc chỉ xuất hiện trong DM/log lúc đóng
+  messageCount Int         @default(0)
+  expiresAt  DateTime?
+  createdAt  DateTime      @default(now())
+
+  @@index([ticketId])
+}
+
+model DiscordTicketFeedback {
+  id        Int           @id @default(autoincrement())
+  ticketId  Int           @unique
+  ticket    DiscordTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  guildId   String        @db.VarChar(32)
+  rating    Int // 1..5
+  comment   String?       @db.Text
+  createdAt DateTime      @default(now())
+
+  @@index([guildId, createdAt])
+}
+
+// ================= STOCK SALE & PICK (Tín lệnh + đặc tả 2026-11-29) =================
+// Thay HẲN Flash Sale trên các bề mặt sống (bot Discord + Mini App +
+// tầng tính tiền). Chiến dịch bán theo stock giới hạn: pick FCFS
+// trong transaction nguyên tử có khoá dòng campaign, weekly quota
+// THEO SỐ LƯỢNG cấu hình riêng theo từng role (priority + trần
+// campaign theo role), board Discord do bot Puni bán hàng đăng,
+// pick thành công -> PremiumOrder ngay + ticket qua Ticket Engine
+// (hàng đợi retry riêng, lỗi Discord API không làm mất stock).
+
+model StockCampaign {
+  id               Int      @id @default(autoincrement())
+  name             String   @db.VarChar(160)
+  description      String?  @db.Text
+  guildId          String   @db.VarChar(32)
+  productId        Int // PremiumProduct
+  variantId        Int // PremiumVariant
+  productName      String   @db.VarChar(200) // snapshot lúc lưu
+  variantName      String   @db.VarChar(200) // snapshot lúc lưu
+  originalPrice    Int // VNĐ — giá gốc (mặc định lấy từ gói, sửa tay được)
+  discountPrice    Int // VNĐ — giá pick thực tế
+  totalStock       Int // tổng phát hành
+  availableStock   Int // còn lại (trừ nguyên tử trong transaction pick)
+  maxPerUser       Int? // trần cả chiến dịch / người; null = không giới hạn (trần theo role vẫn áp nếu role có cấu hình riêng)
+  startsAt         DateTime
+  endsAt           DateTime
+  timezone         String   @default("Asia/Ho_Chi_Minh") @db.VarChar(64) // múi giờ tính tuần quota
+  status           String   @default("DRAFT") @db.VarChar(16) // DRAFT | ACTIVE | PAUSED | CANCELLED — SCHEDULED/SOLD_OUT/EXPIRED là trạng thái SUY RA theo giờ + kho
+  ticketCategoryId Int? // DiscordTicketCategory — nơi mở ticket cho đơn pick
+  boardChannelId   String?  @db.VarChar(32)
+  boardMessageId   String?  @db.VarChar(32)
+  boardHash        String?  @db.VarChar(64)
+  createdBy        String   @db.VarChar(32) // discord id admin tạo
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  roles StockRoleQuota[]
+
+  @@index([guildId, status])
+  @@index([startsAt, endsAt])
+}
+
+// Cấu hình LƯỢT PICK THEO ROLE — cấu hình CHUNG của Stock Sale,
+// quản ở tab riêng "Lượt pick" trong Mini App (Tín lệnh 2026-11-29
+// 08:18 EST: "cái stock phải cấu hình lượt pick riêng chứ ko phải
+// tạo chiến dịch mới cấu hình pick"). campaignId NULL = rule CHUNG,
+// engine pick chỉ đọc các rule chung này và áp cho MỌI campaign:
+// weeklyLimit + trần của role + priority. User có nhiều role ->
+// role priority cao nhất thắng và MỌI giới hạn lấy từ role đó; role
+// không có trần riêng (maxPerUser null) mới lùi về trần của TỪNG
+// campaign; user không có rule nào khớp -> áp trần chung campaign.
+// Lưu ý: unique [campaignId, roleId] không chặn trùng ở mức DB với
+// campaignId NULL (Postgres coi NULL là khác nhau) — chống trùng
+// nằm ở validate payload + lưu thay-toàn-bộ trong 1 transaction.
+model StockRoleQuota {
+  id          Int            @id @default(autoincrement())
+  campaignId  Int?
+  campaign    StockCampaign? @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  roleId      String        @db.VarChar(32)
+  roleName    String?       @db.VarChar(120)
+  weeklyLimit Int? // số lượng pick tối đa / tuần; null = không giới hạn tuần
+  maxPerUser  Int? // trần cả campaign cho người thuộc role này; đường lưu rule LUÔN ghi 1 (Tín lệnh 2026-11-29); null chỉ còn ở dữ kiện cũ = lùi về campaign.maxPerUser
+  priority    Int           @default(0) // cao hơn = thắng khi user có nhiều role
+
+  @@unique([campaignId, roleId])
+  @@index([campaignId, priority])
+}
+
+// Quota tuần đã dùng, vật chất hoá theo (campaign, user, đầu tuần) —
+// cập nhật trong CÙNG transaction phân bổ nên không có đường đua.
+// Reset tuần = cửa sổ tuần mới (hàng mới), không cần job xoá.
+model StockUserQuota {
+  id         Int      @id @default(autoincrement())
+  campaignId Int
+  discordId  String   @db.VarChar(32)
+  roleId     String?  @db.VarChar(32) // role thắng ở lượt pick/điều chỉnh gần nhất
+  weekStart  DateTime // mốc thứ Hai 00:00 theo timezone campaign, lưu dạng UTC
+  usedQty    Int      @default(0)
+  updatedAt  DateTime @updatedAt
+
+  @@unique([campaignId, discordId, weekStart])
+  @@index([discordId, weekStart])
+}
+
+// Nhật ký mọi lượt pick: ALLOCATED (thành công, gắn orderId),
+// FAILED (kèm mã lý do — không trừ gì), RELEASED (đơn huỷ -> trả
+// stock, lật từ ALLOCATED), ADJUST (admin chỉnh quota tay — qty là
+// delta, âm = giảm đã dùng). Idempotency theo interaction.
+model StockPickLog {
+  id             Int      @id @default(autoincrement())
+  campaignId     Int
+  discordId      String   @db.VarChar(32)
+  discordName    String?  @db.VarChar(120)
+  qty            Int
+  status         String   @db.VarChar(16) // ALLOCATED | FAILED | RELEASED | ADJUST
+  reason         String?  @db.VarChar(60) // mã lý do FAILED / ghi chú
+  roleId         String?  @db.VarChar(32) // role thắng đã áp
+  weekStart      DateTime?
+  orderId        Int? // PremiumOrder khi ALLOCATED
+  idempotencyKey String?  @unique @db.VarChar(80)
+  actorId        String?  @db.VarChar(32) // admin khi ADJUST
+  createdAt      DateTime @default(now())
+
+  @@index([campaignId, discordId, status])
+  @@index([campaignId, createdAt])
+  @@index([orderId])
+}
+
+// Đơn stock: lớp liên kết giữa PremiumOrder (đơn tiền thật) với
+// campaign + lượt pick; số đơn riêng dạng PUNISALE-<năm>-<6 số> (đơn cũ ST-… giữ nguyên).
+model StockOrder {
+  id          Int      @id @default(autoincrement())
+  orderNumber String   @unique @db.VarChar(24)
+  orderId     Int      @unique // PremiumOrder
+  campaignId  Int
+  pickLogId   Int      @unique
+  discordId   String   @db.VarChar(32)
+  qty         Int
+  unitPrice   Int // VNĐ — giá campaign tại lúc pick
+  total       Int
+  ticketId    Int? // DiscordTicket
+  createdAt   DateTime @default(now())
+
+  @@index([campaignId, createdAt])
+  @@index([discordId, createdAt])
+}
+
+// Lịch sử kho: mọi biến động availableStock/totalStock đều ghi
+// (tạo/phát hành thêm/bớt/huỷ bớt/phân bổ/trả lại) kèm actor.
+model StockInventoryLog {
+  id         Int      @id @default(autoincrement())
+  campaignId Int
+  action     String   @db.VarChar(24) // INIT | ADD | REMOVE | SET | ALLOCATE | RELEASE
+  qtyDelta   Int // thay đổi availableStock
+  totalDelta Int      @default(0) // thay đổi totalStock
+  beforeQty  Int // availableStock trước
+  afterQty   Int // availableStock sau
+  actorId    String   @db.VarChar(32) // discord id admin | "system" | discord id khách (ALLOCATE)
+  note       String?  @db.Text
+  createdAt  DateTime @default(now())
+
+  @@index([campaignId, createdAt])
+}
+
+// BAN PICK (Tín bổ sung 2026-11-29 01:01 EST): cấm user pick theo
+// THỜI HẠN (TIMED + expiresAt) hoặc VĨNH VIỄN (PERMANENT); phạm vi
+// toàn hệ thống (campaignId null) hoặc một campaign. Gỡ ban = ghi
+// liftedAt/liftedBy, KHÔNG xoá cứng — giữ toàn bộ lịch sử.
+model StockPickBan {
+  id           Int       @id @default(autoincrement())
+  discordId    String    @db.VarChar(32)
+  discordName  String?   @db.VarChar(120)
+  campaignId   Int? // null = cấm MỌI campaign
+  kind         String    @db.VarChar(12) // TIMED | PERMANENT
+  expiresAt    DateTime? // TIMED bắt buộc có
+  reason       String?   @db.Text
+  showReason   Boolean   @default(false) // admin chọn hiện lý do cho khách khi bị chặn
+  bannedBy     String    @db.VarChar(32)
+  bannedByName String?   @db.VarChar(120)
+  createdAt    DateTime  @default(now())
+  liftedAt     DateTime?
+  liftedBy     String?   @db.VarChar(32)
+
+  @@index([discordId, campaignId, liftedAt])
+  @@index([createdAt])
+}
+
+// Hàng đợi tạo ticket cho đơn stock: pick thành công là tạo ngay
+// một job PENDING; bot thử tạo ticket (record + channel) — lỗi
+// Discord API thì job ở lại PENDING/FAILED chờ sweep thử lại, ĐƠN
+// + STOCK ĐÃ PHÂN BỔ KHÔNG bị đụng. Job cũng là bản ghi liên kết
+// pick -> ticket/channel vĩnh viễn.
+model StockTicketJob {
+  id          Int      @id @default(autoincrement())
+  pickLogId   Int      @unique
+  orderId     Int // PremiumOrder
+  campaignId  Int
+  guildId     String   @db.VarChar(32)
+  discordId   String   @db.VarChar(32) // khách
+  status      String   @default("PENDING") @db.VarChar(12) // PENDING | DONE | FAILED
+  attempts    Int      @default(0)
+  lastError   String?  @db.Text
+  ticketId    Int?
+  channelId   String?  @db.VarChar(32)
+  nextRetryAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status, nextRetryAt])
+}
+
+// =====================================================================
+// AUTORESPONDER — tự động phản hồi tin nhắn Discord theo từ khoá
+// (Tín lệnh 2026-11-29: cấu hình TOÀN BỘ ở Mini App admin, KHÔNG có
+// slash/prefix command quản lý; engine chạy trong bot shop ở pipeline
+// messageCreate). Một tin nhắn chỉ bắn TỐI ĐA một responder — responder
+// khớp toàn bộ điều kiện có priority cao nhất thắng (id nhỏ thắng khi
+// bằng priority). Đếm lượt/người + cooldown đọc từ AutoresponderLog
+// (chỉ tính dòng SENT); trần tổng đọc từ triggerCount trên chính dòng.
+// =====================================================================
+model Autoresponder {
+  id              Int      @id @default(autoincrement())
+  guildId         String   @db.VarChar(32)
+  name            String   @db.VarChar(120)
+  enabled         Boolean  @default(true)
+  priority        Int      @default(0) // số càng cao càng thắng
+  matchType       String   @default("CONTAINS") @db.VarChar(16) // EXACT | CONTAINS | STARTS_WITH | ENDS_WITH | REGEX | ANY
+  triggers        String   @default("[]") @db.Text // JSON [string] — nhiều từ khoá; ANY thì để trống
+  caseSensitive   Boolean  @default(false)
+  responses       String   @default("[]") @db.Text // JSON [ArResponse] — xem lib/autoresponder.ts
+  randomResponse  Boolean  @default(false) // true = chọn ngẫu nhiên 1 response; false = response đầu tiên
+  channelIds      String   @default("[]") @db.Text // JSON [channelId]; rỗng = mọi kênh
+  ticketOnly      Boolean  @default(false) // chỉ kênh thuộc một DiscordTicket
+  roleIds         String   @default("[]") @db.Text // JSON [roleId]; rỗng = mọi role
+  ignoreStaff     Boolean  @default(false) // bỏ qua admin/staff (quyền Administrator/ManageGuild hoặc role staff ticket)
+  ignoreBots      Boolean  @default(true)
+  perUserLimit    Int      @default(0) // trần lượt SENT / người dùng; 0 = không giới hạn
+  cooldownSec     Int      @default(0) // giãn cách tối thiểu giữa 2 lượt SENT của cùng 1 người
+  activeFrom      String?  @db.VarChar(5) // "HH:MM" theo giờ Asia/Ho_Chi_Minh; null = cả ngày
+  activeTo        String?  @db.VarChar(5) // "HH:MM"; from > to = qua nửa đêm
+  maxTriggers     Int      @default(0) // trần tổng lượt SENT; 0 = không giới hạn
+  delaySec        Int      @default(0) // chờ trước khi gửi (engine cap 60)
+  deleteTrigger   Boolean  @default(false) // xoá tin kích hoạt sau khi gửi thành công
+  replyMode       Boolean  @default(false) // reply thẳng vào tin kích hoạt
+  dmMode          Boolean  @default(false) // gửi DM thay vì tại kênh (thắng replyMode)
+  triggerCount    Int      @default(0) // tổng lượt SENT (tăng nguyên tử khi gửi thành công)
+  lastTriggeredAt DateTime?
+  createdBy       String   @db.VarChar(32) // discord id admin tạo
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  logs    AutoresponderLog[]
+  pending AutoresponderPending[]
+
+  @@index([guildId, enabled, priority])
+}
+
+model AutoresponderLog {
+  id          Int      @id @default(autoincrement())
+  responderId Int
+  guildId     String   @db.VarChar(32)
+  userId      String   @db.VarChar(32)
+  channelId   String   @db.VarChar(32)
+  triggerText String   @db.VarChar(255) // từ khoá khớp + trích nội dung tin (tối đa ~200 ký tự); "(menu)" khi chọn từ select menu
+  status      String   @db.VarChar(8) // SENT | FAILED
+  error       String?  @db.VarChar(300)
+  createdAt   DateTime @default(now())
+
+  responder Autoresponder @relation(fields: [responderId], references: [id], onDelete: Cascade)
+
+  @@index([responderId, createdAt])
+  @@index([responderId, userId, createdAt])
+  @@index([guildId, createdAt])
+}
+
+// Hàng đợi BỀN cho delaySec của Autoresponder (đợt O1 sau audit
+// 2026-11-29): trước đây delay hẹn bằng setTimeout trong bộ nhớ bot —
+// bot restart trong cửa sổ chờ (≤60s) là mất lượt phản hồi đã hứa.
+// Nay pick có delay ghi 1 dòng PENDING kèm SNAPSHOT payload đã render
+// chốt tại lúc pick; sweep trong bot (5s + ngay khi ready) nhận việc
+// nguyên tử (CAS theo claimId) rồi giao qua đúng đường gửi hiện có.
+// Responder bị TẮT lúc tới hạn → SKIPPED không gửi; bị XOÁ → dòng bị
+// cascade xoá theo (không bao giờ gửi). SENT/FAILED ghi AutoresponderLog
+// như đường gửi ngay; SKIPPED không ghi log (chưa từng là lượt gửi).
+model AutoresponderPending {
+  id            Int      @id @default(autoincrement())
+  responderId   Int
+  guildId       String   @db.VarChar(32)
+  channelId     String   @db.VarChar(32)
+  userId        String   @db.VarChar(32)
+  messageId     String   @db.VarChar(32) // tin kích hoạt: replyMode bám vào đây, deleteTrigger xoá tin này; tin đã bị xoá lúc giao -> gửi thường vào kênh, không lỗi
+  responseIndex Int
+  payload       String   @db.Text // JSON ArPayload đã render + chốt allowedMentions tại lúc pick
+  triggerText   String   @db.VarChar(255)
+  replyMode     Boolean  @default(false) // snapshot tại lúc pick
+  dmMode        Boolean  @default(false) // snapshot tại lúc pick
+  deleteTrigger Boolean  @default(false) // snapshot tại lúc pick; thực hiện tại thời điểm giao, sau khi gửi thành công
+  deliverAt     DateTime
+  status        String   @default("PENDING") @db.VarChar(8) // PENDING | SENDING | SENT | FAILED | SKIPPED
+  claimId       String?  @db.VarChar(36) // token CAS: sweep thắng cuộc mới được giao
+  claimedAt     DateTime? // mốc nhận việc; SENDING quá hạn này mà chưa xong = sweep trước chết giữa chừng -> nhận lại
+  error         String?  @db.VarChar(300)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  responder Autoresponder @relation(fields: [responderId], references: [id], onDelete: Cascade)
+
+  @@index([status, deliverAt])
+  @@index([responderId, status])
+  @@index([responderId, userId, status])
+}
+
+// ===== Discord Message Studio (discorhook.bntshop.com, PRD 2026-11-29) =====
+// Công cụ nội bộ của owner: soạn/gửi Discord message qua webhook kiểu
+// Discohook. Mọi bảng khoá theo ownerId (Discord id của chủ shop);
+// webhook URL lưu MÃ HOÁ AES-256-GCM (secret-box), không bao giờ trả
+// URL đầy đủ về frontend sau khi lưu.
+
+model StudioWebhookFolder {
+  id        Int             @id @default(autoincrement())
+  ownerId   String          @db.VarChar(32)
+  name      String          @db.VarChar(120)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  webhooks  StudioWebhook[]
+
+  @@index([ownerId])
+}
+
+model StudioWebhook {
+  id            Int                  @id @default(autoincrement())
+  ownerId       String               @db.VarChar(32)
+  folderId      Int?
+  folder        StudioWebhookFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  name          String               @db.VarChar(120) // tên hiển thị (mặc định = tên webhook phía Discord)
+  note          String?              @db.Text
+  urlEnc        String               @db.Text // URL webhook MÃ HOÁ (enc:...)
+  webhookId     String               @db.VarChar(32) // Discord webhook id (không bí mật)
+  channelId     String               @db.VarChar(32)
+  guildId       String?              @db.VarChar(32)
+  channelName   String?              @db.VarChar(160)
+  avatar        String?              @db.Text // avatar URL của webhook phía Discord
+  status        String               @default("ACTIVE") @db.VarChar(16) // ACTIVE | INVALID
+  lastCheckedAt DateTime?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  sendLogs      StudioSendLog[]
+
+  @@index([ownerId])
+  @@index([folderId])
+}
+
+model StudioDesign {
+  id            Int             @id @default(autoincrement())
+  ownerId       String          @db.VarChar(32)
+  title         String          @db.VarChar(200)
+  payloadJson   String          @db.Text // { messages: [...] } — payload thô, giữ trường UI không hỗ trợ
+  schemaVersion Int             @default(1)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  sendLogs      StudioSendLog[]
+
+  @@index([ownerId, updatedAt])
+}
+
+model StudioTemplate {
+  id          Int      @id @default(autoincrement())
+  ownerId     String   @db.VarChar(32)
+  name        String   @db.VarChar(200)
+  description String?  @db.Text
+  tags        String   @default("[]") @db.Text // JSON mảng chuỗi
+  payloadJson String   @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([ownerId, updatedAt])
+}
+
+model StudioSendLog {
+  id              Int            @id @default(autoincrement())
+  ownerId         String         @db.VarChar(32)
+  webhookId       Int
+  webhook         StudioWebhook  @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  designId        Int?
+  design          StudioDesign?  @relation(fields: [designId], references: [id], onDelete: SetNull)
+  status          String         @db.VarChar(16) // PENDING | SUCCESS | FAILED
+  responseCode    Int?
+  error           String?        @db.Text // lỗi đã làm sạch — không chứa URL/token
+  payloadSnapshot String         @db.Text // snapshot payload đã gửi (không chứa secret)
+  createdAt       DateTime       @default(now())
+
+  @@index([ownerId, createdAt])
+  @@index([webhookId])
+}
+
+// Bản ghi local của TOOL BOOST bản gọn qua API Veyra (dash
+// store.puni.bot → Boost Discord, lib veyra-boost). Chỉ lưu dấu vết
+// các boost tạo QUA TOOL: id phía Veyra là khoá đối chiếu, trạng
+// thái ở đây là bản chụp gần nhất — nguồn sự thật về trạng thái là
+// API Veyra. KHÔNG lưu token Discord nào (Veyra chỉ trả token đã
+// masked) và KHÔNG lưu API key (key nằm ở Setting veyra_api_key,
+// mã hoá qua secret-box).
+model VeyraBoostRecord {
+  id              Int      @id @default(autoincrement())
+  veyraId         String   @unique @db.VarChar(64)
+  invite          String   @db.VarChar(200)
+  boostsRequested Int
+  boostsApplied   Int      @default(0)
+  tokens          Int      @default(0)
+  source          String   @db.VarChar(16) // stock | order
+  product         String?  @db.VarChar(16) // 1month | 3month khi source=stock
+  orderRef        String?  @db.VarChar(64) // ID/số đơn khi source=order
+  watermark       Boolean  @default(false)
+  status          String   @db.VarChar(24) // humanizing | boosting | completed | failed
+  feeEur          Float?
+  error           String?  @db.Text
+  createdBy       String   @db.VarChar(32) // Discord ID của chủ shop tạo boost
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([createdAt])
+}
+
+// Đơn MUA TOKEN qua API Veyra (dash → Boost Discord, tab "Mua
+// token", lib veyra-boost): shop mua token bằng số dư Veyra về bán
+// lại cho khách. tokensEnc = JSON mảng token đã MÃ HOÁ AES-256-GCM
+// bằng secret-box của repo (tiền tố "enc:") — KHÔNG lưu token thô,
+// chỉ giải mã khi chủ shop bấm hiện/chép trong lịch sử. Chỉ tạo bản
+// ghi SAU khi API mua thành công (lỗi = không lưu — all-or-nothing).
+model VeyraTokenOrder {
+  id           Int      @id @default(autoincrement())
+  veyraId      String   @unique @db.VarChar(64)
+  number       Int // số đơn phía Veyra (vd 48012) — dùng làm nguồn token khi boost
+  product      String   @db.VarChar(16) // 1month | 3month
+  quantity     Int
+  unitPriceEur Float
+  totalEur     Float
+  tokensEnc    String   @db.Text
+  createdBy    String   @db.VarChar(32) // Discord ID của chủ shop
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// KHO TOKEN thống nhất của tool Boost (dash → Boost Discord, tab
+// "Kho token", lib veyra-vault): mỗi token shop đang có là 1 dòng,
+// gộp 2 nguồn — ORDER (mua qua tab "Mua token", thuộc đơn Veyra:
+// orderRef = số đơn, boost qua API Veyra bằng field order được) và
+// UPLOAD (chủ shop tải lên tay — KHÔNG thuộc đơn Veyra nào nên API
+// boost của Veyra không nhận, chỉ để bán/giao khách). tokenEnc mã
+// hoá AES-256-GCM qua secret-box (tiền tố "enc:") như mọi secret
+// khác; tokenHash = SHA-256 hex của token thô để CHỐNG TRÙNG ở
+// tầng DB (unique) mà không cần giải mã khi kiểm tra. status là SỔ
+// THEO DÕI PHÍA MÌNH (AVAILABLE | USED — đánh dấu USED khi boost
+// bằng đơn kho hoàn tất); nguồn chốt thật vẫn là Veyra.
+model VaultToken {
+  id        Int       @id @default(autoincrement())
+  source    String    @db.VarChar(16) // ORDER | UPLOAD
+  orderRef  String?   @db.VarChar(64) // số đơn Veyra khi source=ORDER
+  product   String?   @db.VarChar(16) // 1month | 3month (null = chưa rõ gói)
+  tokenEnc  String    @db.Text
+  tokenHash String    @unique @db.Char(64)
+  status    String    @default("AVAILABLE") @db.VarChar(16) // AVAILABLE | USED
+  note      String?   @db.Text
+  createdBy String    @db.VarChar(32) // Discord ID của chủ shop
+  createdAt DateTime  @default(now())
+  usedAt    DateTime?
+
+  @@index([source, status])
+  @@index([orderRef, status])
+  @@index([createdAt])
+}
+
+// Gói BOOST bán cho khách trên WEB (Tín lệnh 2026-12-01: tách riêng
+// 3 mục cấu giá — Boost TỰ ĐẶT GIÁ từng gói như Premium, fulfil qua
+// API Veyra). Quản lý gói CHỈ ở /tinklh (dash chủ sở hữu), không
+// còn ở admin thường. boosts = số boost của gói (chẵn 2..200, mỗi
+// token Veyra = 2 boost); months = hạn token cần dùng (1|3) — quyết
+// định nguồn token Veyra "1month"/"3month" khi fulfil.
+model PuniBoostPackage {
+  id        Int      @id @default(autoincrement())
+  name      String   @db.VarChar(100)
+  boosts    Int
+  months    Int
+  priceVnd  Int
+  active    Boolean  @default(true)
+  sort      Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orders PuniBoostOrder[]
+
+  @@index([active, sort])
+}
+
+// Đơn BOOST của khách mua trên WEB (một lõi với shop web nhưng KHÔNG
+// nằm trong DB puni_store của bot: đơn boost không có kho StockItem
+// — fulfil bằng API Veyra phía web). Mã đơn BST<100000+id> — namespace
+// riêng, webhook cổng (SePay/BNT Pay của bot) rẽ nhánh theo tiền tố
+// này TRƯỚC khi khớp đơn PUNI của bot. Thanh toán trực tiếp từng đơn
+// qua ĐÚNG cổng duy nhất (cấu hình đọc từ DB puni_store như đơn web
+// thường). Trạng thái fulfil: PAID -> FULFILLING -> FULFILLED;
+// lỗi/không chắc chắn -> FAILED_PENDING (đã thu tiền, chờ chủ shop
+// xử lý tay — TUYỆT ĐỐI không báo giao khi chưa boost thật, không
+// tự boost lại chunk chưa rõ kết quả). chunksJson = sổ chunk Veyra
+// (mỗi chunk: nguồn order/buy + số boost + veyraId + trạng thái) để
+// fulfil tiếp nối được mà không boost trùng.
+model PuniBoostOrder {
+  id          Int      @id @default(autoincrement())
+  code        String   @unique @db.VarChar(24)
+  discordId   String   @db.VarChar(32)
+  username    String   @db.VarChar(100)
+  packageId   Int
+  package     PuniBoostPackage @relation(fields: [packageId], references: [id])
+  packageName String   @db.VarChar(100)
+  boosts      Int
+  months      Int
+  priceVnd    Int
+  invite      String   @db.VarChar(200)
+  payMethod   String   @db.VarChar(16) // SEPAY | BNTPAY
+  payMeta     String?  @db.Text
+  paymentRef  String?  @db.VarChar(120)
+  status      String   @default("AWAITING_PAYMENT") @db.VarChar(24)
+  chunksJson  String?  @db.Text
+  error       String?  @db.Text
+  expiresAt   DateTime?
+  paidAt      DateTime?
+  fulfilledAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([discordId, createdAt])
+  @@index([status, createdAt])
+}

@@ -8,7 +8,9 @@ import {
 } from "./actions";
 import { boostPriceFromBase, getPuniBoostBasePrices } from "@/lib/puni-boost";
 import { PUNI_BOOST_PRODUCT_SLUG } from "@/lib/puni-store-db";
-import { parseCustomFieldDefs } from "@/lib/custom-fields";
+import { parseCustomFieldDefs, CUSTOM_FIELD_TYPES } from "@/lib/custom-fields";
+import { CustomFieldsBuilder } from "./custom-fields-builder";
+import { RichTextEditor } from "@/components/rich-editor";
 
 export const dynamic = "force-dynamic";
 
@@ -170,7 +172,7 @@ export default async function GoiPage({
                             {defs.length === 0
                               ? <span style={{ color: "var(--muted)" }}>—</span>
                               : defs.map((f) => (
-                                <span key={f.label} className={`tag ${f.required ? "amber" : ""}`} style={{ marginRight: 4 }}>{f.label}{f.required ? " *" : ""}</span>
+                                <span key={f.label} className={`tag ${f.required ? "amber" : ""}`} style={{ marginRight: 4 }} title={CUSTOM_FIELD_TYPES.find((t) => t.value === f.type)?.label || f.type}>{f.label}{f.required ? " *" : ""}</span>
                               ))}
                           </td>
                           <td>
@@ -187,7 +189,12 @@ export default async function GoiPage({
                               <div className="min-w-36 flex-1"><label className={labelCls}>Tên gói (gồm thời hạn, vd: 1 tháng)</label><input name="name" defaultValue={v.name} className={inputCls} /></div>
                               <div className="w-36"><label className={labelCls}>Giá (VNĐ)</label><input name="price" type="number" min={0} step={1} defaultValue={v.price} className={inputCls} /></div>
                               <button className={btnPrimary}>Lưu gói</button>
-                              <div className="w-full"><label className={labelCls}>Trường tuỳ chỉnh khách phải cung cấp (ngăn bằng dấu ; — thêm * ở cuối tên trường = bắt buộc; để trống = gói không hỏi gì)</label><input name="customFieldsSpec" defaultValue={defs.map((f) => (f.required ? `${f.label} *` : f.label)).join("; ")} className={inputCls} placeholder="Ví dụ: Email nâng cấp *; Tên tài khoản *" /></div>
+                              <CustomFieldsBuilder initial={defs} />
+                              <div style={{ flexBasis: "100%" }}>
+                                <label className={labelCls}>Thông tin gói</label>
+                                <RichTextEditor name="detail" defaultValue={v.detail ?? ""} minHeight={110} />
+                                <p style={{ margin: "4px 0 0", fontSize: 11, lineHeight: 1.45, color: "var(--muted, #8a94a6)" }}>Thông tin riêng của gói này, hiện ở card dropdown &quot;Thông tin gói&quot; trên trang sản phẩm khi khách chọn gói. Để trống = không hiện card cho gói này.</p>
+                              </div>
                             </form>
                           </td>
                         </tr>,
@@ -203,7 +210,12 @@ export default async function GoiPage({
                   <div className="min-w-36 flex-1"><label className={labelCls}>Tên gói mới</label><input name="name" required className={inputCls} placeholder="Ví dụ: 1 tháng" /></div>
                   <div className="w-36"><label className={labelCls}>Giá (VNĐ)</label><input name="price" type="number" min={0} step={1} required className={inputCls} /></div>
                   <button className={btnPrimary}>Thêm gói</button>
-                  <div className="w-full"><label className={labelCls}>Trường tuỳ chỉnh (tuỳ chọn — ngăn bằng dấu ; — * ở cuối = bắt buộc)</label><input name="customFieldsSpec" className={inputCls} placeholder="Ví dụ: Email nâng cấp *; Tên tài khoản *" /></div>
+                  <CustomFieldsBuilder initial={[]} />
+                  <div style={{ flexBasis: "100%" }}>
+                    <label className={labelCls}>Thông tin gói</label>
+                    <RichTextEditor name="detail" defaultValue="" minHeight={110} />
+                    <p style={{ margin: "4px 0 0", fontSize: 11, lineHeight: 1.45, color: "var(--muted, #8a94a6)" }}>Thông tin riêng của gói này, hiện ở card dropdown &quot;Thông tin gói&quot; trên trang sản phẩm khi khách chọn gói. Để trống = không hiện card cho gói này.</p>
+                  </div>
                 </form>
               </div>
             </div>

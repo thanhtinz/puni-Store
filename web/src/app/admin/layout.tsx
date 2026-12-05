@@ -70,7 +70,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         { href: "/admin/ticket", label: L("Ticket hỗ trợ"), icon: "ticket", badge: ticketOpen } as any,
       ],
     } as any,
-    // Khu Discord (CheapCord) trong admin ĐÃ GỠ 2026-11-28 cùng nguồn —
+    // Khu Discord (nguồn decor đời đầu) trong admin ĐÃ GỠ 2026-11-28 cùng nguồn —
     // quản lý Trang trí Discord nay ở Mini App admin.
     {
       group: "Tài chính", icon: "wallet",

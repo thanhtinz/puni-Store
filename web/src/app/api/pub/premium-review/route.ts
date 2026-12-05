@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
-import { submitPremiumReview, PremiumReviewError } from "@/lib/premium-review";
+import { resolvePremiumReviewIdentity, submitPremiumReview, PremiumReviewError } from "@/lib/premium-review";
 
 export const dynamic = "force-dynamic";
 
@@ -15,18 +14,29 @@ export const dynamic = "force-dynamic";
  * imageUrl? }. Chưa đăng nhập -> 401 (form chỉ hiện cảnh báo,
  * không tới được đây khi chưa đủ điều kiện — đây là lớp chặn
  * thứ hai ở server).
+ * CỔNG PHIÊN (sửa 2026-12-05, cùng gốc rễ với form):
+ * resolvePremiumReviewIdentity — phiên dashboard HOẶC phiên
+ * CỬA WEB (activity_session via="web"), cùng nguồn sự thật
+ * với header. Trước đây route chỉ nhận phiên dashboard ->
+ * khách cửa web đủ điều kiện vẫn bị 401 khi nộp.
  */
 export async function POST(req: NextRequest) {
-  const session = await getSession().catch(() => null);
-  if (!session) {
+  const identity = await resolvePremiumReviewIdentity();
+  if (!identity.loggedIn) {
     return NextResponse.json({ ok: false, error: "Bạn cần đăng nhập để đánh giá." }, { status: 401 });
+  }
+  if (identity.userId == null) {
+    /* Đã đăng nhập cửa web nhưng chưa từng có bản ghi người
+     * mua -> chắc chắn chưa mua sản phẩm nào: chặn fail-closed
+     * bằng ĐÚNG câu lỗi của luật nộp trong lib. */
+    return NextResponse.json({ ok: false, error: "Chỉ khách đã mua sản phẩm mới được đánh giá" }, { status: 400 });
   }
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") {
     return NextResponse.json({ ok: false, error: "Dữ liệu không hợp lệ." }, { status: 400 });
   }
   try {
-    const saved = await submitPremiumReview(session.id, {
+    const saved = await submitPremiumReview(identity.userId, {
       slug: String((body as any).slug || ""),
       rating: (body as any).rating,
       content: (body as any).content,

@@ -584,7 +584,7 @@ async function main() {
   check("9a isCollectionCategorySlug: cc-/ss- = bộ sưu tập, slug thường = danh mục shop",
     isCollectionCategorySlug("cc-avatar-decoration") === true && isCollectionCategorySlug("ss-profile-effects") === true
     && isCollectionCategorySlug("lam-viec") === false && isCollectionCategorySlug(null) === false && isCollectionCategorySlug("") === false);
-  check("9b collectionSourceLabel theo tiền tố", collectionSourceLabel("cc-x") === "CheapCord" && collectionSourceLabel("ss-x") === "SubSavr");
+  check("9b collectionSourceLabel theo tiền tố", collectionSourceLabel("cc-x") === "SubSavr" && collectionSourceLabel("ss-x") === "SubSavr");
   const colCc = await prisma.premiumCategory.create({ data: { name: "ActAdm Collection", slug: "cc-actadm-col", sort: 3, active: true } });
   const colSs = await prisma.premiumCategory.create({ data: { name: "ActAdm SS Collection", slug: "ss-actadm-col", sort: 4, active: true } });
   const decorCol = await prisma.premiumProduct.create({
@@ -600,7 +600,7 @@ async function main() {
   const cols = await listActivityCollections();
   const colCcRow = cols.find((c) => c.id === colCc.id);
   const colSsRow = cols.find((c) => c.id === colSs.id);
-  check("9d listActivityCollections: chỉ liệt kê bộ sưu tập ss- (SubSavr); bộ cc- của nguồn CheapCord đã gỡ KHÔNG còn liệt kê",
+  check("9d listActivityCollections: chỉ liệt kê bộ sưu tập ss- (SubSavr); bộ cc- của nguồn nguồn decor đời đầu đã gỡ KHÔNG còn liệt kê",
     !colCcRow && !!colSsRow && colSsRow.source === "SubSavr"
     && colSsRow.productCount === 0 && colSsRow.activeProductCount === 0,
     cols.filter((c) => c.id === colCc.id || c.id === colSs.id));

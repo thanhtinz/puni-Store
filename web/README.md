@@ -11,10 +11,12 @@ Website bán sản phẩm số của Puni Store. Bản chạy thật: https://pu
   (store.puni.bot giữ tương thích Mini App/API/webhook).
 - Quản trị hợp nhất tại `/tinklh` (cả web và bot Discord bán hàng).
 
+Phát triển bởi thanhtinz.
+
 ## Kỹ thuật
 
 - Next.js + Prisma + PostgreSQL. Trên VPS chạy bằng systemd service `smmv2`
   ở thư mục `/opt/smmv2` (tên kỹ thuật `smmv2` giữ nguyên để tương thích
   đường nâng cấp của các bản đã cài).
-- Bot Discord bán hàng là repo riêng: `thanhtinz/puni-Store`.
+- Bot Discord bán hàng nằm cùng repo `thanhtinz/puni-Store` (bot ở gốc repo, web ở thư mục `web/`).
 - Bộ cài VPS một lệnh: xem `deploy/README.md`.

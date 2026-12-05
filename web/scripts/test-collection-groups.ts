@@ -5,7 +5,7 @@ import "./test-bootstrap";
  * mới hiện sản phẩm). Kiểm buildCollectionGroups: gom đúng theo
  * PremiumCategory của sản phẩm nguồn, chỉ tính biến thể
  * providerGroup "subsavr" đang bật (nguồn duy nhất còn lại sau khi
- * gỡ CheapCord 2026-11-28; chỉ hiện khi subsavr_enabled BẬT),
+ * gỡ nguồn decor đời đầu 2026-11-28; chỉ hiện khi subsavr_enabled BẬT),
  * min = giá rẻ nhất, sắp xếp nhiều sản phẩm trước.
  * Chạy: npx tsx scripts/test-collection-groups.ts
  */

@@ -11,7 +11,7 @@ lấy từ locale vi của catalog Discord). Bộ sưu tập: collections[].name
 là tên Việt hiển thị, collections[].en là tên Anh (rỗng ở 2 bộ
 franchise — khi đó tên Việt == tên Anh). Dataset categories khoá
 theo SKU bộ (collections[].id) + categorySkuByEnName để tool khớp
-nối những bộ cầu harvest CheapCord bỏ sót. 3 SKU bị site gộp biến
+nối những bộ cầu harvest nguồn decor đời đầu bỏ sót. 3 SKU bị site gộp biến
 thể (EXCLUDE_SKUS) bị loại khỏi CẢ vi: `n` của chúng cũng mất màu
 ("Ngai Vàng của Hades" cho cả Đỏ lẫn Xanh) — phần đó để Gemini
 điền theo tên nguồn đầy đủ.

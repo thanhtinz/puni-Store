@@ -129,6 +129,91 @@ async function main(): Promise<void> {
   const d3 = await lib.getPuniOrder("PUNI990001", false);
   check("sau khi bot thu đủ: awaiting=false", !!d3?.customInfo && d3.customInfo.awaiting === false);
 
+  // ---- LOẠI TRƯỜNG (Tín lệnh 2026-12-05 12:15): defs có type
+  // + options + placeholder; tương thích ngược defs cũ ----
+  const oldDefs = cf.parseCustomFieldDefs(JSON.stringify([{ label: "Trường cũ", required: true }]));
+  check("tương thích ngược: defs cũ -> type text, options rỗng",
+    oldDefs.length === 1 && oldDefs[0].type === "text" && oldDefs[0].options.length === 0 && oldDefs[0].placeholder === "");
+
+  let noOptErr = "";
+  try {
+    await lib.savePuniVariant({ productId: prod.id, name: "Gói lỗi", priceVnd: "1000", active: true, customFields: [{ label: "Chọn gói", required: true, type: "select", options: [] }] });
+  } catch (e) { noOptErr = e instanceof Error ? e.message : String(e); }
+  check("validate: trường chọn không có lựa chọn -> lỗi", /cần ít nhất 1 lựa chọn/.test(noOptErr), noOptErr);
+
+  let badTypeErr = "";
+  try {
+    await lib.savePuniVariant({ productId: prod.id, name: "Gói lỗi 2", priceVnd: "1000", active: true, customFields: [{ label: "X", required: false, type: "file" }] });
+  } catch (e) { badTypeErr = e instanceof Error ? e.message : String(e); }
+  check("validate: loại trường lạ -> lỗi", /không hợp lệ/.test(badTypeErr), badTypeErr);
+
+  const typed = await lib.savePuniVariant({
+    productId: prod.id, name: "Gói có loại trường", priceVnd: "20000", active: true,
+    customFields: [
+      { label: "Email nâng cấp", required: true, type: "text", placeholder: "Nhập email tài khoản" },
+      { label: "Loại tài khoản", required: true, type: "select", options: ["Cá nhân", "Gia đình"] },
+      { label: "Số tháng cộng thêm", required: true, type: "number" },
+      { label: "Dịch vụ kèm theo", required: false, type: "multiselect", options: ["Hulu", "Disney+", "HBO"] },
+      { label: "Ghi chú dài", required: false, type: "textarea", placeholder: "Ghi chú thêm cho shop" },
+    ],
+  });
+  for (let i = 0; i < 4; i++) {
+    await pool.query(`INSERT INTO "StockItem" (id, "variantId", "dataEnc", status, "createdAt", "updatedAt") VALUES (gen_random_uuid()::text, $1, 'dummy', 'AVAILABLE', now(), now())`, [typed.id]);
+  }
+  const catalog2 = await lib.listPuniCatalog();
+  const tRow = catalog2.variants.find((v) => v.id === typed.id);
+  check("listPuniCatalog trả defs có type + options + placeholder",
+    !!tRow && tRow.customFields.length === 5
+    && tRow.customFields[0].type === "text" && tRow.customFields[0].placeholder === "Nhập email tài khoản"
+    && tRow.customFields[1].type === "select" && tRow.customFields[1].options.join("|") === "Cá nhân|Gia đình"
+    && tRow.customFields[2].type === "number"
+    && tRow.customFields[3].type === "multiselect" && tRow.customFields[3].options.length === 3
+    && tRow.customFields[4].type === "textarea");
+
+  // Chọn SAI lựa chọn -> coi như chưa điền -> chặn MISSING_INFO
+  let badChoiceErr = "";
+  try {
+    await lib.createPuniWebOrder({
+      ...buyer, variantId: typed.id, quantity: 1,
+      custom: { "Email nâng cấp": "a@b.c", "Loại tài khoản": "Doanh nghiệp", "Số tháng cộng thêm": "2" },
+    });
+  } catch (e) { badChoiceErr = e instanceof Error ? e.message : String(e); }
+  check("chọn ngoài danh sách -> chặn tạo đơn (thiếu trường chọn)", /Thiếu thông tin bắt buộc: Loại tài khoản/.test(badChoiceErr), badChoiceErr);
+
+  // Số không phải số -> chặn
+  let badNumErr = "";
+  try {
+    await lib.createPuniWebOrder({
+      ...buyer, variantId: typed.id, quantity: 1,
+      custom: { "Email nâng cấp": "a@b.c", "Loại tài khoản": "Cá nhân", "Số tháng cộng thêm": "hai" },
+    });
+  } catch (e) { badNumErr = e instanceof Error ? e.message : String(e); }
+  check("trường số nhập chữ -> chặn tạo đơn", /Thiếu thông tin bắt buộc: Số tháng cộng thêm/.test(badNumErr), badNumErr);
+
+  // Đủ + chuẩn hoá: chọn gõ không dấu -> lưu đúng văn lựa chọn;
+  // chọn nhiều có lẫn lựa chọn lạ -> chỉ giữ lựa chọn hợp lệ,
+  // nối ", " theo thứ tự đã khai.
+  const r3 = await lib.createPuniWebOrder({
+    ...buyer, variantId: typed.id, quantity: 1,
+    custom: {
+      "Email nâng cấp": "a@b.c",
+      "Loại tài khoản": "ca nhan",
+      "Số tháng cộng thêm": "3",
+      "Dịch vụ kèm theo": "HBO, Netflix, Hulu",
+      "Ghi chú dài": "giao nhanh giúp em",
+    },
+  });
+  const row3 = (await pool.query(`SELECT "customData", "infoCompletedAt" FROM "Order" WHERE code=$1`, [r3.orderCode])).rows[0];
+  const data3 = cf.parseCustomData(row3.customData);
+  check("chọn một: lưu đúng văn lựa chọn đã khai", data3["Loại tài khoản"] === "Cá nhân", data3["Loại tài khoản"]);
+  check("chọn nhiều: chỉ giữ lựa chọn hợp lệ, đúng thứ tự khai", data3["Dịch vụ kèm theo"] === "Hulu, HBO", data3["Dịch vụ kèm theo"]);
+  check("trường số + đoạn văn lưu nguyên", data3["Số tháng cộng thêm"] === "3" && data3["Ghi chú dài"] === "giao nhanh giúp em");
+  check("đơn typed đủ trường: infoCompletedAt đã chốt", !!row3.infoCompletedAt);
+
+  // sanitize thuần: chọn nhiều dạng mảng cũng nhận
+  const sMulti = cf.sanitizeCustomData(tRow!.customFields, { "Dịch vụ kèm theo": ["Disney+", "Hulu"] });
+  check("sanitize: chọn nhiều dạng mảng -> nối theo thứ tự khai", sMulti["Dịch vụ kèm theo"] === "Hulu, Disney+", sMulti["Dịch vụ kèm theo"]);
+
   console.log(`\ntest-order-custom-info: ${pass} PASS / ${fail} FAIL`);
   await pool.end();
   if (fail > 0) process.exit(1);

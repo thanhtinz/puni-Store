@@ -47,10 +47,12 @@ function fail(e: unknown, page: string): never {
 
 // ---------- Gói sản phẩm (không phải decor) ----------
 
-/** Spec trường tuỳ chỉnh trên form gói: các trường ngăn bằng
- *  ";" hoặc xuống dòng; trường có dấu "*" ở cuối (hoặc "(bắt
- *  buộc)") là BẮT BUỘC. validateCustomFieldDefs kiểm lại chặt
- *  trước khi lưu. */
+/** Spec trường tuỳ chỉnh DẠNG CŨ trên form gói (trước trình
+ *  dựng 2026-12-05): các trường ngăn bằng ";" hoặc xuống dòng;
+ *  trường có dấu "*" ở cuối (hoặc "(bắt buộc)") là BẮT BUỘC.
+ *  Chỉ còn là đường lui khi form không gửi customFieldsJson —
+ *  trình dựng hiện tại luôn gửi JSON. validateCustomFieldDefs
+ *  kiểm lại chặt trước khi lưu. */
 function parseFieldsSpec(spec: string): { label: string; required: boolean }[] {
   return spec
     .split(/[;\n]/)
@@ -67,9 +69,10 @@ function parseFieldsSpec(spec: string): { label: string; required: boolean }[] {
 /** Lưu gói web Premium: tên + giá + TRƯỜNG TUỲ CHỈNH (Tín lệnh
  *  2026-12-04 20:32 — mục gói web trước đây chỉ sửa được giá,
  *  thiếu hẳn ô khai trường như gói catalog). Có id = sửa gói,
- *  không id = tạo gói mới cho productId. Trường tuỳ chỉnh nhập
- *  dạng spec ngăn ";" (parseFieldsSpec như gói bot) rồi validate
- *  chặt bằng validateCustomFieldDefs trước khi lưu JSON vào
+ *  không id = tạo gói mới cho productId. Trường tuỳ chỉnh khai
+ *  bằng TRÌNH DỰNG (2026-12-05: nút thêm trường + chọn loại +
+ *  nội dung/lựa chọn) gửi customFieldsJson, validate chặt
+ *  bằng validateCustomFieldDefs trước khi lưu JSON vào
  *  PremiumVariant.customFields. */
 export async function saveWebVariantAction(formData: FormData) {
   const session = await superSession();
@@ -82,14 +85,31 @@ export async function saveWebVariantAction(formData: FormData) {
     if (!name) throw new Error("Tên gói không được trống.");
     if (name.length > 100) throw new Error("Tên gói tối đa 100 ký tự.");
     if (!Number.isSafeInteger(price) || price < 0) throw new Error("Giá phải là số VNĐ nguyên ≥ 0.");
-    const checked = validateCustomFieldDefs(parseFieldsSpec(dashStr(formData, "customFieldsSpec")));
+    /* TRÌNH DỰNG TRƯỜNG (Tín lệnh 2026-12-05 12:15): form
+     * gửi "customFieldsJson" = JSON [{label, required, type,
+     * options, placeholder}] từ CustomFieldsBuilder — đọc
+     * đường này trước; chỉ khi form KHÔNG gửi mới lùi về spec
+     * chữ ngăn ";" cũ (parseFieldsSpec). Cả hai đường đều qua
+     * validateCustomFieldDefs chặt trước khi lưu. */
+    const fieldsJson = formData.get("customFieldsJson");
+    const checked = typeof fieldsJson === "string"
+      ? validateCustomFieldDefs(fieldsJson)
+      : validateCustomFieldDefs(parseFieldsSpec(dashStr(formData, "customFieldsSpec")));
     if (!checked.ok) throw new Error(checked.error);
     const customFields = checked.defs.length ? JSON.stringify(checked.defs) : null;
+    /* THÔNG TIN GÓI RIÊNG của gói (Tín lệnh 2026-12-05
+     * 13:56): HTML từ RichTextEditor ở form gói — hiện ở
+     * card dropdown "Thông tin gói" trên trang sản phẩm khi
+     * khách chọn đúng gói này. Xoá trắng = null = KHÔNG hiện
+     * card. Trần 30.000 ký tự chống lạm dụng. */
+    const detailRaw = dashStr(formData, "detail");
+    if (detailRaw.length > 30000) throw new Error("Thông tin gói quá dài (tối đa 30.000 ký tự).");
+    const detail = detailRaw.trim() ? detailRaw : null;
     if (id > 0) {
       const v = await prisma.premiumVariant.findUnique({ where: { id }, include: { product: { select: { providerId: true } } } });
       if (!v) throw new Error("Không tìm thấy gói.");
       if (v.product.providerId != null) throw new Error("Gói decor tính giá theo % markup ở Nguồn cung cấp, không sửa tay ở đây.");
-      await prisma.premiumVariant.update({ where: { id }, data: { name, price, customFields } });
+      await prisma.premiumVariant.update({ where: { id }, data: { name, price, customFields, detail } });
       await dashAudit(session, "dash.product.web_variant_save", "product", String(id),
         `Lưu gói web "${name}" giá ${price}đ, ${checked.defs.length} trường tuỳ chỉnh`);
       dashBack(back, "msg", "Đã lưu gói.");
@@ -98,7 +118,7 @@ export async function saveWebVariantAction(formData: FormData) {
     const p = await prisma.premiumProduct.findUnique({ where: { id: productId }, select: { providerId: true } });
     if (!p) throw new Error("Không tìm thấy sản phẩm.");
     if (p.providerId != null) throw new Error("Gói decor tính giá theo % markup ở Nguồn cung cấp, không thêm tay ở đây.");
-    const created = await prisma.premiumVariant.create({ data: { productId, name, price, customFields } });
+    const created = await prisma.premiumVariant.create({ data: { productId, name, price, customFields, detail } });
     await dashAudit(session, "dash.product.web_variant_save", "product", String(created.id),
       `Thêm gói web "${name}" giá ${price}đ cho sản phẩm #${productId}, ${checked.defs.length} trường tuỳ chỉnh`);
     dashBack(back, "msg", "Đã thêm gói.");

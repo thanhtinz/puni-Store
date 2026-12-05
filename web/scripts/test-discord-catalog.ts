@@ -58,7 +58,7 @@ async function main() {
     // gamekeys / giftcards — kể cả đang active — KHÔNG bao giờ xuất
     // hiện trong catalog bot/Mini App: không có nhóm của chúng, không
     // lọt vào bất kỳ nhóm nào khác; catalog chỉ còn premium (+ subsavr
-    // khi công tắc bật — CheapCord đã gỡ hẳn 2026-11-28).
+    // khi công tắc bật — nguồn decor đời đầu đã gỡ hẳn 2026-11-28).
     const zzIds: number[] = [];
     let zzProviderId = 0;
     try {

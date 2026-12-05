@@ -273,7 +273,7 @@ model PremiumCategory {
   // trống = theo mặc định toàn web. Cùng chuẩn độ dài với PremiumProduct.
   metaTitle       String? @db.VarChar(255)
   metaDescription String? @db.VarChar(320)
-  // Ảnh bìa CHÍNH THỨC của bộ sưu tập (chỉ CheapCord dùng): API không trả
+  // Ảnh bìa CHÍNH THỨC của bộ sưu tập (chỉ nguồn decor đời đầu dùng): API không trả
   // ảnh bộ sưu tập nên đồng bộ lấy URL bìa Discord chính chủ (cdn.discordapp.com)
   // từ trang bộ sưu tập công khai; trống = banner chỉ hiện nền + tên, KHÔNG
   // thay bằng ảnh khác (lệnh Tín 2026-11-17 tối).
@@ -310,7 +310,7 @@ model PremiumProduct {
   providerKind     String?  @db.VarChar(40) // kiểu thực hiện phía NCC (FZR manual-services: category.kind, vd "replenishment") — dữ liệu thật từ API, hiện ở chip loại giao trên thẻ + trang mua
   buyNote     String?  @db.Text // hướng dẫn riêng của sản phẩm, hiện trong hộp phía trên form mua (kiểu thatim) — Text vì admin dán cả văn bản miễn trừ dài (bản cũ VarChar(500) cắt mất chữ, Tín báo 2026-11-14)
   imageUrl    String?  @db.VarChar(500) // ảnh sản phẩm hiện ở trang chi tiết
-  animUrl     String?  @db.VarChar(500) // ảnh ĐỘNG tự ghép cho profile effect CheapCord (poster + lớp APNG lặp → WebP, scripts/gen-cc-fx-anim.py) — đồng bộ KHÔNG ghi đè; cc-store ưu tiên dùng thay imageUrl khi có
+  animUrl     String?  @db.VarChar(500) // ảnh ĐỘNG tự ghép cho profile effect nguồn decor đời đầu (poster + lớp APNG lặp → WebP, scripts/gen-cc-fx-anim.py) — đồng bộ KHÔNG ghi đè; cc-store ưu tiên dùng thay imageUrl khi có
   fxLayers    String?  @db.Text // JSON lớp hiệu ứng hồ sơ NGUYÊN BẢN của nguồn (SubSavr: tra published-listings theo SKU — effects[] APNG + reducedMotionSrc, xem lib/subsavr ssListingAssets); chỉ sync SubSavr ghi cho Profile Effect, hiển thị render từng lớp nguyên URL, KHÔNG tự ghép/thay thế
   logoUrl     String?  @db.VarChar(500) // ảnh logo vuông của sản phẩm — hiện ở thẻ trang chủ + danh sách đơn (lệnh Tín 2026-11-14)
   metaTitle       String?  @db.VarChar(255) // SEO: tiêu đề tuỳ chỉnh (trống = tự động theo tên sản phẩm)
@@ -355,7 +355,7 @@ model PremiumVariant {
   providerStock Int? // tồn kho PHÍA NCC báo (FZR gamekeys: keys[].stock theo từng edition) — chỉ hiện + suy "hết hàng" ở khu Game Key; KHÔNG phải nắp kho của shop (stockQty) và không bị trừ khi đặt (NCC tự thực thi lúc gọi order)
   minOrderQty  Int? // số lượng mua TỐI THIỂU mỗi đơn phía NCC (FZR gamekeys keys[] + giftcards offers: min_order_quantity) — createPremiumOrder chặn trước khi gọi NCC; null = không giới hạn
   maxOrderQty  Int? // số lượng mua TỐI ĐA mỗi đơn phía NCC (max_order_quantity) — như trên; null = không giới hạn
-  compareAtPrice Int? // giá so sánh hiển thị phía khách (CheapCord: giá bán lẻ trên Discord, discord_price_usd quy cent) — chỉ để hiện giá gạch + % tiết kiệm, KHÔNG dùng tính tiền
+  compareAtPrice Int? // giá so sánh hiển thị phía khách (nguồn decor đời đầu: giá bán lẻ trên Discord, discord_price_usd quy cent) — chỉ để hiện giá gạch + % tiết kiệm, KHÔNG dùng tính tiền
   imageUrl    String?        @db.VarChar(500) // ảnh riêng của TỪNG GÓI (Eris: ảnh gói phía NCC trả trong catalog) — trang mua hiện cạnh tên gói; trống thì lùi về ảnh bìa sản phẩm
   providerNote String?       @db.Text // ghi chú theo GÓI phía NCC (FZR manual-services offers: note_product; ThaTim: note của option) — chỉ để hiện ở trang mua
   detail      String?        @db.Text
