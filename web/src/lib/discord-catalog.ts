@@ -30,8 +30,8 @@ export const CATALOG_GROUP_ORDER = [
 
 /** Nhãn nhóm phía KHÁCH trong bot: tuyệt đối không lộ tên nguồn —
  *  nhóm subsavr hiện là "Trang trí Discord" (GROUP_LABELS giữ tên
- *  nguồn chỉ để dùng trong báo cáo admin). CheapCord đã gỡ hẳn
- *  2026-11-28 — nhóm "cheapcord" không còn vào catalog nữa. */
+ *  nguồn chỉ để dùng trong báo cáo admin). nguồn decor đời đầu đã gỡ hẳn
+ *  2026-11-28 — nhóm của nguồn đời đầu không còn vào catalog nữa. */
 const catalogLabel = (key: string): string =>
   key === "subsavr" ? "Trang trí Discord" : (GROUP_LABELS[key] || key);
 
@@ -135,7 +135,7 @@ export async function buildCatalogGroups(): Promise<CatalogGroup[]> {
  *  collection thì theo loại vật phẩm). Bấm vào một bộ sưu tập mới hiện
  *  danh sách sản phẩm của nó. Key nhóm dạng "ss:<categoryId>" để phân
  *  biệt với nhóm danh mục thường. Nguồn hiện tại chỉ còn SubSavr
- *  (CheapCord đã gỡ 2026-11-28) và chỉ hiện khi subsavr_enabled BẬT —
+ *  (nguồn decor đời đầu đã gỡ 2026-11-28) và chỉ hiện khi subsavr_enabled BẬT —
  *  tắt thì danh sách rỗng.
  *  Sắp xếp: bộ sưu tập nhiều sản phẩm lên trước, rồi theo tên. */
 export async function buildCollectionGroups(): Promise<CatalogGroup[]> {

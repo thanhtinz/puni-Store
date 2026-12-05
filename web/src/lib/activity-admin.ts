@@ -226,7 +226,7 @@ function strOrNull(v: unknown, max?: number): string | null {
  *    mục này); sản phẩm Premium tay gán vào qua categoryId — đúng
  *    như Admin Shop vẫn làm.
  *  - BỘ SƯU TẬP: nhóm sản phẩm THEO NGUỒN của khu Trang trí — do
- *    đồng bộ nguồn tạo và quản (cheapcord-sync đặt slug "cc-",
+ *    đồng bộ nguồn tạo và quản (đồng bộ nguồn đời đầu đặt slug "cc-",
  *    subsavr-sync đặt slug "ss-"; đồng bộ tìm danh mục theo TÊN
  *    collection của nguồn, ghi sort + banner). Nhóm bộ sưu tập
  *    dựng bởi buildCollectionGroups (khoá "cc:<categoryId>"/
@@ -234,7 +234,7 @@ function strOrNull(v: unknown, max?: number): string | null {
  *    sửa tên/tắt ở đây sẽ đánh nhau với đồng bộ (đổi tên → lượt đồng
  *    bộ sau không tìm thấy theo tên cũ, tạo bản sao mới và kéo sản
  *    phẩm sang). Admin Shop đã tách đúng từ 2026-11-18 (trang
- *    CheapCord gọi các dòng này là "Bộ sưu tập", chỉ tra cứu; trang
+ *    nguồn decor đời đầu gọi các dòng này là "Bộ sưu tập", chỉ tra cứu; trang
  *    Premium chỉ hiện danh mục của Premium).
  * Nhận diện bộ sưu tập = tiền tố slug do 2 driver đồng bộ đặt.
  * Đo production 2026-11-28: 103 danh mục = 96 bộ sưu tập "cc-…"
@@ -249,10 +249,12 @@ export function isCollectionCategorySlug(slug: string | null | undefined): boole
   return typeof slug === "string" && COLLECTION_SLUG_PREFIXES.some((p) => slug.startsWith(p));
 }
 
-/** Nguồn của bộ sưu tập, suy từ tiền tố slug do đồng bộ đặt. */
+/** Nguồn của bộ sưu tập, suy từ tiền tố slug do đồng bộ đặt.
+ *  Mọi bộ sưu tập hiện do đồng bộ SubSavr quản (tra theo TÊN); tiền
+ *  tố "cc-" là slug đời đầu và đã đổi toàn bộ sang "ss-" ngày
+ *  2026-12-05 — gặp lại "cc-" sót cũng vẫn là nguồn SubSavr. */
 export function collectionSourceLabel(slug: string): string {
-  if (slug.startsWith("ss-")) return "SubSavr";
-  if (slug.startsWith("cc-")) return "CheapCord";
+  if (slug.startsWith("ss-") || slug.startsWith("cc-")) return "SubSavr";
   return "Nguồn";
 }
 
@@ -283,10 +285,10 @@ export async function listActivityCategories() {
   }));
 }
 
-/** BỘ SƯU TẬP TỪ NGUỒN (chỉ xem): các dòng danh mục do đồng bộ nguồn
- *  tạo (slug ss- — chỉ còn SubSavr; bộ sưu tập "cc-" của CheapCord đã
- *  gỡ hẳn 2026-11-28 nên không liệt kê nữa, dữ liệu cũ giữ trong DB
- *  cho đối soát), kèm số sản phẩm Trang trí (tổng + đang bán).
+/** BỘ SƯU TẬP TỪ NGUỒN (chỉ xem): các dòng danh mục do đồng bộ
+ *  SubSavr tạo/quản (slug ss-; các bộ slug "cc-" đời đầu đã đổi hết
+ *  sang "ss-" ngày 2026-12-05 nên toàn bộ bộ sưu tập đều nằm trong
+ *  danh sách này), kèm số sản phẩm Trang trí (tổng + đang bán).
  *  CỐ Ý không có hàm sửa/tắt cho bộ sưu tập — tên/thứ tự/banner do
  *  đồng bộ quản theo nguồn; muốn đổi phải đổi phía nguồn. */
 export async function listActivityCollections() {
@@ -1202,9 +1204,9 @@ export async function importActivityStock(
 
 /** Sửa tên/mô tả sản phẩm TRANG TRÍ (có nguồn): ghi thẳng vào cột
  *  name/description + GỘP khoá "name"/"description" vào
- *  providerOverride để các đợt đồng bộ tôn trọng (cheapcord-sync đã
+ *  providerOverride để các đợt đồng bộ tôn trọng (đồng bộ nguồn đời đầu đã
  *  sửa để bỏ qua name khi override chứa "name"; description đồng bộ
- *  CheapCord không ghi đè). Giá KHÔNG sửa ở đây — chưa có cơ chế
+ *  nguồn decor đời đầu không ghi đè). Giá KHÔNG sửa ở đây — chưa có cơ chế
  *  override giá cho sản phẩm nguồn. */
 export async function saveActivityDecorOverride(
   admin: ActivityAdmin,
@@ -1830,7 +1832,7 @@ export async function getActivityPayments(page: number, pageSize: number) {
 /* ---------------- B2 — Nhà cung cấp SubSavr (CHỈ SUPER-ADMIN) ----------------
  * Cấu hình nguồn SubSavr cho khu Trang trí Discord: công tắc
  * subsavr_enabled + markup ở settings; API key/URL ở dòng Provider
- * driver SUBSAVR (MỘT nơi duy nhất cho khoá nguồn — như CheapCord);
+ * driver SUBSAVR (MỘT nơi duy nhất cho khoá nguồn — như nguồn decor đời đầu);
  * webhook secret ở setting subsavr_webhook_secret (secret-box).
  * GET chỉ trả CỜ đã-điền cho secret/key, không trả giá trị thô.
  * Provider được tạo LƯỜI: chỉ khi super LƯU cấu hình lần đầu mới có

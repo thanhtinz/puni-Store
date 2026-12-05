@@ -99,6 +99,15 @@ export interface BoostStockState {
    *  phải căn cứ để chặn (cũng không được tính là còn hàng). */
   veyraConfigured?: boolean;
   subsavrConfigured?: boolean;
+  /** Bằng chứng SỐ DƯ SubSavr (EUR cents + mốc đọc) từ lần
+   *  refresh đọc thành công gần nhất — CÙNG một lượt probe với
+   *  trạng thái boost ở trên, KHÔNG có chu kỳ probe riêng. Cổng
+   *  fail-closed của đơn TRANG TRÍ (lib/subsavr-gate) đọc đúng
+   *  bằng chứng này: quá 30 phút = hết hạn, không tính là còn
+   *  giao được. Đọc hỏng thì GIỮ bằng chứng cũ (tự hết hạn theo
+   *  TTL ở tầng cổng) như bằng chứng số dư Veyra. */
+  subsavrBalanceEurCents?: number | null;
+  subsavrBalanceAt?: number;
 }
 
 const unknownState = (): BoostSourceState => ({ state: "unknown", at: 0 });
@@ -174,12 +183,29 @@ async function doRefreshBoostStock(deps?: { veyraCfg?: unknown; force?: boolean 
     const provider = await getSubsavrProvider();
     if (!subsavrConfigured(provider)) {
       st.subsavrConfigured = false;
+      /* Nguồn chưa cấu hình: bằng chứng số dư = không có (ghi
+       * mốc đã kiểm để tầng cổng phân biệt "chưa từng đọc" với
+       * "đã kiểm, nguồn chưa nối" — quyết chặn hay không do
+       * tầng cổng tự xét theo Provider, không dựa vào đây). */
+      st.subsavrBalanceEurCents = null;
+      st.subsavrBalanceAt = now;
       for (const d of ["1m", "3m"] as SsBoostDuration[]) {
         st.subsavr[d] = { state: "out", at: now, reason: "not_configured" };
       }
     } else {
-      const entries = await ssBoostCatalogue(provider);
+      /* Số dư đọc TRƯỚC và ĐỘC LẬP với catalogue boost: một lần
+       * catalogue boost lỗi (404/mạng) không được phép nuốt mất
+       * bằng chứng số dư — cổng trang trí (lib/subsavr-gate)
+       * sống nhờ đúng bằng chứng này. Đọc được -> ghi ngay vào
+       * state (state được ghi xuống ở cuối refresh kể cả khi
+       * phần catalogue dưới ném lỗi); đọc hỏng -> giữ bằng
+       * chứng cũ cho nó tự hết hạn theo TTL. */
       const balanceCents = await ssBalanceEurCents(provider).catch(() => null);
+      if (balanceCents != null) {
+        st.subsavrBalanceEurCents = balanceCents;
+        st.subsavrBalanceAt = now;
+      }
+      const entries = await ssBoostCatalogue(provider);
       /* Đọc được catalogue = đã liên lạc + xác thực được nguồn
        * ở lượt này -> nguồn tính là đã cấu hình cho cổng bán. */
       st.subsavrConfigured = true;

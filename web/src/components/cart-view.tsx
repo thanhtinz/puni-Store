@@ -5,6 +5,7 @@ import { useLang } from "@/components/lang";
 import { useCartItems, setCartQty, removeCartLine, updateCartLine, patchCartLine, clearCart, type CartItem } from "@/components/cart";
 import { DeliveryBadge } from "@/components/client";
 import { checkoutCartAction, refreshCartPricesAction } from "@/app/actions/cart";
+import { toast } from "@/components/toast";
 import { createDirectPurchaseAction, getPurchaseStatusAction, cancelPurchaseAction } from "@/app/actions/purchase";
 
 /** Công thức flash phía client — khớp applyFlashAmount phía server (lib/flash). */
@@ -132,6 +133,8 @@ export function CartView({ loggedIn, balance, flash, directMethods = [], initial
       setDoneOk(oks);
       setDoneFail(fails);
       setStep(4);
+      if (oks.length > 0) toast.success(t("Đặt hàng thành công"));
+      else if (fails.length > 0) toast.error(t("Đặt đơn thất bại"));
     });
   };
 
@@ -154,6 +157,8 @@ export function CartView({ loggedIn, balance, flash, directMethods = [], initial
     setDoneOk(oks);
     setDoneFail(fails);
     setStep(4);
+    if (oks.length > 0) toast.success(t("Đặt hàng thành công"));
+    else if (fails.length > 0) toast.error(t("Đặt đơn thất bại"));
   };
 
   const startDirect = () => {
@@ -245,7 +250,7 @@ export function CartView({ loggedIn, balance, flash, directMethods = [], initial
 
   const clearAll = () => {
     if (!items.length) return;
-    if (window.confirm(t("Bạn có chắc muốn xoá toàn bộ giỏ hàng?"))) { clearCart(); setErrors({}); setNote(""); }
+    if (window.confirm(t("Bạn có chắc muốn xoá toàn bộ giỏ hàng?"))) { clearCart(); setErrors({}); setNote(""); toast.info(t("Đã xoá toàn bộ giỏ hàng")); }
   };
 
   /* ---------- Giỏ trống: không bước tiến, thẻ trống sạch (bỏ gợi ý) ---------- */
@@ -481,7 +486,7 @@ export function CartView({ loggedIn, balance, flash, directMethods = [], initial
             const up = unitPrice(x);
             return (
               <div key={key} className="relative py-4">
-                <button type="button" aria-label={t("Xoá khỏi giỏ")} onClick={() => removeCartLine(x.variantId, x.custom, x.buyerInfo)} className="absolute right-0 top-3.5 flex h-7 w-7 items-center justify-center rounded-lg bg-rose-50 text-rose-600 transition hover:bg-rose-100">
+                <button type="button" aria-label={t("Xoá khỏi giỏ")} onClick={() => { removeCartLine(x.variantId, x.custom, x.buyerInfo); toast.info(t("Đã xoá khỏi giỏ hàng")); }} className="absolute right-0 top-3.5 flex h-7 w-7 items-center justify-center rounded-lg bg-rose-50 text-rose-600 transition hover:bg-rose-100">
                   <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
                 </button>
                 <div className="flex gap-3.5">

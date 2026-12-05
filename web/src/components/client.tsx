@@ -7,6 +7,7 @@ import { I, PLATFORM_COLORS, StarIcon } from "@/components/ui";
 import { OrderSupportActions } from "@/components/order-support-actions";
 import { warrantyAction } from "@/app/actions/user";
 import { useLang } from "@/components/lang";
+import { toast } from "@/components/toast";
 import { addToCart } from "@/components/cart";
 export type PremiumPromoPreview = { code: string; type: string; value: number; maxDiscount: number; minOrder: number };
 
@@ -268,7 +269,7 @@ export function CopyBtn({ text, label = "Sao chép", embedded = false, dark = fa
     : `inline-flex items-center justify-center w-[30px] h-[30px] shrink-0 rounded-lg border transition ${ok ? "border-emerald-300 bg-emerald-50 text-emerald-600" : "border-slate-200 bg-white text-slate-500 hover:text-brand-600 hover:border-brand-300"}`;
   return (
     <button type="button" title={t(label)} aria-label={t(label)}
-      onClick={() => { navigator.clipboard.writeText(text); setOk(true); setTimeout(() => setOk(false), 1500); }}
+      onClick={() => { navigator.clipboard.writeText(text); setOk(true); toast.success(t("Đã sao chép")); setTimeout(() => setOk(false), 1500); }}
       className={cls}>
       {ok ? (
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>

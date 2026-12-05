@@ -14,6 +14,7 @@ import { SiteFooter } from "@/components/site";
 import { I } from "@/components/ui";
 import type { NavEntry } from "@/components/nav";
 import { AuthModal, type AuthModalConfig } from "@/components/auth-modal";
+import { ToastHost } from "@/components/toast";
 import { SOCIAL_PROVIDERS, socialConfig } from "@/lib/social-login";
 import { AFF_COOKIE_REF } from "@/lib/affiliate";
 import { prisma } from "@/lib/db";
@@ -109,6 +110,9 @@ export async function PublicFrame({ children, skipSetupGate }: { children: React
       {decorTheme ? <SeasonalDecor theme={decorTheme} /> : null}
       {children}
       <SiteFooter />
+      {/* Toast dùng chung toàn web khách (trang giỏ hàng và
+          các trang khung công khai không qua CartProvider). */}
+      <ToastHost />
       {authConfig ? (
         <Suspense fallback={null}>
           <AuthModal config={authConfig} />

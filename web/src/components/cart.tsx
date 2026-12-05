@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useLang } from "@/components/lang";
 import { I } from "@/components/ui";
+import { toast } from "@/components/toast";
 
 /** Giỏ hàng Premium phía khách (Workstream D): lưu localStorage để khách vãng lai
  *  cũng dùng được; thanh toán yêu cầu đăng nhập và chạy qua createPremiumOrder
@@ -118,7 +119,7 @@ export function AddToCartBtn({ data, square, className = "" }: {
       type="button"
       aria-label={t("Thêm vào giỏ")}
       title={t("Thêm vào giỏ")}
-      onClick={(e) => { e.preventDefault(); e.stopPropagation(); addToCart(data); setAdded(true); }}
+      onClick={(e) => { e.preventDefault(); e.stopPropagation(); addToCart(data); setAdded(true); toast.success(t("Đã thêm vào giỏ hàng")); }}
       className={square
         ? `flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-xl border-2 transition ${added ? "border-emerald-500 bg-emerald-50 text-emerald-600" : "border-slate-300 text-slate-600 hover:border-brand-500 hover:text-brand-600"} ${className}`
         : `inline-flex items-center justify-center rounded-lg px-3 py-1.5 text-[13px] font-bold text-white transition ${added ? "bg-emerald-600" : "bg-brand-600 hover:bg-brand-500"} ${className}`}

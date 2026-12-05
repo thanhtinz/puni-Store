@@ -56,7 +56,7 @@ export async function buildCustomerNav(
     ...(s.module_blog !== "0" ? [{ href: "/dashboard/bai-viet", label: L("Bài viết") }] : []),
   ];
   // Nhóm menu Trang trí Discord ĐÃ GỠ cùng web shop của khu (gỡ
-  // CheapCord 2026-11-28) — Trang trí nay bán qua bot Discord.
+  // nguồn decor đời đầu 2026-11-28) — Trang trí nay bán qua bot Discord.
   // (Đã bỏ phân đoạn nền tảng SMM riêng trong menu theo lệnh Tín 2026-11-07 20:33 —
   // khách đặt đơn qua mục Đặt đơn và tự chọn nền tảng/phân loại trong form.)
   const items: NavEntry[] = [

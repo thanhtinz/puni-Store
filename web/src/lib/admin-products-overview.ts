@@ -19,7 +19,7 @@ import { productScopeWhere } from "@/lib/activity-admin";
  *    (productScopeWhere("premium") — NGUỒN SỰ THẬT DUY NHẤT ở
  *    activity-admin: providerId NULL **và** giao tay MANUAL/
  *    AUTO_STOCK. Bản cũ chỉ lọc providerId NULL nên quét cả
- *    994 game FZR mồ côi + 1.701 decor CheapCord cũ (đều
+ *    994 game FZR mồ côi + 1.701 decor nguồn decor đời đầu cũ (đều
  *    fulfillment API, nguồn đã xoá) vào mục này — Tín bắt
  *    2026-12-04 "sao nó hiện hết vào premium").
  *  - BOOST: gói PuniBoostPackage (tự đặt giá, fulfil Veyra).

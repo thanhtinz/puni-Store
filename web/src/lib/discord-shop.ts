@@ -7,14 +7,22 @@ import { ensurePremiumOrderFulfillment } from "./orders";
 import { applyBalance } from "./wallet";
 import { getSettings } from "./settings";
 import { missingRequiredFields, parseCustomFieldDefs, sanitizeCustomData } from "./custom-fields";
+import { variantSoldOut, OUT_OF_STOCK_ERROR } from "./variant-stock";
+import { assertSubsavrDecorSellable } from "./subsavr-gate";
 
 /** Cổng nhóm SubSavr ở tầng TẠO ĐƠN (lớp chặn cuối, Phase B2): gói
  *  subsavr chỉ tạo được đơn khi công tắc subsavr_enabled BẬT — khớp
- *  với cổng ở catalog/quote, client gọi thẳng cũng không lách được. */
-export async function assertSubsavrSellable(variant: { providerGroup?: string | null }): Promise<void> {
+ *  với cổng ở catalog/quote, client gọi thẳng cũng không lách được.
+ *  LỚP 2 (2026-12-05): cổng SỐ DƯ fail-closed của lib/subsavr-gate
+ *  — nguồn SubSavr hết tiền / không có bằng chứng số dư tươi thì
+ *  chặn tạo đơn ở ĐÂY (chung cho mọi đường qua 2 lõi của file này:
+ *  web mua lẻ, giỏ, Mini App, bot, staff) thay vì để khách trả
+ *  tiền rồi fulfil mới chết. */
+export async function assertSubsavrSellable(variant: { providerGroup?: string | null; cost?: number | null }, qty = 1): Promise<void> {
   if ((variant.providerGroup || "") !== "subsavr") return;
   const s = await getSettings();
   if (s.subsavr_enabled !== "1") throw new Error("Sản phẩm này hiện không còn bán.");
+  await assertSubsavrDecorSellable(variant, qty);
 }
 
 /** ================================================================
@@ -142,14 +150,22 @@ export async function createDiscordOrder(input: {
   });
   if (!variant || !variant.active || !variant.product.active) throw new Error("Gói này hiện không còn bán.");
   if ((variant.providerGroup || "").startsWith("telegram_")) throw new Error("Sản phẩm Telegram đặt ở khu Telegram riêng, không bán qua bot.");
-  await assertSubsavrSellable(variant);
   const qty = Math.max(1, Math.floor(input.qty) || 1);
+  await assertSubsavrSellable(variant, qty);
   if ((variant as any).minOrderQty != null && qty < (variant as any).minOrderQty) throw new Error(`Số lượng tối thiểu cho gói này là ${(variant as any).minOrderQty}`);
   if ((variant as any).maxOrderQty != null && qty > (variant as any).maxOrderQty) throw new Error(`Số lượng tối đa cho gói này là ${(variant as any).maxOrderQty}`);
   if (variant.product.fulfillment === "AUTO_STOCK") {
     const stock = await prisma.premiumStock.count({ where: { variantId: variant.id, status: "AVAILABLE" } });
     if (stock < qty) throw new Error(stock > 0 ? `Gói này chỉ còn ${stock} trong kho — giảm số lượng rồi thử lại.` : "Gói này đang hết hàng.");
   }
+  /* Chặn bán do ADMIN đặt cho gói MANUAL/API (cờ outOfStock
+   * hoặc stockQty theo dõi đã cạn/không đủ) — cùng luật
+   * variantSoldOut + chốt sớm như createPremiumOrder ở
+   * orders.ts. Thiếu lớp này thì bề mặt báo hết hàng mà
+   * đường Discord vẫn sinh đơn (rà cùng luật hết hàng với
+   * lỗi CapCut giao tay bị gắn hết hàng oan, 2026-12-05). */
+  if (variantSoldOut(variant, variant.product.fulfillment)) throw new Error(OUT_OF_STOCK_ERROR);
+  if (variant.product.fulfillment !== "AUTO_STOCK" && variant.stockQty != null && variant.stockQty < qty) throw new Error(OUT_OF_STOCK_ERROR);
   const fieldDefs = parseCustomFieldDefs(variant.customFields);
   const customData = sanitizeCustomData(fieldDefs, input.custom ?? null);
   const missingCustom = missingRequiredFields(fieldDefs, customData);
@@ -230,14 +246,23 @@ export async function createDiscordPendingOrder(input: {
   });
   if (!variant || !variant.active || !variant.product.active) throw discordShopError("Gói này hiện không còn bán.", "bad_request");
   if ((variant.providerGroup || "").startsWith("telegram_")) throw discordShopError("Sản phẩm Telegram đặt ở khu Telegram riêng, không bán qua Discord.", "bad_request");
-  await assertSubsavrSellable(variant).catch((e: any) => { throw discordShopError(String(e?.message || e), "bad_request"); });
   const qty = Math.max(1, Math.floor(input.qty) || 1);
+  await assertSubsavrSellable(variant, qty).catch((e: any) => {
+    // Cổng số dư SubSavr đóng -> giữ mã out_of_stock để tầng API
+    // trả đúng loại lỗi hết hàng như ca kho cạn của file này.
+    throw discordShopError(String(e?.message || e), e?.code === "out_of_stock" ? "out_of_stock" : "bad_request");
+  });
   if ((variant as any).minOrderQty != null && qty < (variant as any).minOrderQty) throw discordShopError(`Số lượng tối thiểu cho gói này là ${(variant as any).minOrderQty}`, "validation");
   if ((variant as any).maxOrderQty != null && qty > (variant as any).maxOrderQty) throw discordShopError(`Số lượng tối đa cho gói này là ${(variant as any).maxOrderQty}`, "validation");
   if (variant.product.fulfillment === "AUTO_STOCK") {
     const stock = await prisma.premiumStock.count({ where: { variantId: variant.id, status: "AVAILABLE" } });
     if (stock < qty) throw discordShopError(stock > 0 ? `Gói này chỉ còn ${stock} trong kho — giảm số lượng rồi thử lại.` : "Gói này đang hết hàng.", "out_of_stock");
   }
+  /* Chặn bán do ADMIN đặt cho gói MANUAL/API — như
+   * createDiscordOrder ở trên và createPremiumOrder ở
+   * orders.ts (một luật cho mọi cổng tạo đơn). */
+  if (variantSoldOut(variant, variant.product.fulfillment)) throw discordShopError(OUT_OF_STOCK_ERROR, "out_of_stock");
+  if (variant.product.fulfillment !== "AUTO_STOCK" && variant.stockQty != null && variant.stockQty < qty) throw discordShopError(OUT_OF_STOCK_ERROR, "out_of_stock");
   // Trường tuỳ chỉnh của gói hợp nhất: lọc đúng định nghĩa của
   // gói và chặn thiếu trường bắt buộc trước khi sinh đơn.
   const fieldDefs = parseCustomFieldDefs(variant.customFields);

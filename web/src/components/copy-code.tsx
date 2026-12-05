@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLang } from "@/components/lang";
 import { I } from "@/components/ui";
+import { toast } from "@/components/toast";
 
 /** Nút sao chép mã giảm giá (trang Ưu đãi): bấm là chép mã vào clipboard,
  *  icon đổi thành dấu tick + chữ "Đã sao chép" trong ~1,6 giây rồi trở lại.
@@ -33,6 +34,7 @@ export function CopyCodeButton({ code }: { code: string }) {
     }
     if (done) {
       setCopied(true);
+      toast.success(t("Đã sao chép"));
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => setCopied(false), 1600);
     }

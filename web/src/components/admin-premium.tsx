@@ -456,6 +456,7 @@ export function VariantsModal({ product, onClose, providers = [], returnTo = "/a
               </div>
               <div className="mt-2.5">
                 {fld(t("Thông tin gói"), <RichTextEditor name="detail" defaultValue={v.detail ?? (v.providerNote ? `<p>${escHtml(v.providerNote)}</p>` : "")} minHeight={110} />)}
+                <p className="mt-1 text-[11px] leading-snug text-slate-400">{t("Thông tin riêng của gói này, hiện ở card dropdown \"Thông tin gói\" trên trang sản phẩm khi khách chọn gói. Để trống = không hiện card cho gói này.")}</p>
               </div>
               <div className="mt-2.5">
                 {fld(t("Thông tin gói (English)"), <RichTextEditor name="detailEn" defaultValue={v.detailEn ?? ""} minHeight={110} />)}
@@ -562,6 +563,7 @@ export function VariantsModal({ product, onClose, providers = [], returnTo = "/a
             </div>
             <div className="mt-2.5">
               {fld(t("Thông tin gói"), <RichTextEditor key={addDetail} name="detail" defaultValue={addDetail} minHeight={110} />)}
+              <p className="mt-1 text-[11px] leading-snug text-slate-400">{t("Thông tin riêng của gói này, hiện ở card dropdown \"Thông tin gói\" trên trang sản phẩm khi khách chọn gói. Để trống = không hiện card cho gói này.")}</p>
             </div>
             <input type="hidden" name="providerNote" value={addNote} />
             <div className="mt-2.5">

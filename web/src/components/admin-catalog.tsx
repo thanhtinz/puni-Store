@@ -75,7 +75,7 @@ export type ProviderDTO = {
 export type ProviderMode = "PREMIUM";
 
 /** Chế độ form nhà cung cấp: nay chỉ còn MỘT loại — Premium (driver
- *  STANDARD). Driver CHEAPCORD đã gỡ hẳn 2026-11-28 (trước đó FZR gỡ
+ *  STANDARD). Driver Nguồn decor đời đầu đã gỡ hẳn 2026-11-28 (trước đó FZR gỡ
  *  2026-11-24); SubSavr cấu hình riêng ở Mini App admin, không qua
  *  form này. NCC cũ mang kind lạ (BOTH/SMM) khi lưu lại sẽ thành
  *  kind=PREMIUM — phía máy chủ trong adminSaveProvider cũng ép cùng
@@ -173,7 +173,7 @@ export function ProvidersClient({ providers }: { providers: ProviderDTO[] }) {
         <form action={adminSyncAllProviders}><PendingSyncButton className="btn-ghost !px-4" pendingText={t("Đang đồng bộ…")}>{t("Đồng bộ tất cả")}</PendingSyncButton><PendingSyncNote text={t("Đang đồng bộ tất cả nhà cung cấp — kéo catalog về và cập nhật sản phẩm, gói…")} /></form>
         <span className="mx-1 hidden h-6 w-px bg-slate-200 sm:block" />
         {/* Một nút Thêm duy nhất — nay chỉ còn một loại nguồn Premium
-            (CheapCord đã gỡ 2026-11-28; SubSavr cấu hình ở Mini App admin). */}
+            (nguồn decor đời đầu đã gỡ 2026-11-28; SubSavr cấu hình ở Mini App admin). */}
         <button onClick={() => openAdd("PREMIUM")} className="btn-primary !px-4 !py-2.5">
           {t("+ Thêm nhà cung cấp")}
         </button>

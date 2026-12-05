@@ -32,7 +32,7 @@ export async function AdminOrdersView({
   extraSelect?: { name: string; label: string; value: string; options: { value: string; label: string }[] };
   /** Mảnh where tương ứng với extraSelect (trang tự dựng từ searchParams). */
   extraWhere?: any;
-  /** Tìm thêm theo mã đơn phía nhà cung cấp (khu Discord/CheapCord). */
+  /** Tìm thêm theo mã đơn phía nhà cung cấp (khu Discord/nguồn decor đời đầu). */
   searchProviderOrderId?: boolean;
   /** Hiện chip nguồn Discord/Telegram ở cột Khách (Đơn Premium). */
   sourceBadges?: boolean;
