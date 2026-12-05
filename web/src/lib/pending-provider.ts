@@ -5,7 +5,7 @@ import { encryptSecret, decryptSecret } from "@/lib/secret-box";
  *  cho nhà cung cấp là thao tác nhạy cảm phải xác thực lại (step-up).
  *  Trước đây action redirect thẳng sang /step-up làm MẤT TOÀN BỘ dữ
  *  liệu admin đã nhập trong modal (Tín báo: bấm "Lưu nhà cung cấp"
- *  CheapCord nhưng không lưu được gì). Nay toàn bộ form được gói vào
+ *  nguồn decor đời đầu nhưng không lưu được gì). Nay toàn bộ form được gói vào
  *  một Setting theo từng admin — API key MÃ HOÁ trước khi cất, hạn
  *  10 phút, lấy ra là xoá (dùng đúng một lần) — xác thực xong trang
  *  /admin/nha-cung-cap/resume-provider tự hoàn tất việc lưu. */

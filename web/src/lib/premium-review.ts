@@ -7,11 +7,55 @@
  *  phẩm với trạng thái không phải CANCELED/REFUNDED, mỗi
  *  khách 1 đánh giá/sản phẩm (upsert theo unique
  *  productId_userId), giới hạn tốc độ 30 lần/giờ. */
+import { cookies } from "next/headers";
 import { prisma } from "@/lib/db";
 import { REVIEW_MIN_LENGTH, REVIEW_MAX_LENGTH } from "@/lib/limits";
 import { rateLimitExceeded } from "@/lib/rate-limit";
+import { getSession } from "@/lib/auth";
+import { ACTIVITY_COOKIE, getActivitySessionFromToken } from "@/lib/discord-activity";
 
 export class PremiumReviewError extends Error {}
+
+/** Tra id tài khoản (bảng User) của khách mua qua kênh
+ *  Discord/web theo ĐÚNG khoá đường mua dùng:
+ *  getOrCreateDiscordUser (lib/discord-shop) gắn mọi
+ *  PremiumOrder của khách cửa web/Discord vào User có
+ *  username "dc_<id phiên>" — id phiên là Discord ID với
+ *  khách Discord, "g<id tài khoản web>" với khách Google.
+ *  CHỈ TRA, không tạo: khách chưa từng mua thì chưa có bản
+ *  ghi -> null (xét như chưa có đơn, fail-closed). */
+export async function findPremiumUserIdByDiscordId(discordId: string): Promise<number | null> {
+  if (!discordId) return null;
+  const username = `dc_${discordId}`.slice(0, 50);
+  const u = await prisma.user.findUnique({ where: { username }, select: { id: true } }).catch(() => null);
+  return u?.id ?? null;
+}
+
+/** DANH TÍNH ĐÁNH GIÁ PREMIUM — CÙNG nguồn sự thật với
+ *  header công khai + panel mua (bản sửa 2026-12-05): phiên
+ *  dashboard (smmv2_session) HOẶC phiên CỬA WEB
+ *  (activity_session via="web" — khách đăng nhập popup
+ *  Discord/Google CHỈ có phiên này). Trước đây form + API
+ *  đánh giá chỉ nhìn phiên dashboard -> khách web đã đăng
+ *  nhập bị coi là vãng lai (form hiện cảnh báo/nút Đăng
+ *  nhập sai, nộp lên thì 401) trong khi đơn của họ vẫn gắn
+ *  vào User dc_<id phiên> như trên.
+ *  - loggedIn: có MỘT trong hai phiên hợp lệ.
+ *  - userId: id User để xét đơn đã mua + đánh giá cũ —
+ *    phiên dashboard cho thẳng; phiên web tra theo khoá
+ *    đường mua; chưa từng mua -> null. */
+export async function resolvePremiumReviewIdentity(): Promise<{ userId: number | null; loggedIn: boolean }> {
+  const session = await getSession().catch(() => null);
+  if (session) return { userId: session.id, loggedIn: true };
+  try {
+    const jar = await cookies();
+    const s = await getActivitySessionFromToken(jar.get(ACTIVITY_COOKIE)?.value);
+    if (!s || s.via !== "web" || !s.discordId) return { userId: null, loggedIn: false };
+    return { userId: await findPremiumUserIdByDiscordId(s.discordId), loggedIn: true };
+  } catch {
+    return { userId: null, loggedIn: false };
+  }
+}
 
 export async function submitPremiumReview(
   userId: number,

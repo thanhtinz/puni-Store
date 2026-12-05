@@ -762,8 +762,6 @@ export const DICT: Record<string, Tr> = {
   "Đăng nhập website con": e("Log in to the child website", "登录子网站", "เข้าสู่ระบบเว็บไซต์ลูก", "子サイトにログイン", "하위 웹사이트 로그인"),
   "Đơn SMM / Premium": e("SMM / Premium orders", "SMM / Premium 订单", "ออเดอร์ SMM / Premium", "SMM / Premium注文", "SMM / Premium 주문"),
   "Đơn bắt đầu chạy nhanh cỡ nào?": e("How fast does an order start?", "订单多久开始运行?", "ออเดอร์เริ่มทำงานเร็วแค่ไหน?", "注文はどのくらい速く開始しますか？", "주문은 얼마나 빨리 시작되나요?"),
-  "Đơn dịch vụ API bắt đầu trong vài giây sau khi đặt. Tổng thời gian giao phụ thuộc dịch vụ và số lượng, và bạn theo dõi được tiến độ (số bắt đầu, số còn lại) theo thời gian thực.": e("API service orders start within seconds of placement. Total delivery time depends on the service and quantity, and you can track progress (start count, remaining) in real time.", "API 服务订单在下单后几秒内开始。总交付时间取决于服务和数量,您可以实时跟踪进度(起始数、剩余数)。", "ออเดอร์บริการ API จะเริ่มภายในไม่กี่วินาทีหลังสั่งซื้อ เวลาจัดส่งรวมขึ้นอยู่กับบริการและจำนวน และคุณสามารถติดตามความคืบหน้า (จำนวนเริ่มต้น จำนวนคงเหลือ) แบบเรียลไทม์", "APIサービスの注文は注文後数秒で開始します。総配送時間はサービスと数量により異なり、進捗（開始数、残り）をリアルタイムで追跡できます。", "API 서비스 주문은 주문 후 몇 초 안에 시작됩니다. 총 배송 시간은 서비스와 수량에 따라 다르며, 진행 상황(시작 수, 남은 수)을 실시간으로 추적할 수 있습니다."),
-  "Đơn dịch vụ qua API được đẩy sang nhà cung cấp ngay khi đặt và đồng bộ tiến độ liên tục — số đã chạy, số còn lại luôn xem được trong chi tiết đơn.": e("API service orders are pushed to the provider as soon as they are placed and progress syncs continuously — delivered and remaining counts are always visible in the order details.", "API 服务订单下单后立即推送给供应商并持续同步进度 — 已完成和剩余数量始终可在订单详情中查看。", "ออเดอร์บริการผ่าน API จะถูกส่งไปยังผู้ให้บริการทันทีที่สั่งซื้อและซิงค์ความคืบหน้าอย่างต่อเนื่อง — จำนวนที่ส่งแล้วและคงเหลือดูได้ในรายละเอียดออเดอร์เสมอ", "APIサービスの注文は注文後すぐにプロバイダーへ送信され、進捗が継続的に同期されます — 実施済み数と残りは常に注文詳細で確認できます。", "API 서비스 주문은 주문 즉시 공급자에게 전송되고 진행 상황이 지속적으로 동기화됩니다 — 완료된 수와 남은 수를 주문 상세에서 항상 확인할 수 있습니다."),
   "Đơn hàng bị hủy": e("Cancelled orders", "被取消的订单", "ออเดอร์ที่ถูกยกเลิก", "キャンセルされた注文", "취소된 주문"),
   "Đơn hàng gần đây": e("Recent orders", "近期订单", "ออเดอร์ล่าสุด", "最近の注文", "최근 주문"),
   "Đơn hàng hoàn thành": e("Completed orders", "已完成的订单", "ออเดอร์ที่เสร็จสิ้น", "完了した注文", "완료된 주문"),
@@ -4400,7 +4398,7 @@ export const DICT: Record<string, Tr> = {
   "Quốc khánh": e("National Day", "国庆节", "วันชาติ", "建国記念日", "국경일"),
   "Sao vàng và giấy màu đỏ vàng rơi": e("Falling gold stars and red-gold confetti", "飘落的金色星星与红金彩纸", "ดาวทองและกระดาษสีแดงทองโปรยปราย", "舞い落ちる金の星と赤金の紙吹雪", "떨어지는 금별과 빨강·금빛 색종이"),
 
-  // Khu Trang trí Discord (CheapCord) — 2026-11-17
+  // Khu Trang trí Discord (nguồn decor đời đầu) — 2026-11-17
   "Trang trí Discord": e("Discord Decorations", "Discord 装饰", "ของตกแต่ง Discord", "Discordデコレーション", "Discord 장식"),
   // Phòng thử trang trí — 2026-11-18
   "Thử trang trí": e("Try decorations", "试戴装饰", "ลองของตกแต่ง", "デコレーションを試す", "장식 착용해보기"),

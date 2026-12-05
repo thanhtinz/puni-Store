@@ -111,7 +111,7 @@ function productAreaLabel(p: { variants: { providerGroup: string | null }[] }): 
 }
 function productUrl(p: { slug: string; variants: { providerGroup: string | null }[] }): string {
   // Trang trí Discord bán qua bot Discord (web shop của khu đã gỡ
-  // cùng CheapCord 2026-11-28) — không còn trang bán riêng trên web.
+  // cùng nguồn decor đời đầu 2026-11-28) — không còn trang bán riêng trên web.
   return `/premium/${p.slug}`;
 }
 function productTypeLabel(p: { providerKind: string | null; variants: { providerGroup: string | null }[] }): string | undefined {

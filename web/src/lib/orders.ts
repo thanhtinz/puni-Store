@@ -17,6 +17,7 @@ import { flashPercentForProduct, applyFlashAmount } from "./flash";
 import { sendCustomerMail } from "./customer-mail";
 import { moduleOn, moduleKeyForGroup, MODULE_LABEL } from "./modules";
 import { parseCustomFieldDefs, sanitizeCustomData, missingRequiredFields } from "./custom-fields";
+import { assertSubsavrDecorSellable } from "./subsavr-gate";
 import type { PremiumOrder, PremiumProduct, PremiumVariant, User } from "@prisma/client";
 
 /**
@@ -80,6 +81,17 @@ export async function createPremiumOrder(input: {
   }
   // GĐ3: tài khoản rủi ro cao (chưa được duyệt lại) bị chặn mua Premium mới
   await assertNotRiskRestricted(input.user.id);
+  // Cổng SỐ DƯ SUBSAVR fail-closed cho gói TRANG TRÍ (Tín bắt lỗi
+  // 2026-12-05: nguồn hết tiền mà vẫn cho đặt đơn): engine dùng
+  // chung này là đường tạo đơn còn lại ngoài 2 lõi Discord (API
+  // v2, MCP, giỏ dashboard, settle thanh toán trực tiếp) — chặn
+  // TẠI ĐÂY, trước mọi tác dụng phụ tiền/kho, bằng đúng cổng
+  // lib/subsavr-gate mà lõi Discord dùng. Settle mà bị chặn thì
+  // purchase.ts bồi hoàn phần tiền của dòng vào ví như mọi lỗi
+  // tạo đơn khác (không kẹt tiền).
+  if ((variant.providerGroup || "") === "subsavr") {
+    await assertSubsavrDecorSellable(variant, input.quantity);
+  }
   // Sản phẩm từng thuộc website con (tính năng đã gỡ): không bán trên web mẹ
   let maxQty = parseInt((await getSettings()).premium_max_qty) || Number(DEFAULT_SETTINGS.premium_max_qty);
   if (input.quantity < 1 || input.quantity > maxQty) throw new Error("Số lượng không hợp lệ");

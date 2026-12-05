@@ -2,6 +2,7 @@ import { prisma } from "./db";
 import { isCollectionCategorySlug, listActivityDecorCollections } from "./activity-admin";
 import { createDiscordOrder, createDiscordPendingOrder, reissueDiscordSession } from "./discord-shop";
 import { availableDiscordMethods, parsePurchaseData, type DirectMethodId } from "./purchase";
+import { getSubsavrAffordability } from "./subsavr-gate";
 
 /**
  * TRANG TRÍ DISCORD cho khách trên WEB (Tín lệnh 2026-12-01):
@@ -79,6 +80,8 @@ export type WebDecorSearchItem = {
   id: number; name: string; price: number;
   imageUrl: string | null; animUrl: string | null; kind: string | null;
   collectionId: number; collectionName: string; collectionSlug: string;
+  /** Cổng số dư SubSavr (lib/subsavr-gate) tại lúc dựng chỉ mục. */
+  outOfStock: boolean;
 };
 
 let decorSearchCache: { at: number; items: WebDecorSearchItem[]; collections: WebDecorCollection[] } | null = null;
@@ -105,19 +108,22 @@ export async function getWebDecorSearchIndex(): Promise<{ items: WebDecorSearchI
       variants: {
         where: { active: true, price: { gt: 0 } },
         orderBy: [{ sort: "asc" }, { id: "asc" }],
-        select: { price: true },
+        select: { price: true, cost: true },
         take: 1,
       },
     },
   });
-  const items: WebDecorSearchItem[] = products
-    .filter((p) => p.variants.length > 0 && p.categoryId != null && colById.has(p.categoryId))
-    .map((p) => ({
+  const sellable = products
+    .filter((p) => p.variants.length > 0 && p.categoryId != null && colById.has(p.categoryId));
+  const flags = await decorStockFlags(sellable.map((p) => [p.variants[0].cost]));
+  const items: WebDecorSearchItem[] = sellable
+    .map((p, pi) => ({
       id: p.id, name: p.name, price: p.variants[0].price,
       imageUrl: unwrapDecorImg(p.imageUrl), animUrl: unwrapDecorImg(p.animUrl), kind: p.providerKind,
       collectionId: p.categoryId as number,
       collectionName: colById.get(p.categoryId as number)?.name || "",
       collectionSlug: colById.get(p.categoryId as number)?.slug || "",
+      outOfStock: !flags[pi][0],
     }));
   decorSearchCache = { at: Date.now(), items, collections };
   return decorSearchCache;
@@ -151,8 +157,28 @@ export function parseWebDecorFx(raw: string | null): WebDecorFx | null {
 export type WebDecorProduct = {
   id: number; name: string; tagline: string | null; imageUrl: string | null;
   animUrl: string | null; fx: WebDecorFx | null; color: string; kind: string | null;
-  variants: { id: number; name: string; price: number }[];
+  /** Cổng số dư SubSavr (lib/subsavr-gate): gói/món còn giao
+   *  được theo bằng chứng số dư tươi — false = bề mặt hiện
+   *  "Tạm hết hàng" và tầng tạo đơn cũng chặn đúng điều kiện
+   *  này. Sản phẩm hết hàng khi MỌI gói của nó đều hết. */
+  outOfStock: boolean;
+  variants: { id: number; name: string; price: number; outOfStock: boolean }[];
 };
+
+/** Gắn cờ còn hàng theo cổng SubSavr cho danh sách sản phẩm đã
+ *  nạp kèm GIÁ VỐN từng gói (cost chỉ dùng nội bộ để tính cờ —
+ *  KHÔNG lọt vào payload trả ra). Mỗi hàng = 1 sản phẩm, mỗi
+ *  phần tử = 1 gói theo đúng thứ tự đã nạp. */
+async function decorStockFlags(costRows: number[][]): Promise<boolean[][]> {
+  const flat: number[] = [];
+  const spans: number[] = [];
+  for (const row of costRows) { spans.push(row.length); flat.push(...row); }
+  const flags = await getSubsavrAffordability(flat).catch(() => flat.map(() => true));
+  const out: boolean[][] = [];
+  let i = 0;
+  for (const n of spans) { out.push(flags.slice(i, i + n)); i += n; }
+  return out;
+}
 
 /** Sản phẩm ĐANG BÁN trong 1 bộ sưu tập (bộ phải đang bật + đúng
  *  slug bộ sưu tập; sản phẩm phải có provider = hàng decor thật). */
@@ -171,18 +197,20 @@ export async function listWebDecorProducts(collectionId: number): Promise<{ coll
       variants: {
         where: { active: true, price: { gt: 0 } },
         orderBy: [{ sort: "asc" }, { id: "asc" }],
-        select: { id: true, name: true, price: true },
+        select: { id: true, name: true, price: true, cost: true },
       },
     },
   });
+  const sellable = products.filter((p) => p.variants.length > 0);
+  const flags = await decorStockFlags(sellable.map((p) => p.variants.map((v) => v.cost)));
   return {
     collection: { id: cat.id, name: cat.name, slug: cat.slug, bannerUrl: unwrapDecorImg(cat.bannerUrl), productCount: products.length },
-    products: products
-      .filter((p) => p.variants.length > 0)
-      .map((p) => ({
+    products: sellable
+      .map((p, pi) => ({
         id: p.id, name: p.name, tagline: p.tagline, imageUrl: unwrapDecorImg(p.imageUrl),
         animUrl: unwrapDecorImg(p.animUrl), fx: parseWebDecorFx(p.fxLayers), color: p.color, kind: p.providerKind,
-        variants: p.variants,
+        outOfStock: p.variants.length > 0 && flags[pi].every((f) => !f),
+        variants: p.variants.map((v, vi) => ({ id: v.id, name: v.name, price: v.price, outOfStock: !flags[pi][vi] })),
       })),
   };
 }
@@ -211,20 +239,22 @@ export async function listWebDecorTryOn(collectionId?: number): Promise<{
       variants: {
         where: { active: true, price: { gt: 0 } },
         orderBy: [{ sort: "asc" }, { id: "asc" }],
-        select: { id: true, name: true, price: true },
+        select: { id: true, name: true, price: true, cost: true },
         take: 1,
       },
     },
   });
   const colName = new Map(collections.map((c) => [c.id, c.name]));
+  const sellable = products.filter((p) => p.variants.length > 0 && p.categoryId != null);
+  const flags = await decorStockFlags(sellable.map((p) => p.variants.map((v) => v.cost)));
   return {
     collections,
-    products: products
-      .filter((p) => p.variants.length > 0 && p.categoryId != null)
-      .map((p) => ({
+    products: sellable
+      .map((p, pi) => ({
         id: p.id, name: p.name, tagline: p.tagline, imageUrl: unwrapDecorImg(p.imageUrl),
         animUrl: unwrapDecorImg(p.animUrl), fx: parseWebDecorFx(p.fxLayers), color: p.color, kind: p.providerKind,
-        variants: p.variants,
+        outOfStock: p.variants.length > 0 && flags[pi].every((f) => !f),
+        variants: p.variants.map((v, vi) => ({ id: v.id, name: v.name, price: v.price, outOfStock: !flags[pi][vi] })),
         collectionId: p.categoryId as number,
         collectionName: colName.get(p.categoryId as number) || "",
       })),
@@ -249,7 +279,7 @@ export async function getWebDecorProduct(productId: number): Promise<{
       variants: {
         where: { active: true, price: { gt: 0 } },
         orderBy: [{ sort: "asc" }, { id: "asc" }],
-        select: { id: true, name: true, price: true },
+        select: { id: true, name: true, price: true, cost: true },
       },
     },
   });
@@ -257,12 +287,14 @@ export async function getWebDecorProduct(productId: number): Promise<{
   const cat = p.category;
   if (!cat || !cat.active || !isCollectionCategorySlug(cat.slug)) return null;
   if (!p.variants.length) return null;
+  const flags = (await decorStockFlags([p.variants.map((v) => v.cost)]))[0];
   return {
     collection: { id: cat.id, name: cat.name, slug: cat.slug, bannerUrl: unwrapDecorImg(cat.bannerUrl), productCount: 0 },
     product: {
       id: p.id, name: p.name, tagline: p.tagline, imageUrl: unwrapDecorImg(p.imageUrl),
       animUrl: unwrapDecorImg(p.animUrl), fx: parseWebDecorFx(p.fxLayers), color: p.color, kind: p.providerKind,
-      variants: p.variants,
+      outOfStock: flags.every((f) => !f),
+      variants: p.variants.map((v, vi) => ({ id: v.id, name: v.name, price: v.price, outOfStock: !flags[vi] })),
     },
   };
 }

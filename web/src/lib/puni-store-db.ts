@@ -132,8 +132,8 @@ export function decryptStockData(payload: string): string {
 
 export type PuniCatalog = {
   categories: { id: string; name: string; slug: string; iconUrl: string | null; sortOrder: number; active: boolean; productCount: number }[];
-  products: { id: string; categoryId: string | null; categoryName: string | null; name: string; slug: string; description: string | null; active: boolean; /** Ảnh bìa THẬT của sản phẩm (images[0] hoặc imageUrl) — null = chưa có ảnh, bề mặt hiển thị lùi về bìa vẽ. */ imageUrl: string | null }[];
-  variants: { id: string; productId: string; productName: string; name: string; priceVnd: string; active: boolean; stockAvailable: number; stockSold: number; customFields: CustomFieldDef[] }[];
+  products: { id: string; categoryId: string | null; categoryName: string | null; name: string; slug: string; description: string | null; active: boolean; /** Ảnh bìa THẬT của sản phẩm (images[0] hoặc imageUrl) — null = chưa có ảnh, bề mặt hiển thị lùi về bìa vẽ. */ imageUrl: string | null; /** Kiểu giao THẬT tính ở server từ fulfillment (lib/shop-catalog) — bề mặt khách đọc cờ này cho pill giao hàng, KHÔNG tự suy theo tên/bìa sản phẩm (Tín bắt lỗi YTB 2026-12-05). Đường mirror bot (listPuniCatalog) không có khái niệm fulfillment: hàng nhà đó giao từ kho StockItem nên luôn "auto". */ delivery: "manual" | "auto" }[];
+  variants: { id: string; productId: string; productName: string; name: string; priceVnd: string; active: boolean; stockAvailable: number; stockSold: number; /** Hết hàng ĐÃ TÍNH Ở SERVER theo luật từng kiểu giao (xem lib/shop-catalog) — bề mặt khách đọc cờ này, không tự suy từ stockAvailable. */ soldOut: boolean; /** Trần số lượng theo kho (null = không trần theo kho). */ stockCap: number | null; customFields: CustomFieldDef[]; /** Thông tin gói riêng (PremiumVariant.detail) — nguồn khối "Gói bao gồm" của tin đăng giá (Tín lệnh 2026-12-05); optional: đường bot mirror có thể không mang trường này. */ detail?: string | null }[];
 };
 
 export async function listPuniCatalog(): Promise<PuniCatalog> {
@@ -156,12 +156,23 @@ export async function listPuniCatalog(): Promise<PuniCatalog> {
     categories: cats.rows,
     /* Catalog bot cũ không có khái niệm ảnh bìa trong shape
      * này -> imageUrl luôn null (bề mặt lùi về bìa vẽ như cũ);
-     * catalog hợp nhất ở lib/shop-catalog cấp ảnh thật. */
-    products: (prods.rows as Record<string, unknown>[]).map((r) => ({ ...r, imageUrl: null })) as PuniCatalog["products"],
-    variants: (vars.rows as Record<string, unknown>[]).map((v) => ({
-      ...(v as unknown as PuniCatalog["variants"][number]),
-      customFields: parseCustomFieldDefs(typeof v.customFields === "string" ? v.customFields : null),
-    })),
+     * catalog hợp nhất ở lib/shop-catalog cấp ảnh thật. Nhà
+     * này cũng không có fulfillment: mọi gói giao từ kho
+     * StockItem (giao ngay khi đơn PAID) -> delivery "auto". */
+    products: (prods.rows as Record<string, unknown>[]).map((r) => ({ ...r, imageUrl: null, delivery: "auto" as const })) as PuniCatalog["products"],
+    variants: (vars.rows as Record<string, unknown>[]).map((v) => {
+      /* Catalog bot cũ: MỌI gói đều giao từ kho StockItem nên
+       * hết hàng = kho AVAILABLE cạn (đúng luật của nhà này);
+       * điền soldOut/stockCap cùng shape với catalog hợp nhất
+       * để bề mặt dùng chung không phải phân nhánh nguồn. */
+      const avail = Number((v as { stockAvailable?: unknown }).stockAvailable ?? 0) || 0;
+      return {
+        ...(v as unknown as PuniCatalog["variants"][number]),
+        soldOut: avail <= 0,
+        stockCap: avail > 0 ? avail : null,
+        customFields: parseCustomFieldDefs(typeof v.customFields === "string" ? v.customFields : null),
+      };
+    }),
   };
 }
 

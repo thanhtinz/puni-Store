@@ -106,9 +106,28 @@ export function parseHexColor(s: string | null | undefined): number | null {
   return m ? parseInt(m[1], 16) : null;
 }
 
+/** Nguồn "Gói bao gồm" MỚI (Tín lệnh 2026-12-05 13:56): nội
+ *  dung lấy từ trường THÔNG TIN GÓI RIÊNG của từng gói đang
+ *  bán (PremiumVariant.detail) — gộp các dòng quyền lợi của
+ *  mọi gói đang bật, trùng thì lấy 1 lần. Gói KHÔNG điền thì
+ *  không đóng góp dòng nào; KHÔNG gói nào điền -> benefits
+ *  rỗng -> tin KHÔNG có khối "Gói bao gồm" (đúng luật card
+ *  trên web: không điền thì không hiện). KHÔNG còn suy từ mô
+ *  tả sản phẩm như trước 2026-12-05. */
+export function extractVariantBenefitLines(
+  variants: { active: boolean; detail?: string | null }[],
+): string[] {
+  const texts = variants
+    .filter((v) => v.active && v.detail && v.detail.trim())
+    .map((v) => stripHtmlText(v.detail, 900))
+    .filter((x): x is string => !!x);
+  if (!texts.length) return [];
+  return extractBenefitLines(texts.join("\n"));
+}
+
 export function buildPremiumBotPayload(
   product: { name: string; description?: string | null; categoryName?: string | null },
-  variants: { name: string; priceVnd: number | string; active: boolean }[],
+  variants: { name: string; priceVnd: number | string; active: boolean; detail?: string | null }[],
 ): PricePostPayload {
   const priceLines = variants
     .filter((v) => v.active)
@@ -117,7 +136,7 @@ export function buildPremiumBotPayload(
     throw new Error(`Sản phẩm "${product.name}" chưa có gói nào đang bán — bật ít nhất 1 gói rồi đăng lại.`);
   }
   const descText = stripHtmlText(product.description, 900);
-  const benefits = extractBenefitLines(descText);
+  const benefits = extractVariantBenefitLines(variants);
   return {
     title: product.name,
     description:
@@ -144,7 +163,7 @@ export function buildPremiumWebPayload(
     logoUrl?: string | null;
     color?: string | null;
   },
-  variants: { name: string; price: number; active: boolean }[],
+  variants: { name: string; price: number; active: boolean; detail?: string | null }[],
 ): PricePostPayload {
   const priceLines = variants
     .filter((v) => v.active)
@@ -153,7 +172,7 @@ export function buildPremiumWebPayload(
     throw new Error(`Sản phẩm "${product.name}" chưa có gói nào đang bán — bật ít nhất 1 gói rồi đăng lại.`);
   }
   const descText = stripHtmlText(product.description, 1200);
-  const benefits = extractBenefitLines(descText);
+  const benefits = extractVariantBenefitLines(variants);
   const tagline = stripHtmlText(product.tagline, 300);
   return {
     title: product.name,
