@@ -6,7 +6,7 @@ import type { Provider } from "@prisma/client";
 
 /**
  * Client SubSavr (nguồn Trang trí Discord — Phase B2, lệnh Tín: thêm
- * nguồn SubSavr thay dần CheapCord). Đối chiếu tài liệu chính thức
+ * nguồn SubSavr thay dần nguồn decor đời đầu). Đối chiếu tài liệu chính thức
  * subsavr.store/reseller-api-docs (đã đọc ở dự án top-up, kiểm chứng
  * lại với driver ở đó):
  * - Base: https://subsavr.store/api/reseller/v1 — auth
@@ -26,7 +26,7 @@ import type { Provider } from "@prisma/client";
  *
  * NƠI LƯU KHOÁ (quyết định B2): API key + apiUrl lưu ở dòng Provider
  * driver "SUBSAVR" (Provider.apiKey) — ĐÚNG chuẩn mọi nguồn trong
- * Puni Store (CheapCord cũng vậy; sync/orders/poll đều đọc qua Provider).
+ * Puni Store (nguồn decor đời đầu cũng vậy; sync/orders/poll đều đọc qua Provider).
  * Settings CHỈ giữ: subsavr_enabled, markup, và subsavr_webhook_secret
  * (Provider không có cột cho khoá ký webhook; khoá chứa "secret" nên
  * setSetting tự mã hoá bằng secret-box).
@@ -34,7 +34,7 @@ import type { Provider } from "@prisma/client";
 
 /** Dấu gói do ADMIN tự thêm/tự đặt giá (deliveryType = "CUSTOM") — đồng bộ
  *  không bao giờ ghi đè gói có dấu này. (Hằng số dùng chung; chuyển về
- *  SubSavr khi gỡ CheapCord 2026-11-28 — nơi duy nhất còn dùng.) */
+ *  SubSavr khi gỡ nguồn decor đời đầu 2026-11-28 — nơi duy nhất còn dùng.) */
 export const ADMIN_VARIANT_MARK = "CUSTOM";
 
 export const SS_GROUP = "subsavr";
@@ -273,160 +273,6 @@ export async function ssListingAssets(skuId: string): Promise<SsListingAssets | 
   }
 }
 
-/* ---------------- Ảnh bìa BỘ SƯU TẬP (banner Discord chính chủ) ----------------
- * API reseller của SubSavr chỉ trả TÊN bộ sưu tập (trường category),
- * KHÔNG có ảnh bìa — nên PremiumCategory.bannerUrl của các bộ do sync
- * SubSavr tạo mới luôn trống (điển hình "12 Days of Discord").
- * Bìa CHÍNH THỨC của bộ là catalog_banner_asset phía Discord: URL
- * cdn.discordapp.com/media/v1/collectibles-shop/<hash 64 hex> (đúng
- * dạng 97 bìa đã có trong DB). Endpoint collectibles-categories của
- * Discord chứa dữ liệu đó nhưng BẮT token user (đã kiểm chứng sống
- * 2026-12-02: không token -> 401, bot token -> 403) — kênh công
- * khai duy nhất lấy được đúng asset Discord đó là TRANG BỘ SƯU TẬP
- * CÔNG KHAI: thẻ hero <img fetchPriority="high"> của trang nhúng
- * nguyên URL bìa Discord của bộ, kèm alt "<Tên bộ> Discord Shop
- * collection". Đây là đúng cơ chế đã điền 97/100 bìa hiện có thời
- * CheapCord (lib decor-banners/cheapcord-sync ở bản shop cũ); đối
- * chiếu 2026-12-02: hash hero của bộ "Zenless Zone Zero" khớp
- * TUYỆT ĐỐI bannerUrl đang lưu trong DB production.
- * CHỐT KHỚP BỘ (luật cứng — không gắn nhầm, không mượn ảnh): chỉ
- * nhận bìa khi alt của hero khớp ĐÚNG tên bộ đang cần (chuẩn hoá
- * hoa/thường/dấu) VÀ URL thuộc đúng họ CDN Discord đã biết VÀ tải
- * về thật sự là ảnh. Ngoài ra -> null, để trống. */
-
-export interface SsCoverAttempt { slug: string; outcome: string }
-export interface SsCoverProbe {
-  url: string | null;
-  pageSlug: string | null;
-  attempts: SsCoverAttempt[];
-}
-
-/** Chuẩn hoá tên để so khớp alt: hạ thường, bỏ dấu, gộp khoảng trắng. */
-function ssNormName(s: string): string {
-  return String(s || "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/g, "d")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim()
-    .replace(/\s+/g, " ");
-}
-
-function ssDecodeEntities(s: string): string {
-  return s
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#0?39;|&apos;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">");
-}
-
-/** Trích URL bìa từ HTML trang bộ sưu tập (hàm THUẦN để test).
- *  Hero = thẻ <img> có fetchPriority="high"; alt phải là đúng
- *  "<Tên bộ> Discord Shop collection" — sai tên/không có hero/URL
- *  ngoài họ CDN Discord -> null, không đoán. */
-export function parseSsCollectionBanner(html: string, expectedName: string): string | null {
-  if (!html || !expectedName) return null;
-  const imgTags = html.match(/<img[^>]+>/gi) ?? [];
-  const hero = imgTags.find((t) => /fetchpriority\s*=\s*"high"/i.test(t));
-  if (!hero) return null;
-  const altM = hero.match(/alt\s*=\s*"([^"]*)"/i);
-  if (!altM) return null;
-  const alt = ssDecodeEntities(altM[1]).trim();
-  if (ssNormName(alt) !== ssNormName(`${expectedName.trim()} Discord Shop collection`)) return null;
-  const srcM = hero.match(/src\s*=\s*"(https:\/\/(?:cdn|media)\.discordapp\.(?:com|net)\/(?:media\/v1\/collectibles-shop|assets\/content)\/[a-f0-9]{64})[^"]*"/i);
-  if (!srcM) return null;
-  return srcM[1].replace(/^(https:\/\/)media\.discordapp\.net/i, "$1cdn.discordapp.com");
-}
-
-/** Các slug trang bộ sưu tập ứng viên cho 1 bộ: slug DB (bỏ tiền tố
- *  cc-/ss-) là ứng viên đầu — nó được tạo từ chính tên bộ lúc đồng
- *  bộ; sau đó slug hoá từ tên (kèm biến thể bỏ "-and-"). Mọi ứng
- *  viên đều phải qua chốt khớp alt nên thử thừa là an toàn. */
-export function ssCollectionPageSlugs(name: string, dbSlug?: string | null): string[] {
-  const out: string[] = [];
-  const push = (s: string) => {
-    const v = s.trim().toLowerCase();
-    if (v && !out.includes(v)) out.push(v);
-  };
-  if (dbSlug) push(dbSlug.replace(/^(cc|ss)-/, ""));
-  const base = String(name || "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/g, "d")
-    .toLowerCase()
-    .replace(/&/g, " and ")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  push(base);
-  push(base.replace(/-and-/g, "-").replace(/^and-/, "").replace(/-and$/, ""));
-  return out;
-}
-
-const SS_COVER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
-
-/** URL bìa phải tải về được và thật sự là ẢNH (kiểm content-type
- *  bằng HEAD; CDN từ chối HEAD thì GET rồi huỷ body ngay). */
-async function ssCoverUrlServesImage(url: string): Promise<boolean> {
-  try {
-    const res = await fetch(url, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(12000) });
-    if (res.ok && (res.headers.get("content-type") || "").startsWith("image/")) return true;
-    if (res.status !== 405 && res.status !== 403) return false;
-    const g = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(12000) });
-    const ok = g.ok && (g.headers.get("content-type") || "").startsWith("image/");
-    await g.body?.cancel().catch(() => {});
-    return ok;
-  } catch {
-    return false;
-  }
-}
-
-/** Tra bìa Discord chính thức của 1 bộ sưu tập: thử lần lượt các
- *  slug trang ứng viên; trang nào có hero khớp ĐÚNG tên bộ + URL
- *  tải được ảnh thật mới nhận. Trả kèm nhật ký từng lần thử để
- *  tool/script phân loại kết quả (không thấy trang / lệch tên /
- *  lỗi mạng). Mọi lỗi -> url null (fail-soft, để trống). */
-export async function probeSsCollectionBanner(name: string, dbSlug?: string | null): Promise<SsCoverProbe> {
-  const attempts: SsCoverAttempt[] = [];
-  for (const slug of ssCollectionPageSlugs(name, dbSlug)) {
-    let html = "";
-    try {
-      const res = await fetch(`https://cheapcord.com/shop/collection/${encodeURIComponent(slug)}`, {
-        headers: { "User-Agent": SS_COVER_UA, Accept: "text/html" },
-        cache: "no-store",
-        signal: AbortSignal.timeout(12000),
-      });
-      if (!res.ok) {
-        attempts.push({ slug, outcome: `http-${res.status}` });
-        continue;
-      }
-      html = await res.text();
-    } catch {
-      attempts.push({ slug, outcome: "fetch-error" });
-      continue;
-    }
-    const url = parseSsCollectionBanner(html, name);
-    if (!url) {
-      attempts.push({ slug, outcome: "name-mismatch-or-no-hero" });
-      continue;
-    }
-    if (!(await ssCoverUrlServesImage(url))) {
-      attempts.push({ slug, outcome: "cdn-not-image" });
-      continue;
-    }
-    attempts.push({ slug, outcome: "filled" });
-    return { url, pageSlug: slug, attempts };
-  }
-  return { url: null, pageSlug: null, attempts };
-}
-
-/** Bản gọn cho luồng đồng bộ: chỉ cần URL bìa hoặc null. */
-export async function ssCollectionBannerUrl(name: string, dbSlug?: string | null): Promise<string | null> {
-  const probe = await probeSsCollectionBanner(name, dbSlug).catch(() => null);
-  return probe?.url ?? null;
-}
-
 /** request_id xác định (UUID v4 từ sha256) — phát lại/recovery luôn
  *  dùng lại đúng request_id cũ nên SubSavr không trừ tiền hai lần. */
 export function subsavrRequestId(orderCode: string, itemIndex = 0): string {
@@ -479,7 +325,7 @@ export function ssSellVnd(eurCents: number, markupPercent: number): number {
 }
 
 /** Slug hoá `type` của SubSavr cho khoá markup riêng: type là CHUỖI TỰ
- *  DO phía NCC (không phải enum cố định như CheapCord) nên markup
+ *  DO phía NCC (không phải enum cố định như nguồn decor đời đầu) nên markup
  *  riêng theo loại dùng khoá subsavr_markup_<slug-type>; chưa đặt
  *  riêng thì lùi về markup chung subsavr_markup_percent, rồi 0. */
 export function subsavrTypeSlug(type: string): string {

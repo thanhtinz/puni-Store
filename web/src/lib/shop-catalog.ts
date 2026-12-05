@@ -1,6 +1,7 @@
 import { prisma } from "./db";
 import { parseCustomFieldDefs } from "./custom-fields";
 import { productImages } from "./format";
+import { isQtyTracked, variantSoldOut } from "./variant-stock";
 import type { PuniCardStat, PuniCatalog } from "./puni-store-db";
 
 /**
@@ -84,11 +85,45 @@ export async function listShopCatalog(): Promise<PuniCatalog> {
        * đúng 1 ảnh như trang chi tiết (Tín bắt lỗi đồng bộ
        * 2026-12-05 01:00 — lưới vẽ bìa khác trang chi tiết). */
       imageUrl: productImages(p.images, p.imageUrl)[0] ?? null,
+      /* KIỂU GIAO THẬT tính TẠI SERVER từ fulfillment của
+       * sản phẩm (Tín bắt lỗi 2026-12-05 15:27: Youtube
+       * Premium không đấu API nào mà bề mặt vẫn gắn "Giao
+       * tự động" vì các bề mặt tự suy theo TÊN sản phẩm —
+       * chỉ CapCut mới được gắn thủ công theo mẹo khớp tên).
+       * Catalog này chỉ chứa sản phẩm KHÔNG gắn provider
+       * (providerId null) nên fulfillment API ở đây = chưa
+       * đấu API thật, hệ xử lý như MANUAL (đúng comment của
+       * enum PremiumFulfillment trong schema); chỉ AUTO_STOCK
+       * (kho item giao ngay khi đơn PAID) mới là tự động
+       * thật. Mọi bề mặt đọc cờ này, KHÔNG tự suy nữa. */
+      delivery: p.fulfillment === "AUTO_STOCK" ? "auto" : "manual",
     })),
     variants: variants.map((v) => {
-      const counts = v.product.fulfillment === "AUTO_STOCK"
+      const fulfillment = v.product.fulfillment;
+      const counts = fulfillment === "AUTO_STOCK"
         ? stock.get(v.id) ?? { available: 0, sold: 0 }
         : { available: 0, sold: 0 };
+      /* TRẠNG THÁI BÁN tính TẠI SERVER — một nguồn sự thật
+       * cho mọi bề mặt khách (Tín bắt lỗi 2026-12-05 12:27:
+       * CapCut GIAO THỦ CÔNG bị gắn "Tạm hết hàng" chỉ vì
+       * kho item trống):
+       *  - AUTO_STOCK: theo số dòng kho AVAILABLE như luật
+       *    bề mặt hiện hành (kho cạn = hết hàng).
+       *  - MANUAL/API: CHỈ hết khi admin chủ động chặn
+       *    (cờ outOfStock) hoặc stockQty theo dõi đã cạn —
+       *    đúng variantSoldOut mà cổng tạo đơn dùng; kho
+       *    item PremiumStock KHÔNG liên quan tới hàng giao
+       *    tay nên không bao giờ tự suy "hết hàng" từ đó.
+       * stockCap = trần số lượng khách chọn được: AUTO_STOCK
+       * là số dòng kho còn; MANUAL/API theo dõi số lượng là
+       * stockQty; còn lại null = không trần theo kho (server
+       * vẫn chốt trần chung). */
+      const soldOut = fulfillment === "AUTO_STOCK"
+        ? counts.available <= 0
+        : variantSoldOut(v, fulfillment);
+      const stockCap = fulfillment === "AUTO_STOCK"
+        ? (counts.available > 0 ? counts.available : null)
+        : (isQtyTracked(fulfillment, v.stockQty) ? v.stockQty : null);
       return {
         id: String(v.id),
         productId: String(v.productId),
@@ -98,6 +133,11 @@ export async function listShopCatalog(): Promise<PuniCatalog> {
         active: v.active,
         stockAvailable: counts.available,
         stockSold: counts.sold,
+        soldOut,
+        stockCap,
+        /* Thông tin gói riêng của gói (nguồn card "Thông tin
+         * gói" + khối "Gói bao gồm" của tin đăng giá). */
+        detail: v.detail ?? null,
         customFields: parseCustomFieldDefs(v.customFields),
       };
     }),

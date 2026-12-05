@@ -440,7 +440,12 @@ export async function middleware(req: NextRequest) {
         congthanhtoan: "puni-gateway",
       };
       const rewriteTo = req.nextUrl.clone();
-      rewriteTo.pathname = `/d/${SLUG_MAP[rest] ?? rest}`;
+      /* Ánh xạ theo ĐOẠN ĐẦU của rest, giữ nguyên phần con phía
+       * sau — trang con lồng sâu (vd /tinklh/sanpham/<id> trang
+       * sửa sản phẩm riêng) mới rewrite đúng về /d/san-pham/<id>
+       * thay vì rơi vào /d/sanpham/<id> không tồn tại. */
+      const [headSeg, ...tailSegs] = rest.split("/");
+      rewriteTo.pathname = `/d/${[SLUG_MAP[headSeg] ?? headSeg, ...tailSegs].join("/")}`;
       return nextWithNonce(req, nonce, rewriteTo);
     }
     // URL CŨ của các trang khu chủ shop -> REDIRECT sang URL lồng

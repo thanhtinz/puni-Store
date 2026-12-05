@@ -11,7 +11,7 @@ import type { PremiumOrder, PremiumVariant, Provider } from "@prisma/client";
 
 /**
  * Thực thi + đối soát đơn Trang trí Discord nguồn SubSavr — cùng
- * khuôn chống bug nhiều lớp với CheapCord (lib/cheapcord-orders):
+ * khuôn chống bug nhiều lớp với nguồn decor đời đầu (lib/luồng đơn nguồn đời đầu):
  * - Claim nguyên tử (dấu ssClaimAt trong providerRaw) trước khi gọi
  *   NCC — hai tiến trình không bao giờ cùng mua một đơn.
  * - request_id xác định từ mã đơn (subsavrRequestId): TRƯỚC khi tạo

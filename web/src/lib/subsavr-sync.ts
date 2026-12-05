@@ -3,14 +3,14 @@ import { providerOverrideKeys } from "./activity-admin";
 import { ADMIN_VARIANT_MARK } from "./subsavr";
 import {
   SS_GROUP, ssListCatalog, ssSellVnd, ssEurCostVnd, subsavrMarkupFor,
-  ssListingAssets, ssCollectionBannerUrl, type SsCatalogItem,
+  ssListingAssets, type SsCatalogItem,
 } from "./subsavr";
 import { getSettings } from "./settings";
 import type { Provider } from "@prisma/client";
 
 /**
  * Đồng bộ catalog SubSavr vào kho sản phẩm chung với providerGroup =
- * "subsavr" — cùng luật với CheapCord (lib/cheapcord-sync):
+ * "subsavr" — cùng luật với nguồn decor đời đầu (lib/đồng bộ nguồn đời đầu):
  * - Sản phẩm khớp theo (providerId, providerProductId = id nguồn);
  *   gói khớp theo (productId, providerGroup, providerItemId = id).
  * - Danh mục theo `category` của SubSavr (bộ sưu tập): tìm theo TÊN
@@ -29,9 +29,9 @@ import type { Provider } from "@prisma/client";
  *   cho Nameplate + Avatar Decoration (animUrl) + Profile Effect
  *   (fxLayers) khi còn thiếu, tối đa 40 món/lượt. Frame/Bundle
  *   nguồn vốn tĩnh.
- * - Ảnh bìa bộ sưu tập: API không trả bìa — danh mục còn trống
- *   bannerUrl được điền bìa Discord chính chủ (ssCollectionBannerUrl,
- *   khớp đúng tên bộ, tối đa 10 bộ/lượt, lỗi bỏ qua không chặn sync).
+ * - Ảnh bìa bộ sưu tập: API không trả bìa và hệ KHÔNG còn tra bìa
+ *   từ trang bên thứ ba (đã gỡ hẳn 2026-12-05) — bộ mới tạo để trống
+ *   bannerUrl (trang bộ hiện nền + tên) cho tới khi admin gắn bìa.
  */
 
 const slugify = (s: string): string =>
@@ -190,15 +190,6 @@ export async function syncSubsavrCatalog(provider: Provider, opts?: SyncSubsavrO
   await opts?.onProgress?.({ stage: "catalog", processed: 0, total: items.length });
 
   const catCache = new Map<string, number>();
-  // Ảnh bìa bộ sưu tập: API SubSavr không có bìa nên bộ mới tạo (hoặc
-  // bộ cũ còn trống) được điền bìa Discord chính chủ ngay trong lượt
-  // đồng bộ (ssCollectionBannerUrl — chỉ điền khi bannerUrl đang
-  // TRỐNG, khớp đúng tên bộ mới nhận, lỗi thì để trống + log, KHÔNG
-  // chặn đồng bộ). Ngân sách tối đa 10 bộ/lượt để sync không chậm;
-  // thiếu tiếp thì script scripts/backfill-ss-covers.ts hoặc lượt
-  // sau bổ sung. Chế độ itemsOverride (test/mô phỏng) KHÔNG tra bìa.
-  const coverBudget = { remaining: opts?.itemsOverride ? 0 : 10 };
-  const coverTried = new Set<number>();
   const categoryId = async (name: string): Promise<number> => {
     const key = name.trim().toLowerCase();
     const hit = catCache.get(key);
@@ -208,18 +199,6 @@ export async function syncSubsavrCatalog(provider: Provider, opts?: SyncSubsavrO
       cat = await prisma.premiumCategory.create({ data: { name: name.trim().slice(0, 120), slug: `ss-${slugify(name)}`.slice(0, 150) } });
     }
     catCache.set(key, cat.id);
-    if (!cat.bannerUrl && coverBudget.remaining > 0 && !coverTried.has(cat.id)) {
-      coverTried.add(cat.id);
-      coverBudget.remaining--;
-      try {
-        const cover = await ssCollectionBannerUrl(cat.name, cat.slug);
-        if (cover) {
-          await prisma.premiumCategory.updateMany({ where: { id: cat.id, bannerUrl: null }, data: { bannerUrl: cover } });
-        }
-      } catch (e) {
-        console.warn(`[subsavr-sync] cover fill failed for category ${cat.id} (${cat.name}):`, String((e as Error)?.message || e).slice(0, 160));
-      }
-    }
     return cat.id;
   };
 

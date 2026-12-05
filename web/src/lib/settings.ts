@@ -527,7 +527,7 @@ If this wasn't you, change your password immediately and enable two-factor authe
   area_discord_enabled: "1",
   telegram_enabled: "1", // công tắc trơ (khu Telegram đã gỡ hẳn)
   // SubSavr (nguồn Trang trí Discord duy nhất còn lại — Phase B2
-  // 2026-11-28; CheapCord đã gỡ hẳn cùng ngày): công tắc
+  // 2026-11-28; nguồn decor đời đầu đã gỡ hẳn cùng ngày): công tắc
   // bán + markup. API key/URL nằm ở dòng Provider driver SUBSAVR
   // (MỘT nơi duy nhất cho khoá nguồn); webhook secret nằm ở
   // subsavr_webhook_secret (khoá chứa "secret" nên setSetting tự mã hoá
