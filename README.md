@@ -1,8 +1,8 @@
 # Puni Store — Bot Discord độc lập
 
-Bot store Discord **độc lập hoàn toàn**: repo riêng, **database Postgres riêng**, cấu hình
-riêng qua `.env`. Không dùng chung code, schema hay dữ liệu với `bntshop` — dữ liệu bắt
-đầu từ 0 trong DB của chính nó.
+Bot store Discord **độc lập hoàn toàn**: **database Postgres riêng**, cấu hình
+riêng qua `.env`. Không dùng chung code, schema hay dữ liệu với bất kỳ hệ thống nào
+khác — dữ liệu bắt đầu từ 0 trong DB của chính nó.
 
 > Trạng thái: **Đợt 3 — lõi bán hàng, THANH TOÁN TRỰC TIẾP.** Đợt 1: nền + `/ping`.
 > Đợt 2: deploy VPS, DB riêng. Đợt 3: mặt khách bán hàng (`/shop`, `/orders`) + thanh
@@ -28,7 +28,7 @@ puni-store/
 └── .env.example           # Mẫu cấu hình — copy thành .env rồi điền
 ```
 
-Nguyên tắc khác bản cũ ở bntshop:
+Nguyên tắc vận hành:
 
 - **Token đọc từ `.env`** (`DISCORD_BOT_TOKEN`, `TICKET_BOT_TOKEN`) — không đọc token từ DB.
 - Dữ liệu nhạy cảm trong DB (stock) **mã hoá AES-256-GCM** bằng `APP_ENC_KEY`.
@@ -95,7 +95,7 @@ Kiểm chứng không-token: xoá trống 2 token trong `.env` rồi chạy `npm
 
 ## Dữ liệu Mini App quản trị dùng
 
-Mini App (repo bntshop) CRUD trực tiếp trên DB `puni_store`:
+Mini App quản trị CRUD trực tiếp trên DB `puni_store`:
 `Category/Product/Variant` (giá `priceVnd` BigInt VNĐ, `active`), `StockItem`
 (`dataEnc` = nội dung giao MÃ HOÁ AES-256-GCM bằng APP_ENC_KEY — nạp kho phải mã hoá
 bằng cùng khoá, xem `src/lib/secret-box.ts`), `Order/OrderItem` (trạng thái

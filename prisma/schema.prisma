@@ -1,5 +1,5 @@
 // Puni Store — schema RIÊNG, tối giản cho một bot store độc lập.
-// KHÔNG copy schema của bntshop: chỉ gồm các bảng bot này cần.
+// Schema riêng của bot: chỉ gồm các bảng bot này cần.
 // Database: Postgres riêng của Puni Store (xem DATABASE_URL trong .env).
 
 generator client {
@@ -45,6 +45,7 @@ model Category {
   id        String    @id @default(cuid())
   name      String
   slug      String    @unique
+  iconUrl   String?
   sortOrder Int       @default(0)
   active    Boolean   @default(true)
   createdAt DateTime  @default(now())
@@ -63,6 +64,8 @@ model Product {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   variants    Variant[]
+  guide       ProductGuide?
+  feedbacks   Feedback[]
 }
 
 model Variant {
@@ -72,11 +75,16 @@ model Variant {
   name      String
   priceVnd  BigInt
   active    Boolean     @default(true)
+  // Trường tuỳ chỉnh của gói (Tín lệnh 2026-12-03 19:37): JSON
+  // [{label, required}] do admin khai báo ở cấu hình gói. Khách
+  // mua trên web điền TRƯỚC khi tạo đơn (lưu vào Order.customData);
+  // đơn qua Discord/staff chưa có thì bot ping hỏi SAU khi đơn đã
+  // thanh toán (lib/order-info). null/rỗng = gói không có trường.
+  customFields String?
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
   stock     StockItem[]
   items     OrderItem[]
-  campaigns StockCampaign[]
 
   @@index([productId])
 }
@@ -142,6 +150,18 @@ model Order {
   // paymentAddress + network + checkoutUrl — webhook khớp số này).
   payMethod String?
   payMeta   String?
+  // Thông tin tuỳ chỉnh khách cung cấp theo trường của gói (Tín
+  // lệnh 2026-12-03 19:37): customData = JSON {label: value} —
+  // điền từ form web lúc đặt hoặc bot thu qua tin nhắn sau khi
+  // thanh toán. infoRequestedAt: mốc bot ĐÃ ping hỏi (đúng 1 lần);
+  // infoChannelId: kênh bot đã hỏi (ticket của đơn hoặc DM) — tin
+  // trả lời chỉ nhận ở đúng kênh này từ đúng khách; infoCompletedAt:
+  // mốc đã đủ các trường BẮT BUỘC. Đơn có trường bắt buộc chưa đủ
+  // + chưa completed = đang chờ khách gửi thông tin.
+  customData       String?
+  infoRequestedAt  DateTime?
+  infoChannelId    String?
+  infoCompletedAt  DateTime?
   // Luật gửi hoá đơn (Tín sửa 2026-11-30): ảnh hoá đơn CHỈ ở kênh ticket
   // của đơn (ticketMessageId) — đổi trạng thái thì SỬA tin đã lưu, không
   // đăng mới. DM khách KHÔNG nhận ảnh hoá đơn nữa nên dmMessageId giữ
@@ -152,8 +172,6 @@ model Order {
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
   items     OrderItem[]
-  stockOrder StockOrder?
-  stockPickLogs StockPickLog[]
   savingsLogs SavingsLog[]
   couponRedemption CouponRedemption?
   feedback Feedback?
@@ -176,211 +194,6 @@ model OrderItem {
   deliveryData String? // dữ liệu đã giao (mã hoá nếu nhạy cảm)
 
   @@index([orderId])
-}
-
-// ---------- Stock Sale (đợt 5 — thay Flash Sale, dựng lại theo cơ chế bot cũ) ----------
-// Campaign bán stock theo LƯỢT PICK: pick thành công trừ nguyên tử
-// availableStock + quota tuần (theo role) + tạo Order (giá campaign
-// KHOÁ CỨNG) + StockOrder (mã PUNISALE) + StockTicketJob (hàng đợi
-// tạo ticket cho đơn). Huỷ đơn CHƯA thanh toán -> releaseStockForOrder
-// trả stock + lượt (idempotent). Admin quản ở Mini App (đợt web riêng);
-// cấu hình nạp thẳng vào DB này như ticket đợt 4.
-
-model StockCampaign {
-  id               String   @id @default(cuid())
-  name             String
-  description      String?
-  guildId          String
-  variantId        String
-  variant          Variant  @relation(fields: [variantId], references: [id], onDelete: Restrict)
-  productName      String // snapshot lúc tạo campaign
-  variantName      String // snapshot lúc tạo campaign
-  originalPriceVnd BigInt // giá gốc hiển thị
-  discountPriceVnd BigInt // giá pick thực tế — KHOÁ CỨNG vào đơn, không recompute/không mã giảm
-  totalStock       Int // tổng phát hành
-  availableStock   Int // còn lại — trừ nguyên tử trong transaction pick
-  maxPerUser       Int? // trần cả chiến dịch/người cho user KHÔNG có rule role; null = không giới hạn
-  startsAt         DateTime
-  endsAt           DateTime
-  timezone         String   @default("Asia/Ho_Chi_Minh") // múi giờ tính tuần quota
-  status           String   @default("DRAFT") // DRAFT | ACTIVE | PAUSED | CANCELLED (SCHEDULED/SOLD_OUT/EXPIRED là trạng thái SUY RA)
-  boardChannelId   String?
-  boardMessageId   String?
-  boardHash        String?
-  createdBy        String // Discord id người tạo
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
-
-  roleQuotas    StockRoleQuota[]
-  userQuotas    StockUserQuota[]
-  pickLogs      StockPickLog[]
-  stockOrders   StockOrder[]
-  inventoryLogs StockInventoryLog[]
-  bans          StockPickBan[]
-  ticketJobs    StockTicketJob[]
-
-  @@index([guildId, status])
-  @@index([startsAt, endsAt])
-}
-
-// Lượt pick theo ROLE — cấu hình CHUNG một lần cho mọi campaign
-// (campaignId NULL = rule chung; engine CHỈ đọc rule chung). Role
-// priority cao nhất thắng và MỌI giới hạn lấy từ role thắng. Trần
-// campaign của role CỐ ĐỊNH = 1 (chốt C-3, đợt cuối 2026-11-29):
-// mọi đường ghi chuẩn hoá maxPerUser của rule role về 1, engine áp
-// cap=1 ở cả 3 điểm phân giải (quote / quota view / allocate).
-// Postgres coi NULL là khác nhau nên @@unique không chặn trùng rule
-// chung ở mức DB — chống trùng nằm ở đường ghi (thay toàn bộ 1 lượt).
-model StockRoleQuota {
-  id          String         @id @default(cuid())
-  campaignId  String?
-  campaign    StockCampaign? @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  roleId      String
-  roleName    String?
-  weeklyLimit Int? // số LƯỢNG pick tối đa/tuần; null = không giới hạn tuần
-  maxPerUser  Int? // trần cả campaign cho role này — đường ghi LUÔN ghi 1 (chốt C-3)
-  priority    Int            @default(0) // cao hơn = thắng
-
-  @@unique([campaignId, roleId])
-  @@index([campaignId, priority])
-}
-
-// Quota tuần đã dùng, vật chất hoá theo (campaign, user, đầu tuần
-// thứ Hai 00:00 theo timezone campaign) — cập nhật trong CÙNG
-// transaction pick nên không có đường đua. Tuần mới = hàng mới.
-model StockUserQuota {
-  id         String        @id @default(cuid())
-  campaignId String
-  campaign   StockCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  discordId  String
-  roleId     String? // role thắng ở lượt pick gần nhất
-  weekStart  DateTime
-  usedQty    Int           @default(0)
-  updatedAt  DateTime      @updatedAt
-
-  @@unique([campaignId, discordId, weekStart])
-  @@index([discordId, weekStart])
-}
-
-// Nhật ký mọi lượt pick: ALLOCATED (thành công, gắn orderId), FAILED
-// (kèm mã lý do — không trừ gì), RELEASED (đơn huỷ -> trả stock,
-// lật từ ALLOCATED), ADJUST (admin chỉnh tay). Idempotent theo
-// interaction key: replay trả đúng outcome cũ.
-model StockPickLog {
-  id             String        @id @default(cuid())
-  campaignId     String
-  campaign       StockCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  discordId      String
-  discordName    String?
-  qty            Int
-  status         String // ALLOCATED | FAILED | RELEASED | ADJUST
-  reason         String? // mã lý do FAILED / ghi chú
-  roleId         String? // role thắng đã áp
-  weekStart      DateTime?
-  orderId        String?
-  order          Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
-  idempotencyKey String?       @unique
-  actorId        String? // admin khi ADJUST
-  createdAt      DateTime      @default(now())
-  stockOrder     StockOrder?
-  ticketJob      StockTicketJob?
-
-  @@index([campaignId, discordId, status])
-  @@index([campaignId, createdAt])
-  @@index([orderId])
-}
-
-// Lớp liên kết giữa Order (đơn tiền thật, mã PUNI) với campaign +
-// lượt pick; số đơn riêng PUNISALE-<năm>-<6 số> (chỉ hiển thị nội
-// bộ/admin — bề mặt khách dùng mã đơn chính PUNI như luật hoá đơn).
-model StockOrder {
-  id          String        @id @default(cuid())
-  orderNumber String        @unique
-  orderId     String        @unique
-  order       Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  campaignId  String
-  campaign    StockCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
-  pickLogId   String        @unique
-  pickLog     StockPickLog  @relation(fields: [pickLogId], references: [id], onDelete: Restrict)
-  discordId   String
-  qty         Int
-  unitPriceVnd BigInt // giá campaign tại lúc pick
-  totalVnd    BigInt
-  ticketId    String? // DiscordTicket của đơn (job tạo xong mới có)
-  createdAt   DateTime      @default(now())
-
-  @@index([campaignId, createdAt])
-  @@index([discordId, createdAt])
-}
-
-// Bộ đếm số đơn PUNISALE toàn cục — tăng nguyên tử trong transaction pick.
-model StockOrderCounter {
-  id    String @id // "global"
-  value Int    @default(0)
-}
-
-// Lịch sử kho campaign: mọi biến động availableStock/totalStock.
-model StockInventoryLog {
-  id         String        @id @default(cuid())
-  campaignId String
-  campaign   StockCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  action     String // INIT | ADD | REMOVE | SET | ALLOCATE | RELEASE
-  qtyDelta   Int // thay đổi availableStock
-  totalDelta Int           @default(0) // thay đổi totalStock
-  beforeQty  Int
-  afterQty   Int
-  actorId    String // Discord id admin | "system" | Discord id khách (ALLOCATE)
-  note       String?
-  createdAt  DateTime      @default(now())
-
-  @@index([campaignId, createdAt])
-}
-
-// Ban pick: toàn cục (campaignId null) hoặc theo campaign; TIMED tự
-// hết hạn tại thời điểm kiểm tra / PERMANENT; GIỮ lịch sử (gỡ ban =
-// ghi liftedAt/liftedBy, không xoá cứng).
-model StockPickBan {
-  id           String         @id @default(cuid())
-  discordId    String
-  discordName  String?
-  campaignId   String?
-  campaign     StockCampaign? @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  kind         String // TIMED | PERMANENT
-  expiresAt    DateTime? // TIMED bắt buộc có
-  reason       String?
-  showReason   Boolean        @default(false) // admin chọn hiện lý do cho khách khi bị chặn
-  bannedBy     String
-  bannedByName String?
-  createdAt    DateTime       @default(now())
-  liftedAt     DateTime?
-  liftedBy     String?
-
-  @@index([discordId, campaignId, liftedAt])
-  @@index([createdAt])
-}
-
-// Hàng đợi tạo ticket cho đơn Stock: pick thành công -> job PENDING;
-// bot quét theo backoff, tạo ticket qua cơ chế ticket đợt 4. Discord
-// lỗi lúc tạo -> job retry sau, đơn/stock đã phân bổ GIỮ NGUYÊN.
-model StockTicketJob {
-  id          String        @id @default(cuid())
-  pickLogId   String        @unique
-  pickLog     StockPickLog  @relation(fields: [pickLogId], references: [id], onDelete: Cascade)
-  orderId     String
-  campaignId  String
-  campaign    StockCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
-  guildId     String
-  discordId   String // khách
-  status      String        @default("PENDING") // PENDING | DONE | FAILED
-  attempts    Int           @default(0)
-  lastError   String?
-  ticketId    String? // DiscordTicket
-  channelId   String?
-  nextRetryAt DateTime      @default(now())
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
-
-  @@index([status, nextRetryAt])
 }
 
 // ---------- Sổ cái số dư (mọi biến động tiền đều ghi 1 dòng, không sửa/xoá) ----------
@@ -438,8 +251,7 @@ model SavingsLog {
 // transaction chốt (idempotent); đơn huỷ/hết hạn -> RELEASED +
 // discountVnd về 0 (trả lượt). Số tiền phải trả ở MỌI bề mặt
 // (DM/ticket hướng dẫn thanh toán, chi tiết đơn /user, webhook
-// SePay khớp tiền) = totalVnd - discountVnd. Đơn Stock Sale KHÔNG
-// áp mã (giá campaign đã khoá cứng là giá ưu đãi — xem StockCampaign).
+// SePay khớp tiền) = totalVnd - discountVnd.
 
 enum CouponKind {
   PERCENT
@@ -566,6 +378,7 @@ model DiscordTicket {
   status      TicketStatus @default(OPEN)
   claimedBy   String?
   transcript  String? // nội dung/đường dẫn transcript khi đóng
+  aiInsight   TicketAiInsight?
   createdAt   DateTime     @default(now())
   closedAt    DateTime?
   closedById  String?
@@ -575,6 +388,44 @@ model DiscordTicket {
   @@index([guildId, status])
   @@index([openerId, status])
   @@index([guildId, number])
+}
+
+// ---------- AI ticket (Đợt C, Tín lệnh 2026-11-30) ----------
+// Kết quả AI gắn trên DiscordTicket: tóm tắt (11) lưu kèm thời điểm,
+// nhãn intent (12) / sentiment (14) / cờ spam (15) từ phân loại gộp —
+// validate về tập cố định ở ticket-ai-core trước khi ghi. Chỉ LƯU +
+// HIỆN cho staff: spam chỉ gắn cờ, KHÔNG tự xoá tin/chặn khách; gợi
+// ý trả lời (16) và dịch (17) là ephemeral theo lần bấm, không lưu.
+model TicketAiInsight {
+  id          String        @id @default(cuid())
+  ticketId    String        @unique
+  ticket      DiscordTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  summary     String?
+  summaryAt   DateTime?
+  intent      String? // mua_hang | bao_hanh | khieu_nai | hoi_gia | khac (tập cố định ở core)
+  sentiment   String? // tich_cuc | trung_tinh | tieu_cuc (tập cố định ở core)
+  spamFlag    Boolean       @default(false)
+  spamReason  String?
+  analyzedAt  DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+// Nháp FAQ do AI sinh từ câu hỏi lặp THẬT (18) — status PENDING chờ
+// admin duyệt ở tab Hỗ trợ phía web (AiFaqDraft phía web đọc/ghi
+// cùng bảng này bằng SQL thô, tên bảng/cột là hợp đồng chung);
+// duyệt (APPROVED) mới chép sang SupportFaq, KHÔNG tự đăng.
+model AiFaqDraft {
+  id          String    @id @default(cuid())
+  question    String
+  answer      String
+  sourceCount Int       @default(0)
+  status      String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  reviewedAt  DateTime?
+
+  @@index([status, createdAt])
 }
 
 // Bộ đếm số ticket theo guild (ticket-0001, ticket-0002, ...) — tăng nguyên tử trong transaction.
@@ -779,8 +630,7 @@ model BoostJob {
 // Admin đăng bài trong Mini App admin (nội dung HTML đã sanitize phía
 // web trước khi lưu), user đọc + nộp đơn trong Mini App /user, admin
 // bấm PHỎNG VẤN -> job RecruitmentInterviewJob -> bot tự mở kênh
-// ticket phỏng vấn riêng cho ứng viên (cùng cơ chế hàng đợi job như
-// StockTicketJob của Stock Sale).
+// ticket phỏng vấn riêng cho ứng viên (cơ chế hàng đợi job riêng).
 model RecruitmentPost {
   id           String   @id @default(cuid())
   guildId      String
@@ -859,22 +709,37 @@ model BoostToken {
   @@index([status])
 }
 
-// ---------- Feedback theo ĐƠN HÀNG (Tín chốt 2026-11-30 15:35 EST) ----------
-// KHÔNG có lệnh /feedback. Trong Mini App /user, mỗi đơn ĐÃ GIAO có
-// nút Feedback: khách gửi góp ý cho ĐÚNG đơn đó — 1 đơn 1 feedback
-// (orderId @unique, tầng DB chốt). Phía web ghi Feedback +
-// FeedbackPostJob; poller bot nhặt job và đăng 1 embed vào kênh
-// feedback đã cấu hình (Setting feedback_channel_id) — embed có mã
-// đơn, tên khách, sản phẩm và nội dung góp ý. Chưa cấu hình kênh ->
-// job FAILED kèm lỗi rõ, feedback VẪN nằm trong DB cho admin đọc ở
-// Mini App (không mất dữ liệu). messageId/channelId trên Feedback =
-// toạ độ embed đã đăng (idempotent: job chạy lại không đăng trùng).
+// ---------- Feedback: theo ĐƠN + qua lệnh /feedback (Tín chốt 2026-11-30 + bổ sung 2026-12-01 23:03 EST) ----------
+// HAI luồng ghi vào ĐÚNG bảng này, dùng chung FeedbackPostJob +
+// poller đăng kênh feedback (Setting feedback_channel_id):
+// (1) THEO ĐƠN (2026-11-30): trong Mini App /user, mỗi đơn ĐÃ GIAO
+// có nút Feedback — 1 đơn 1 feedback (orderId @unique ở tầng DB;
+// cột nullable nhưng Postgres vẫn chốt unique cho các giá trị có
+// đơn, hàng loạt NULL của luồng 2 không đụng ràng buộc này). Phía
+// web ghi Feedback + FeedbackPostJob; embed có mã đơn, tên khách,
+// sản phẩm và nội dung góp ý.
+// (2) LỆNH /feedback (mở lại + bổ sung spec 2026-12-01): khách chọn
+// SẢN PHẨM (productId) -> chọn SAO 1–5 (rating) -> nhập nội dung ->
+// tuỳ chọn đính kèm ẢNH (imageUrl). Hàng của luồng này có orderId
+// = NULL, rating/productId/imageUrl có giá trị; hàng luồng 1 thì
+// rating/productId/imageUrl để trống. Lượt web (Mini App) dùng
+// chung đúng 3 cột mới này: rating, productId, imageUrl.
+// Chưa cấu hình kênh -> job FAILED kèm lỗi rõ, feedback VẪN nằm
+// trong DB cho admin đọc ở Mini App (không mất dữ liệu).
+// messageId/channelId trên Feedback = toạ độ embed đã đăng
+// (idempotent: job chạy lại không đăng trùng). Với luồng 2, sau khi
+// đăng bot tải ảnh về đăng lại vào kênh feedback và imageUrl được
+// cập nhật thành URL bản sao ở kênh (bền hơn URL đính kèm gốc).
 model Feedback {
   id        String   @id @default(cuid())
-  orderId   String   @unique
-  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  userId    String // Discord user id của khách (chủ đơn)
+  orderId   String?  @unique
+  order     Order?   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  userId    String // Discord user id của khách (chủ đơn / người đánh giá)
   content   String
+  rating    Int? // số sao 1–5 (chỉ luồng /feedback; kiểm 1–5 ở tầng code)
+  productId String? // sản phẩm được đánh giá (chỉ luồng /feedback)
+  product   Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  imageUrl  String? // ảnh đính kèm (chỉ luồng /feedback)
   channelId String? // kênh feedback nơi embed đã đăng
   messageId String? // id tin embed đã đăng
   postJob   FeedbackPostJob?
@@ -882,6 +747,7 @@ model Feedback {
   updatedAt DateTime @updatedAt
 
   @@index([createdAt])
+  @@index([productId, createdAt])
 }
 
 model FeedbackPostJob {
@@ -930,4 +796,250 @@ model WarrantyTicketJob {
 
   @@index([status, nextRetryAt])
   @@index([orderId, createdAt])
+}
+
+// ---------- APP NHÂN VIÊN (Tín lệnh 2026-11-30 18:52 EST) ----------
+// App Nhân viên là Discord Activity đích "staff" (lệnh /staff mở,
+// web kiểm role Nhân viên/Quản lý trong guild chính
+// 1505404647924564091). 3 bảng dưới đây do PHÍA WEB ghi/đọc bằng SQL
+// thô đúng tên bảng/cột này — schema Prisma ở đây là NGUỒN SỰ THẬT
+// của hợp đồng, đổi tên cột là vỡ cả hai phía.
+//  - StaffShift: ca làm việc của nhân viên (vào ca onAt / tan ca
+//    offAt; offAt null = đang trong ca). Phía web ghi, bot không
+//    ghi — model khai để schema khớp DB.
+//  - StaffRating: khách đánh giá nhân viên (sao + nhận xét) — tính
+//    năng phía khách do agent khác dựng song song; raterHash là
+//    băm định danh người đánh giá (chống spam, không lưu ID thô ở
+//    bề mặt hiển thị).
+//  - StaffOrderJob: hàng đợi TẠO ĐƠN từ App Nhân viên — web ghi
+//    PENDING, poller bot (staff-order.ts) tạo đơn bằng đúng lõi
+//    /taodon rồi chốt DONE + orderId/orderCode/dmSent.
+model StaffShift {
+  id             String    @id @default(cuid())
+  staffDiscordId String
+  staffName      String?
+  onAt           DateTime  @default(now())
+  offAt          DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([staffDiscordId, offAt])
+}
+
+model StaffRating {
+  id             String   @id @default(cuid())
+  staffDiscordId String
+  staffName      String?
+  stars          Int
+  comment        String?
+  raterHash      String
+  createdAt      DateTime @default(now())
+
+  @@index([staffDiscordId, createdAt])
+}
+
+model StaffOrderJob {
+  id                String    @id @default(cuid())
+  staffDiscordId    String
+  staffName         String?
+  customerDiscordId String
+  variantId         String
+  quantity          Int       @default(1)
+  couponCode        String?
+  status            String    @default("PENDING") // PENDING | DONE | FAILED
+  orderId           String?
+  orderCode         String?
+  dmSent            Boolean?
+  // Đường đã gửi hướng dẫn thanh toán cho khách (Tín lệnh
+  // 2026-12-04 10:04): "TICKET" = đã xếp hàng PaymentNoticeJob để
+  // bot ticket đăng vào ticket Mua hàng đang mở của khách; "DM" =
+  // đã DM trực tiếp như cũ; null = chưa gửi được đường nào.
+  noticeVia         String?
+  lastError         String?
+  attempts          Int       @default(0)
+  nextRetryAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([status, nextRetryAt])
+}
+
+// Hàng đợi GỬI HƯỚNG DẪN THANH TOÁN VÀO TICKET MUA HÀNG (Tín lệnh
+// 2026-12-04 10:04): đơn do staff/admin tạo (đơn thường của bot qua
+// StaffOrderJob, đơn Premium/Trang trí + đơn Boost BST phía web)
+// -> người GHI job là phía tạo đơn (bot bán hàng / web), người GỬI
+// là BOT TICKET (chỉ bot ticket có quyền trong kênh ticket panel:
+// overwrite kênh chỉ cấp cho opener + role staff + bot ticket).
+// Poller bot ticket quét PENDING: khách còn ticket Mua hàng đang
+// mở -> đăng hướng dẫn vào đúng kênh đó; ticket đã đóng/không có
+// -> DM cho khách (đường cũ, không mất). (kind, orderCode) UNIQUE
+// = mỗi đơn đúng 1 job, ghi trùng bị bỏ qua; job DONE không bao
+// giờ xử lý lại -> mỗi đơn đúng 1 tin hướng dẫn.
+model PaymentNoticeJob {
+  id                String    @id @default(cuid())
+  kind              String // ORDER (đơn bot, SePay) | PREMIUM (đơn web Premium/Trang trí) | BOOST (đơn BST)
+  orderCode         String
+  customerDiscordId String
+  payload           String // JSON dữ kiện dựng nội dung (tên SP/gói, số lượng, tổng tiền, giảm giá, hạn, link checkout)
+  status            String    @default("PENDING") // PENDING | DONE | FAILED
+  attempts          Int       @default(0)
+  deliveredVia      String? // TICKET | DM
+  channelId         String? // kênh ticket đã đăng (khi deliveredVia = TICKET)
+  messageId         String? // id tin đã gửi (ticket hoặc DM)
+  lastError         String?
+  nextRetryAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([kind, orderCode])
+  @@index([status, nextRetryAt])
+}
+
+// ---------- ĐĂNG GIÁ SẢN PHẨM LÊN KÊNH DISCORD (Tín lệnh 2026-12-04 11:04) ----------
+// Chủ shop ở /tinklh (Sản phẩm & Giá + Nguồn cung cấp) bấm "Đăng
+// Discord" cho 1 sản phẩm -> chọn KÊNH trong guild -> phía web ghi
+// 1 job PricePostJob PENDING (payload JSON dựng sẵn: tên SP, ảnh
+// bìa, các dòng giá) -> poller của BOT BÁN HÀNG đăng 1 tin EMBED
+// vào kênh đã chọn, dưới embed là đúng 1 nút link "Mua hàng" trỏ
+// tới kênh panel ticket (1505410533938172054) để khách nhảy sang
+// mở ticket mua. kind: PREMIUM_BOT (catalog bot) | PREMIUM_WEB
+// (catalog web) | BOOST (gói Boost) | DECOR (bộ sưu tập decor).
+// productRef = định danh sản phẩm theo kind (id sản phẩm bot /
+// id sản phẩm web / "boost" / id bộ sưu tập web) — web dùng chống
+// đăng trùng (job PENDING cùng kind+productRef+channelId, hoặc
+// DONE trong vài phút, thì từ chối tạo job mới). Job DONE không
+// bao giờ xử lý lại -> mỗi lệnh đăng đúng 1 tin.
+model PricePostJob {
+  id              String    @id @default(cuid())
+  kind            String // PREMIUM_BOT | PREMIUM_WEB | BOOST | DECOR
+  productRef      String
+  channelId       String // kênh Discord đích admin đã chọn
+  payload         String // JSON dữ kiện dựng embed (title, description, imageUrl, color, priceLines[])
+  status          String    @default("PENDING") // PENDING | DONE | FAILED
+  attempts        Int       @default(0)
+  lastError       String?
+  messageId       String? // id tin embed đã đăng
+  nextRetryAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([status, nextRetryAt])
+  @@index([kind, productRef, channelId, createdAt])
+}
+
+// ---------- Nội dung HỖ TRỢ (Đợt B, Tín lệnh 2026-11-30) ----------
+// 6 mục khách xem trong Mini App /user (Menu mở rộng), admin soạn
+// trong Mini App admin: FAQ theo nhóm, Knowledge Base theo chuyên
+// mục, Product Guide gắn từng sản phẩm (1 guide/sản phẩm), Wizard
+// khắc phục sự cố (cây JSON validate fail-closed phía web), trạng
+// thái dịch vụ (admin đặt thủ công), thông báo có hiệu lực theo
+// khoảng thời gian + đã đọc theo từng khách. Phía web đọc/ghi bằng
+// SQL thô đúng tên bảng/cột này và tự tạo bảng IF NOT EXISTS khi
+// thiếu (migration an toàn) — schema ở đây là NGUỒN SỰ THẬT của
+// hợp đồng, đổi tên cột là vỡ cả hai phía. Bot không đọc các bảng
+// này (wizard mở ticket qua panel Discord hiện hành, không job mới).
+model SupportFaqGroup {
+  id        String       @id @default(cuid())
+  name      String
+  sortOrder Int          @default(0)
+  active    Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  faqs      SupportFaq[]
+}
+
+model SupportFaq {
+  id         String          @id @default(cuid())
+  groupId    String
+  group      SupportFaqGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  question   String
+  answerHtml String // HTML đã sanitize phía web lúc lưu + lúc trả
+  sortOrder  Int             @default(0)
+  active     Boolean         @default(true)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  @@index([groupId])
+}
+
+model SupportKbCategory {
+  id        String             @id @default(cuid())
+  name      String
+  sortOrder Int                @default(0)
+  active    Boolean            @default(true)
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+  articles  SupportKbArticle[]
+}
+
+model SupportKbArticle {
+  id          String             @id @default(cuid())
+  categoryId  String?
+  category    SupportKbCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  title       String
+  contentHtml String // HTML đã sanitize phía web lúc lưu + lúc trả
+  sortOrder   Int                @default(0)
+  active      Boolean            @default(true)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([categoryId])
+}
+
+model ProductGuide {
+  id          String   @id @default(cuid())
+  productId   String   @unique
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  title       String
+  contentHtml String // HTML đã sanitize phía web lúc lưu + lúc trả
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model SupportWizard {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  treeJson    String // JSON cây bước — validate fail-closed phía web (validatePuniWizardTree)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model SupportServiceStatus {
+  id        String   @id @default(cuid())
+  key       String   @unique // payment_gateway | store_bot | auto_delivery | ticket_support | miniapp
+  label     String
+  status    String   @default("OPERATIONAL") // OPERATIONAL | INCIDENT | MAINTENANCE — admin đặt thủ công
+  note      String?
+  sortOrder Int      @default(0)
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SupportAnnouncement {
+  id          String                     @id @default(cuid())
+  title       String
+  contentHtml String // HTML đã sanitize phía web lúc lưu + lúc trả
+  startsAt    DateTime
+  endsAt      DateTime
+  active      Boolean                    @default(true)
+  createdBy   String?
+  createdAt   DateTime                   @default(now())
+  updatedAt   DateTime                   @updatedAt
+  reads       SupportAnnouncementRead[]
+
+  @@index([startsAt, endsAt])
+}
+
+model SupportAnnouncementRead {
+  id             String              @id @default(cuid())
+  announcementId String
+  announcement   SupportAnnouncement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String // Discord id của khách đã đọc
+  readAt         DateTime            @default(now())
+
+  @@unique([announcementId, userId])
 }

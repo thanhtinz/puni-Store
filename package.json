@@ -2,12 +2,14 @@
   "dependencies": {
     "@prisma/client": "6.19.3",
     "discord.js": "14.28.1",
+    "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "sharp": "^0.34.5"
   },
-  "description": "Puni Store — Discord store bot độc lập hoàn toàn (repo riêng, DB riêng, cấu hình qua .env). Không dùng chung code/DB với bntshop.",
+  "description": "Puni Store — Discord store bot độc lập hoàn toàn (DB riêng, cấu hình qua .env).",
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.5",
     "prisma": "6.19.3",
     "tsx": "4.23.15",
@@ -27,10 +29,10 @@
     "test": "tsx tests/smoke.ts",
     "typecheck": "tsc --noEmit",
     "test:shop": "tsx tests/purchase.test.ts",
+    "test:order-info": "tsx tests/order-info.test.ts",
     "test:bntpay": "tsx tests/bntpay.test.ts",
     "test:ticket": "tsx tests/ticket.test.ts",
     "test:recruitment": "tsx tests/recruitment.test.ts",
-    "test:stock": "tsx tests/stock.test.ts",
     "test:giveaway": "tsx tests/giveaway.test.ts",
     "test:autoresponder": "tsx tests/autoresponder.test.ts",
     "test:taodon": "tsx tests/taodon.test.ts",
@@ -38,12 +40,16 @@
     "test:savings": "tsx tests/savings.test.ts",
     "test:coupon": "tsx tests/coupon.test.ts",
     "test:feedback": "tsx tests/feedback.test.ts",
+    "test:feedback-product": "tsx tests/feedback-product.test.ts",
+    "test:sticky": "tsx tests/sticky.test.ts",
     "test:leaderboard": "tsx tests/leaderboard.test.ts",
     "test:warranty": "tsx tests/warranty.test.ts",
     "test:staff": "tsx tests/staff.test.ts",
+    "test:payment-notice": "tsx tests/payment-notice.test.ts",
     "test:chatai": "tsx tests/chat-ai.test.ts",
     "test:ticketai": "tsx tests/ticket-ai.test.ts"
   },
   "type": "commonjs",
-  "version": "0.1.0"
+  "version": "0.1.0",
+  "author": "thanhtinz"
 }
