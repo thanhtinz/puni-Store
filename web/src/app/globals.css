@@ -1,0 +1,415 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Landing kiểu slike: dải nền tảng chạy ngang + thẻ nổi lơ lửng ở hero */
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.animate-marquee { animation: marquee 32s linear infinite; }
+@keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
+.animate-floaty { animation: floaty 5.5s ease-in-out infinite; }
+/* Toast thông báo của dashboard Discord: popup nổi ở top trượt xuống + rõ dần */
+@keyframes dash-toast-in { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+.animate-dash-toast-in { animation: dash-toast-in .22s ease-out; }
+.animate-floaty-slow { animation: floaty 7s ease-in-out infinite; }
+
+/* ============ ĐA GIAO DIỆN: 6 tông màu chủ đạo (mặc định Xanh dương kiểu thatim #4680ff) ============ */
+:root {
+  --b50: 237 242 255; --b100: 219 231 255; --b200: 188 211 255; --b300: 142 180 255; --b400: 94 143 255;
+  --b500: 70 128 255; --b600: 56 102 204; --b700: 42 85 184; --b800: 39 73 143; --b900: 38 63 115;
+}
+[data-accent="violet"] {
+  --b50: 245 243 255; --b100: 237 233 255; --b200: 221 214 254; --b300: 196 181 253; --b400: 167 139 250;
+  --b500: 139 92 246; --b600: 124 58 237; --b700: 109 40 217; --b800: 91 33 182; --b900: 76 29 149;
+}
+[data-accent="emerald"] {
+  --b50: 236 253 245; --b100: 209 250 229; --b200: 167 243 208; --b300: 110 231 183; --b400: 52 211 153;
+  --b500: 16 185 129; --b600: 5 150 105; --b700: 4 120 87; --b800: 6 95 70; --b900: 6 78 59;
+}
+[data-accent="orange"] {
+  --b50: 255 247 237; --b100: 255 237 213; --b200: 254 215 170; --b300: 253 186 116; --b400: 251 146 60;
+  --b500: 249 115 22; --b600: 234 88 12; --b700: 194 65 12; --b800: 154 52 18; --b900: 124 45 18;
+}
+[data-accent="rose"] {
+  --b50: 255 241 242; --b100: 255 228 230; --b200: 254 205 211; --b300: 253 164 175; --b400: 251 113 133;
+  --b500: 244 63 94; --b600: 225 29 72; --b700: 190 18 60; --b800: 159 18 57; --b900: 136 19 55;
+}
+[data-accent="teal"] {
+  --b50: 240 253 250; --b100: 204 251 241; --b200: 153 246 228; --b300: 94 234 212; --b400: 45 212 191;
+  --b500: 20 184 166; --b600: 13 148 136; --b700: 15 118 110; --b800: 17 94 89; --b900: 19 78 74;
+}
+
+html { scroll-behavior: smooth; }
+body { @apply text-slate-800 antialiased; background: #f3f6f9; }
+input, select, textarea { @apply outline-none; }
+input:focus, select:focus, textarea:focus { @apply ring-2 ring-brand-500/40 border-brand-500; }
+
+@layer components {
+  /* border trong suốt ở class gốc: nút có viền (ghost) và nút không viền
+     (primary/dark) đo cùng một chiều cao — trước đây ghost cao hơn 2px
+     ở mọi nơi đứng cạnh nhau (42 so với 40, btn-sm 30 so với 28). */
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl border border-transparent px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 disabled:pointer-events-none; }
+  .btn-primary { @apply btn text-white shadow-md shadow-brand-600/25; background-image: linear-gradient(120deg, rgb(var(--b700)), rgb(var(--b500))); }
+  .btn-primary:hover { filter: brightness(1.07); }
+  .btn-dark { @apply btn bg-slate-900 text-white hover:bg-slate-800; }
+  .chip { @apply inline-flex items-center rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-[13px] font-semibold text-slate-600 transition hover:border-slate-300; }
+  .chip-on { @apply border-brand-600 bg-brand-600 text-white; }
+  .btn-ghost { @apply btn bg-white border border-slate-200 text-slate-700 hover:bg-slate-50; }
+  .btn-danger { @apply btn bg-rose-600 text-white hover:bg-rose-700; }
+  .btn-sm { @apply px-3 py-1.5 text-xs rounded-lg; }
+  /* Nút đứng cùng hàng với ô .inp cỡ gọn (!py-2) ở các form quản trị:
+     cao đúng 38px và chữ 13px như ô bên cạnh — btn-sm thường chỉ 28–30px
+     nên hàng form bị lệch (rà soát đồng nhất 2026-11-08). */
+  .btn-row { @apply btn-sm; height: 2.375rem; padding-top: 0; padding-bottom: 0; font-size: 13px; }
+  .inp { @apply w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm placeholder:text-slate-400; }
+  .lbl { @apply block text-sm font-medium text-slate-700 mb-1.5; }
+  .card { @apply bg-white rounded-2xl border border-slate-200/60 shadow-soft; }
+  /* SELECT .inp (rà soát đồng nhất 2026-11-08): trình duyệt tự suy line-height
+     cho select nên ô select cao hơn ô chữ .inp đứng cạnh 1px (chuẩn 43 so
+     với 42; cỡ gọn !py-2 là 39 so với 38) — ghim chiều cao tường minh đúng
+     hai cỡ hộp như ô ngày/giờ bên dưới. */
+  select.inp { height: 2.625rem; }
+  select.inp[class~="!py-2"] { height: 2.375rem; }
+  .th { @apply text-left text-xs font-semibold uppercase tracking-wide text-slate-500 px-4 py-3; }
+  .td { @apply px-4 py-3 text-sm align-middle; }
+}
+
+/* ============ iOS SAFARI — Ô NGÀY/GIỜ (vòng 1: WS5 2026-11-07; vòng 2: fix6
+   task 4, 2026-11-08 — Tín vẫn thấy phình trên iPhone thật) ============
+   Gốc lỗi: iOS Safari vẽ input date/time/datetime-local bằng control native
+   và BỎ QUA padding + chiều cao suy từ padding của .inp.
+   Vòng 1 chỉ gỡ appearance + chuẩn hoá phần tử con — Chromium đo khớp ô kề
+   nhưng iOS vẫn phình, vì iOS cần thêm: (a) HEIGHT TƯỜNG MINH (chỉ
+   min-height/padding thì control native vẫn tự suy chiều cao nội tại),
+   (b) display:flex + align-items:center để phần giá trị trong shadow DOM
+   bám đúng hộp CSS thay vì hộp native.
+   Vòng 2 giữ nguyên diện mạo gọn của vòng 1 (giá trị 13px, nút lịch 16px
+   mờ 45%, căn trái) và cộng:
+   - height + min-height TƯỜNG MINH theo đúng 3 cỡ hộp đang dùng trong app
+     (đo thật trong Chromium trước khi ghim — xem scripts/shots-fix6-dates.mjs):
+     .inp chuẩn = 42px · .inp !py-2 (hàng lọc gọn) + ô xuất CSV (py-2) = 38px
+     · form flash sale (py-1.5) = 34px. Mọi ô ngày/giờ trong app đều thuộc
+     một trong ba cỡ này (kiểm kê: lọc đơn SMM, lịch sử Telegram, lọc admin
+     nạp tiền/telegram/báo cáo, giờ báo cáo, mã giảm giá datetime-local,
+     flash sale datetime-local, xuất CSV) và mỗi cỡ bằng đúng ô chữ/select
+     đứng cạnh trong Chromium nên ghim tường minh không đổi giao diện
+     desktop — chỉ khoá cứng cho iOS.
+   - Selector specificity cao hơn: nhân đôi dạng input.inp[type=…] để thắng
+     các class component, và selector theo token class cho hai cỡ gọn. */
+input[type="date"], input[type="time"], input[type="datetime-local"],
+input[type="month"], input[type="week"],
+input.inp[type="date"], input.inp[type="time"], input.inp[type="datetime-local"],
+input.inp[type="month"], input.inp[type="week"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: flex;
+  align-items: center;
+  height: 2.625rem; /* 42px tường minh — cỡ .inp chuẩn */
+  min-height: 2.625rem;
+  line-height: 1.25rem; /* bằng line-height của text-sm trong .inp */
+  text-align: left;
+  font-size: 13px;
+  color: #334155;
+}
+/* Cỡ gọn 38px: hàng lọc mang !py-2 (đơn SMM, dòng tiền) và ô xuất CSV (py-2) */
+input[type="date"][class~="!py-2"], input[type="time"][class~="!py-2"],
+input[type="datetime-local"][class~="!py-2"], input[type="month"][class~="!py-2"],
+input[type="week"][class~="!py-2"],
+input[type="date"][class~="py-2"], input[type="time"][class~="py-2"],
+input[type="datetime-local"][class~="py-2"], input[type="month"][class~="py-2"],
+input[type="week"][class~="py-2"] {
+  height: 2.375rem;
+  min-height: 2.375rem;
+}
+/* Cỡ nhỏ 34px: form flash sale (py-1.5) */
+input[type="date"][class~="py-1.5"], input[type="time"][class~="py-1.5"],
+input[type="datetime-local"][class~="py-1.5"], input[type="month"][class~="py-1.5"],
+input[type="week"][class~="py-1.5"] {
+  height: 2.125rem;
+  min-height: 2.125rem;
+}
+input[type="date"]::-webkit-date-and-time-value,
+input[type="time"]::-webkit-date-and-time-value,
+input[type="datetime-local"]::-webkit-date-and-time-value,
+input[type="month"]::-webkit-date-and-time-value,
+input[type="week"]::-webkit-date-and-time-value {
+  margin: 0;
+  padding: 0;
+  text-align: left;
+}
+input[type="date"]::-webkit-datetime-edit-fields-wrapper,
+input[type="time"]::-webkit-datetime-edit-fields-wrapper,
+input[type="datetime-local"]::-webkit-datetime-edit-fields-wrapper,
+input[type="month"]::-webkit-datetime-edit-fields-wrapper,
+input[type="week"]::-webkit-datetime-edit-fields-wrapper {
+  padding: 0; /* UA của Chromium/WebKit cộng ~2px đệm dọc vào wrapper này — gỡ để bằng đúng chiều cao ô chữ */
+}
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+input[type="month"]::-webkit-calendar-picker-indicator,
+input[type="week"]::-webkit-calendar-picker-indicator {
+  width: 16px;
+  height: 16px;
+  margin: 0 0 0 4px;
+  padding: 0;
+  opacity: 0.45;
+  cursor: pointer;
+}
+input[type="date"]::-webkit-datetime-edit,
+input[type="time"]::-webkit-datetime-edit,
+input[type="datetime-local"]::-webkit-datetime-edit,
+input[type="month"]::-webkit-datetime-edit,
+input[type="week"]::-webkit-datetime-edit {
+  padding: 0;
+}
+.dark input[type="date"],
+.dark input[type="time"],
+.dark input[type="datetime-local"],
+.dark input[type="month"],
+.dark input[type="week"] {
+  color: #e6edf7;
+  color-scheme: dark;
+}
+/* iOS tự phóng to trang khi focus vào ô có cỡ chữ < 16px ("tự làm to" còn
+   lại): trên thiết bị chạm (coarse pointer) đặt mọi control 16px; desktop
+   không đổi. */
+@media (hover: none) and (pointer: coarse) {
+  input, select, textarea { font-size: 16px; }
+  /* Ô ngày/giờ cũng 16px ở thiết bị chạm (giữ chống phóng to khi focus);
+     khai lại cùng độ ưu tiên để thắng rule 13px ở trên — chiều cao vẫn gọn
+     theo .inp, chỉ cỡ chữ giá trị là 16px. */
+  input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"], input[type="week"] { font-size: 16px; }
+}
+
+/* ============ CHẾ ĐỘ TỐI: ánh xạ lại các màu bề mặt/chữ dùng chung toàn site ============ */
+.dark body { background: #0a1120; color: #d7e1ef; }
+.dark .card { background: #101a2e; border-color: rgba(120,150,200,.14); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.dark .inp { background: #0d1728; border-color: #2b4066; color: #e6edf7; }
+.dark .inp::placeholder { color: #5f748f; }
+.dark select.inp option { background: #0d1728; color: #e6edf7; }
+.dark .btn-ghost { background: #101a2e; border-color: #263757; color: #d7e1ef; }
+.dark .btn-ghost:hover { background: #16233c; }
+.dark .btn-dark { background: #1c2c49; }
+.dark .btn-dark:hover { background: #24365a; }
+.dark .lbl { color: #bcc9dd; }
+.dark .th { color: #7d8db0; }
+.dark .bg-white { background-color: #101a2e; }
+.dark .bg-white\/90 { background-color: rgba(13,23,40,.92); }
+.dark .bg-slate-50 { background-color: #0d1728; }
+.dark .bg-slate-100 { background-color: #16233c; }
+.dark .bg-slate-100\/70 { background-color: rgba(13,23,40,.75); }
+.dark .bg-slate-200 { background-color: #1c2c49; }
+.dark .text-slate-900 { color: #eef3fb; }
+.dark .text-slate-800 { color: #d7e1ef; }
+.dark .text-slate-700 { color: #bcc9dd; }
+.dark .text-slate-600 { color: #9fb0c9; }
+.dark .text-slate-500 { color: #8498b5; }
+.dark .text-slate-400 { color: #647d9e; }
+.dark .border-slate-100 { border-color: #1a2947; }
+.dark .border-slate-200 { border-color: #22345a; }
+.dark .border-slate-200\/80 { border-color: rgba(52,76,122,.8); }
+.dark .border-slate-200\/60 { border-color: rgba(52,76,122,.6); }
+.dark .border-slate-300 { border-color: #2b4066; }
+.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #1a2947; }
+.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) { border-color: #22345a; }
+.dark .hover\:bg-slate-50:hover { background-color: #16233c; }
+.dark .hover\:bg-slate-200:hover { background-color: #1c2c49; }
+.dark .hover\:bg-slate-200\/70:hover { background-color: rgba(255,255,255,.08); }
+.dark .bg-blue-50 { background-color: rgba(59,130,246,.13); }
+.dark .bg-red-50 { background-color: rgba(239,68,68,.13); }
+.dark .bg-indigo-100 { background-color: rgba(99,102,241,.20); }
+.dark .hover\:bg-red-50:hover { background-color: rgba(239,68,68,.16); }
+.dark .hover\:bg-slate-50\/60:hover { background-color: rgba(22,35,60,.6); }
+.dark .hover\:bg-white:hover { background-color: #16233c; }
+.dark .hover\:text-slate-900:hover { color: #eef3fb; }
+.dark .bg-emerald-50 { background-color: rgba(16,185,129,.13); }
+.dark .text-emerald-600 { color: #5fd3a5; }
+.dark .text-emerald-700 { color: #5fd3a5; }
+.dark .text-emerald-800 { color: #5fd3a5; }
+.dark .bg-emerald-100 { background-color: rgba(16,185,129,.18); }
+.dark .border-emerald-200 { border-color: rgba(16,185,129,.35); }
+.dark .bg-amber-50 { background-color: rgba(245,158,11,.13); }
+.dark .bg-amber-100 { background-color: rgba(245,158,11,.18); }
+.dark .text-amber-600 { color: #fcd34d; }
+.dark .text-amber-700 { color: #fcd34d; }
+.dark .text-amber-800 { color: #fcd34d; }
+.dark .bg-rose-50 { background-color: rgba(244,63,94,.13); }
+.dark .bg-rose-100 { background-color: rgba(244,63,94,.18); }
+.dark .text-rose-600 { color: #fda4af; }
+.dark .text-rose-700 { color: #fda4af; }
+.dark .text-rose-800 { color: #fda4af; }
+.dark .border-rose-200 { border-color: rgba(244,63,94,.35); }
+.dark .bg-indigo-50 { background-color: rgba(99,102,241,.16); }
+.dark .text-indigo-700 { color: #a5b4fc; }
+.dark .text-blue-600 { color: #93c5fd; }
+.dark .text-blue-700 { color: #93c5fd; }
+.dark .bg-blue-100 { background-color: rgba(59,130,246,.18); }
+.dark .text-blue-800 { color: #93c5fd; }
+.dark .bg-brand-50 { background-color: rgb(var(--b500) / .16); }
+.dark .bg-brand-50\/50 { background-color: rgb(var(--b500) / .10); }
+.dark .bg-brand-100 { background-color: rgb(var(--b500) / .22); }
+.dark .border-brand-100 { border-color: rgb(var(--b500) / .30); }
+.dark .border-brand-200 { border-color: rgb(var(--b500) / .40); }
+.dark .text-brand-600 { color: rgb(var(--b300)); }
+.dark .text-brand-700 { color: rgb(var(--b300)); }
+.dark .text-brand-800 { color: rgb(var(--b200)); }
+.dark .bg-sky-50 { background-color: rgba(14,165,233,.14); }
+.dark .bg-sky-100 { background-color: rgba(14,165,233,.20); }
+.dark .border-sky-100 { border-color: rgba(14,165,233,.32); }
+.dark .border-sky-200 { border-color: rgba(14,165,233,.40); }
+.dark .text-sky-600 { color: #7dd3fc; }
+.dark .text-sky-700 { color: #7dd3fc; }
+.dark .text-sky-800 { color: #7dd3fc; }
+.dark .text-sky-900 { color: #e0f2fe; }
+.dark .bg-violet-50 { background-color: rgba(139,92,246,.14); }
+.dark .bg-violet-100 { background-color: rgba(139,92,246,.20); }
+.dark .text-violet-700 { color: #c4b5fd; }
+.dark .text-violet-800 { color: #c4b5fd; }
+.dark .bg-teal-100 { background-color: rgba(20,184,166,.20); }
+.dark .text-teal-700 { color: #5eead4; }
+.dark .text-teal-800 { color: #5eead4; }
+.dark .bg-orange-100 { background-color: rgba(249,115,22,.20); }
+.dark .text-orange-600 { color: #fdba74; }
+.dark .text-orange-700 { color: #fdba74; }
+.dark .text-orange-800 { color: #fdba74; }
+.dark .bg-slate-100.text-slate-600 { color: #9fb0c9; }
+.dark .bg-white\/95 { background-color: rgba(13,23,40,.95); }
+@media (min-width: 1024px) {
+  .dark .lg\:bg-white { background-color: #101a2e; }
+}
+
+
+/* Nền hero trang chủ: sáng thoáng / tối sâu theo chế độ */
+.hero-bg {
+  background:
+    radial-gradient(700px 320px at 12% -5%, rgb(var(--b200) / .45), transparent),
+    radial-gradient(820px 380px at 95% 8%, rgb(var(--b100) / .8), transparent),
+    linear-gradient(180deg, #ffffff 0%, #f3f6f9 100%);
+}
+.dark .hero-bg {
+  background:
+    radial-gradient(700px 320px at 12% -5%, rgb(var(--b500) / .22), transparent),
+    radial-gradient(820px 380px at 95% 8%, rgb(var(--b700) / .18), transparent),
+    linear-gradient(180deg, #0a1120 0%, #0d1728 100%);
+}
+
+/* Tuỳ chọn hiển thị của khách: cỡ chữ (html dùng rem nên phóng toàn cục) + font chữ */
+html[data-fsize="sm"] { font-size: 15px; }
+html[data-fsize="lg"] { font-size: 17px; }
+html[data-fsize="xl"] { font-size: 18.5px; }
+html[data-font="serif"] body { font-family: Georgia, "Times New Roman", serif; }
+html[data-font="mono"] body { font-family: ui-monospace, SFMono-Regular, Menlo, "Courier New", monospace; }
+html[data-font="rounded"] body { font-family: Verdana, Geneva, "Segoe UI", sans-serif; }
+
+/* Admin scope: luôn sáng kiểu panel chuyên nghiệp, bảng có header xám + hover hàng */
+.admin-scope thead th { background: #f8fafc; }
+.admin-scope tbody tr { transition: background-color .15s ease; }
+.admin-scope tbody tr:hover { background: #f8fafc; }
+.dark .admin-scope .card { background: #ffffff; border-color: rgba(15,23,42,.08); box-shadow: 0 8px 24px rgba(15,23,42,.06); color: #1e293b; }
+.dark .admin-scope .inp { background: #ffffff; border-color: #cbd5e1; color: #1e293b; }
+.dark .admin-scope .inp::placeholder { color: #94a3b8; }
+.dark .admin-scope select.inp option { background: #ffffff; color: #1e293b; }
+.dark .admin-scope .th { color: #64748b; }
+.dark .admin-scope h1, .dark .admin-scope h2, .dark .admin-scope h3 { color: #0f172a; }
+.dark .admin-scope .text-brand-600 { color: rgb(var(--b600)); }
+.dark .admin-scope .text-brand-700 { color: rgb(var(--b700)); }
+.dark .admin-scope .text-brand-800 { color: rgb(var(--b800)); }
+.dark .admin-scope .text-sky-600 { color: #0284c7; }
+.dark .admin-scope .text-sky-700 { color: #0369a1; }
+.dark .admin-scope .text-sky-800 { color: #075985; }
+.dark .admin-scope .text-violet-700 { color: #6d28d9; }
+.dark .admin-scope .text-violet-800 { color: #5b21b6; }
+.dark .admin-scope .text-teal-700 { color: #0f766e; }
+.dark .admin-scope .text-teal-800 { color: #115e59; }
+.dark .admin-scope .text-orange-600 { color: #ea580c; }
+.dark .admin-scope .text-orange-700 { color: #c2410c; }
+.dark .admin-scope .text-orange-800 { color: #9a3412; }
+.dark .admin-scope .text-slate-900 { color: #0f172a; }
+.dark .admin-scope .text-slate-800 { color: #1e293b; }
+.dark .admin-scope .text-slate-700 { color: #334155; }
+.dark .admin-scope .text-slate-600 { color: #475569; }
+.dark .admin-scope .text-slate-500 { color: #64748b; }
+.dark .admin-scope .text-slate-400 { color: #94a3b8; }
+.dark .admin-scope .lbl { color: #475569; }
+.dark .admin-scope .text-amber-600 { color: #d97706; }
+.dark .admin-scope .text-amber-700 { color: #b45309; }
+.dark .admin-scope .text-amber-800 { color: #92400e; }
+.dark .admin-scope .text-emerald-600 { color: #059669; }
+.dark .admin-scope .text-emerald-700 { color: #047857; }
+.dark .admin-scope .text-emerald-800 { color: #065f46; }
+.dark .admin-scope .text-rose-600 { color: #e11d48; }
+.dark .admin-scope .text-rose-700 { color: #be123c; }
+.dark .admin-scope .text-rose-800 { color: #9f1239; }
+.dark .admin-scope .text-blue-600 { color: #2563eb; }
+.dark .admin-scope .text-blue-700 { color: #1d4ed8; }
+.dark .admin-scope .text-blue-800 { color: #1e40af; }
+.dark .admin-scope .text-indigo-700 { color: #4338ca; }
+.dark .admin-scope .bg-white { background-color: #ffffff; }
+.dark .admin-scope .bg-white\/90 { background-color: rgba(255,255,255,.92); }
+.dark .admin-scope .bg-white\/95 { background-color: rgba(255,255,255,.96); }
+.dark .admin-scope .bg-slate-50 { background-color: #f8fafc; }
+.dark .admin-scope .bg-slate-100 { background-color: #f1f5f9; }
+.dark .admin-scope .bg-slate-200 { background-color: #e2e8f0; }
+.dark .admin-scope .bg-brand-50 { background-color: rgb(var(--b50)); }
+.dark .admin-scope .bg-brand-100 { background-color: rgb(var(--b100)); }
+.dark .admin-scope .bg-emerald-50 { background-color: #ecfdf5; }
+.dark .admin-scope .bg-amber-50 { background-color: #fffbeb; }
+.dark .admin-scope .bg-rose-50 { background-color: #fff1f2; }
+.dark .admin-scope .bg-indigo-50 { background-color: #eef2ff; }
+.dark .admin-scope .bg-emerald-100 { background-color: #d1fae5; }
+.dark .admin-scope .bg-amber-100 { background-color: #fef3c7; }
+.dark .admin-scope .bg-rose-100 { background-color: #ffe4e6; }
+.dark .admin-scope .bg-blue-100 { background-color: #dbeafe; }
+.dark .admin-scope .bg-blue-50 { background-color: #eff6ff; }
+.dark .admin-scope .bg-red-50 { background-color: #fef2f2; }
+.dark .admin-scope .bg-indigo-100 { background-color: #e0e7ff; }
+.dark .admin-scope .hover\:bg-slate-200:hover { background-color: #e2e8f0; }
+.dark .admin-scope .hover\:bg-slate-200\/70:hover { background-color: rgba(226,232,240,.7); }
+.dark .admin-scope .hover\:bg-red-50:hover { background-color: #fef2f2; }
+.dark .admin-scope .border-slate-100 { border-color: #f1f5f9; }
+.dark .admin-scope .border-slate-200 { border-color: #e2e8f0; }
+.dark .admin-scope .border-slate-300 { border-color: #cbd5e1; }
+.dark .admin-scope .border-brand-100 { border-color: rgb(var(--b100)); }
+.dark .admin-scope .border-brand-200 { border-color: rgb(var(--b200)); }
+.dark .admin-scope .border-emerald-200 { border-color: #a7f3d0; }
+.dark .admin-scope .border-rose-200 { border-color: #fecdd3; }
+.dark .admin-scope .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #f1f5f9; }
+.dark .admin-scope .divide-slate-200 > :not([hidden]) ~ :not([hidden]) { border-color: #e2e8f0; }
+.dark .admin-scope .btn-ghost { background: #ffffff; border-color: #e2e8f0; color: #334155; }
+.dark .admin-scope .btn-ghost:hover { background: #f8fafc; }
+.dark .admin-scope .hover\:bg-slate-50:hover { background-color: #f8fafc; }
+.dark .admin-scope .hover\:bg-white:hover { background-color: #ffffff; }
+.dark .admin-scope .hover\:text-slate-900:hover { color: #0f172a; }
+
+/* ===== REBUILD ADMIN theo mockup trumapi/CMSNT (Tín duyệt 2026-11-14) =====
+   Hệ hình ảnh mới CHỈ áp trong .admin-scope — phía khách giữ nguyên:
+   thẻ trắng viền mảnh + bóng rất nhẹ, ô nhập 40px bo 8px vòng focus brand,
+   nút bo 8px màu brand đặc (không gradient), đầu trang không vạch trang trí,
+   thẻ số liệu ô icon nền tint mềm, header bảng xám nhạt chữ hoa nhỏ. */
+.admin-scope .card { border-color: rgb(226 232 240 / 0.8); box-shadow: 0 1px 2px rgb(16 24 40 / 0.05); }
+.admin-scope .inp { height: 2.5rem; border-radius: 0.5rem; padding: 0 0.75rem; font-size: 0.875rem; }
+.admin-scope textarea.inp { height: auto; padding: 0.5rem 0.75rem; }
+.admin-scope select.inp { height: 2.5rem; }
+.admin-scope select.inp[class~="!py-2"] { height: 2.375rem; }
+.admin-scope .inp:focus { border-color: rgb(var(--b500)); outline: none; box-shadow: 0 0 0 4px rgb(var(--b100) / 0.55); }
+.admin-scope .btn { border-radius: 0.5rem; }
+.admin-scope .btn-primary { background-image: none; background-color: rgb(var(--b600)); box-shadow: none; }
+.admin-scope .btn-primary:hover { background-color: rgb(var(--b700)); filter: none; }
+.admin-scope .lbl { font-size: 12.5px; font-weight: 600; color: #475569; }
+.admin-scope .th { background: #f8fafc; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: #94a3b8; }
+.admin-scope .td { font-size: 13.5px; color: #475569; }
+.admin-scope .page-head .ph-bar { display: none; }
+.admin-scope .page-head h1 { font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
+.admin-scope .page-head p { font-size: 13px; }
+.admin-scope .stat-card .stat-bar { display: none; }
+.admin-scope .stat-card .stat-tile { background-image: none; background-color: rgb(var(--b50)); color: rgb(var(--b600)); box-shadow: none; }
+.admin-scope input.inp[type="date"], .admin-scope input.inp[type="time"], .admin-scope input.inp[type="datetime-local"],
+.admin-scope input.inp[type="month"], .admin-scope input.inp[type="week"] { height: 2.5rem; }
+
+/* Chống "chớp dịch": ngôn ngữ khác tiếng Việt thì ẩn trang tới khi lớp hiển thị dịch xong
+   lượt đầu (script tiền vẽ gắn cờ data-i18n-pending, DisplayEngine gỡ cờ; hẹn giờ dự phòng 1.6s). */
+html[data-i18n-pending="1"] body { opacity: 0; }
+
+/* Tiêu đề có neo (id) không bị header dính che khi cuộn tới — header nay nền
+   đặc hoàn toàn nên phải chừa đúng chiều cao header cho mọi khung. */
+section[id], h1[id], h2[id], h3[id], div[id] { scroll-margin-top: 6.5rem; }
