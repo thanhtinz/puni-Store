@@ -70,7 +70,12 @@ export default async function FlashSalePage() {
 
   const dealCard = (c: PremiumCardData) => {
     const salePrice = mode === "active" ? applyFlashAmount(c.minPrice, c.flashPct) : c.minPrice;
-    const oos = !c.hasStock && !c.manual;
+    /* Hết hàng trên thẻ flash CHỈ suy từ kho item cho hàng
+     * TỰ ĐỘNG (instant = AUTO_STOCK) — hàng giao tay/API
+     * không bao giờ "hết hàng" vì kho item trống (cùng luật
+     * thẻ liên quan ở premium-detail; Tín bắt lỗi
+     * 2026-12-05 12:27). */
+    const oos = c.instant && !c.hasStock;
     return (
       <a key={c.productId} href={`/premium/${c.slug}`} className="kk-card kk-deal">
         <div className="kk-cover">

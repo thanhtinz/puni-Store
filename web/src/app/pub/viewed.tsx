@@ -17,6 +17,14 @@ export type ViewedItem = {
   rating?: number | null;
   reviewCount?: number;
   sold?: number;
+  /* Tag bìa như thẻ chuẩn (Tín lệnh 2026-12-05 15:28 — thẻ
+   * Đã xem phải gắn đủ tag): kiểu giao (chỉ khi sản phẩm có
+   * gói; chưa gói -> null, không gắn pill) + cờ hết hàng tại
+   * thời điểm xem. Mục cũ đã lưu trước đó thiếu 2 trường này
+   * thì thẻ tạm không có tag, xem lại trang chi tiết là cập
+   * nhật đủ. */
+  delivery?: "auto" | "manual" | null;
+  outOfStock?: boolean;
 };
 
 const VIEWED_KEY = "puni_viewed_v1";
@@ -35,11 +43,11 @@ export function readViewed(): ViewedItem[] {
 }
 
 export function RecordView(item: ViewedItem) {
-  const { vkey, title, href, priceFrom, cover, image, rating, reviewCount, sold } = item;
+  const { vkey, title, href, priceFrom, cover, image, rating, reviewCount, sold, delivery, outOfStock } = item;
   useEffect(() => {
     try {
       const cur = readViewed().filter((x) => x.vkey !== vkey);
-      cur.unshift({ vkey, title, href, priceFrom, cover, image: image ?? null, rating: rating ?? null, reviewCount: reviewCount ?? 0, sold: sold ?? 0 });
+      cur.unshift({ vkey, title, href, priceFrom, cover, image: image ?? null, rating: rating ?? null, reviewCount: reviewCount ?? 0, sold: sold ?? 0, delivery: delivery ?? null, outOfStock: outOfStock ?? false });
       window.localStorage.setItem(VIEWED_KEY, JSON.stringify(cur.slice(0, VIEWED_MAX)));
     } catch { /* localStorage bị chặn: bỏ qua, không lỗi trang */ }
     // Chỉ ghi 1 lần khi mở trang chi tiết.

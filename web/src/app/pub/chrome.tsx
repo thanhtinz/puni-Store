@@ -16,6 +16,7 @@ import { ChristmasLights } from "@/components/seasonal-fx";
 import BackToTop from "@/components/back-to-top";
 import LoginPopup from "../w/login-popup";
 import { PUB_DICT, PUB_LANGS, type Lang, type PubDict } from "./i18n";
+import { toast } from "@/components/toast";
 import { CURRENCIES, currencyShortLabel, currencySymbol, type CurrencyCode } from "@/lib/money";
 import {
   IBolt, IBook, IBox, IBriefcase, IBurger, ICart, ICheck, IChev, IClose,
@@ -97,7 +98,7 @@ export function UserMenu({ viewer, lang, withName }: { viewer: NonNullable<PubVi
             </a>
           ))}
           <span className="udd-sep" aria-hidden="true" />
-          <a className="udd-item udd-logout" role="menuitem" href="/api/web-auth/logout">
+          <a className="udd-item udd-logout" role="menuitem" href="/api/web-auth/logout" onClick={() => toast.flash("success", lang === "en" ? "You have been signed out" : "Đã đăng xuất")}>
             <span className="dic"><ILogout size={17} /></span>
             <span>{t.logout}</span>
           </a>
@@ -297,6 +298,23 @@ export function PubHeader(p: PubHeaderProps) {
   const [drawer, setDrawer] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(!!p.autoLogin);
+  /* TOAST ĐĂNG NHẬP THÀNH CÔNG: popup đăng nhập ghi cờ
+   * "puni:login-pending" ngay khi khách bấm nút OAuth; OAuth
+   * quay về trang có header này — CHỈ khi phiên đã có thật
+   * (viewer != null) và cờ còn tươi (< 10 phút) mới chào, nên
+   * OAuth hỏng/huỷ thì không bắn nhầm. Chạy 1 lần khi mount. */
+  const viewerName = p.viewer?.name || "";
+  useEffect(() => {
+    if (!viewerName) return;
+    try {
+      const at = Number(sessionStorage.getItem("puni:login-pending") || 0);
+      if (at && Date.now() - at < 10 * 60_000) {
+        sessionStorage.removeItem("puni:login-pending");
+        toast.success(p.lang === "en" ? "Signed in successfully" : "Đăng nhập thành công");
+      }
+    } catch { /* storage bị chặn — bỏ qua */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [locOpen, setLocOpen] = useState(false);
   const [locTab, setLocTab] = useState<"lang" | "cur">("lang");
   /* Danh sách DANH MỤC THẬT của catalog cho drawer (Tín lệnh
@@ -454,6 +472,17 @@ export function PubHeader(p: PubHeaderProps) {
               <IGlobe size={15} /><span>{lang.toUpperCase()} · {currencyShortLabel(p.currency)}</span>
             </button>
             <button className="kk-iconbtn" type="button" aria-label={searchPh} onClick={() => setSearchOpen(true)}><ISearch size={20} /></button>
+            {/* NÚT GIỎ ở header mobile (Tín bắt lỗi 2026-12-05
+              * 03:26: header mobile thiếu giỏ — desktop đã có từ
+              * chốt 2026-12-03 "header có nút giỏ mọi trang").
+              * Cùng nguồn p.cart với nút desktop: icon + badge
+              * số lượng (trống thì ẩn badge), bấm mở drawer giỏ.
+              * Cụm mobile thành [locale][tìm][giỏ][user]. */}
+            {p.cart ? (
+              <button type="button" className="kk-iconbtn kk-mcart" onClick={p.cart.onOpen} aria-label={kk("kkTabCart")}>
+                <ICart size={20} />{p.cart.count > 0 ? <span className="cbadge">{p.cart.count}</span> : null}
+              </button>
+            ) : null}
             {p.viewer ? (
               <UserMenu viewer={p.viewer} lang={lang} />
             ) : (

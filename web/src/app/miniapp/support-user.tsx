@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MINIAPP_CARD } from "./activity-app";
+import { toast } from "@/components/toast";
 
 /**
  * Nội dung hỗ trợ phía khách /user (Đợt B — SỬA theo Tín lệnh
@@ -255,7 +256,7 @@ function WizardRunner({ api, wizard, onBack }: { api: Api; wizard: any; onBack: 
                   Hãy mở ticket <b>Hỗ trợ</b> bằng panel Ticket trong kênh ticket của server Discord Puni Store và gửi kèm tóm tắt dưới đây để nhân viên nắm nhanh vấn đề. (Ticket chỉ mở từ panel Discord của shop — app không tự tạo kênh.)
                 </p>
                 <pre className="mt-2 whitespace-pre-wrap rounded-lg bg-white px-3 py-2 text-[12px] leading-5 text-slate-700 ring-1 ring-[#E7ECF3]">{summary || "(chưa có bước nào)"}</pre>
-                <button onClick={async () => { try { await navigator.clipboard.writeText(summary); setCopied(true); setTimeout(() => setCopied(false), 1600); } catch { /* chép tay */ } }}
+                <button onClick={async () => { try { await navigator.clipboard.writeText(summary); setCopied(true); toast.success("Đã sao chép tóm tắt"); setTimeout(() => setCopied(false), 1600); } catch { /* chép tay */ } }}
                   className="mt-2 rounded-full bg-white px-3 py-1.5 text-[12px] font-bold ring-1 ring-[#E7ECF3]" style={{ color: copied ? "#12703C" : BRAND }}>
                   {copied ? "Đã chép tóm tắt" : "Sao chép tóm tắt"}
                 </button>

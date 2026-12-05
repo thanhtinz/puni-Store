@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MINIAPP_CARD } from "./activity-app";
+import { toast } from "@/components/toast";
 import RecruitmentView from "./recruitment-user";
 import WebShopView from "./activity-user-shop";
 import SupportView, { FaqView, MyTicketsView, NotificationsView, NotificationBell, SupportEmailLine } from "./support-user";
@@ -243,6 +244,7 @@ function CopyButton({ text, label = "Sao chép" }: { text: string; label?: strin
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
+      toast.success("Đã sao chép");
       setTimeout(() => setCopied(false), 1600);
     } catch { /* khách vẫn đọc/chép tay được */ }
   }, [text]);
@@ -1609,6 +1611,8 @@ function WarrantyBlock({ api, code }: { api: Api; code: string }) {
       setConfirming(false);
       if (r.warranty?.state === "blocked") {
         setMsg({ text: "Bạn đang có 1 ticket đang mở — đóng ticket đó trước rồi quay lại mở bảo hành nhé.", err: true });
+      } else if (r.warranty?.state === "opening" || r.warranty?.state === "open") {
+        toast.success("Đã gửi yêu cầu mở ticket bảo hành");
       }
     } catch (e: any) {
       setMsg({ text: String(e?.message || "Chưa mở được ticket bảo hành — thử lại sau nhé."), err: true });

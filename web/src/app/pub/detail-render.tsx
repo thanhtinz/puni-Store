@@ -159,9 +159,9 @@ export function fmtVnd(n: number): string {
 }
 
 export type Resolved =
-  | { kind: "product"; id: string; slug: string; title: string; categoryName: string | null; categorySlug: string | null; description: string | null; cover: PubCoverKind; imageUrl: string | null; variants: DetailVariant[] }
+  | { kind: "product"; id: string; slug: string; title: string; categoryName: string | null; categorySlug: string | null; description: string | null; cover: PubCoverKind; imageUrl: string | null; /** Kiểu giao THẬT từ fulfillment qua catalog (lib/shop-catalog) — không suy theo tên/bìa. */ delivery: "manual" | "auto"; variants: DetailVariant[] }
   | { kind: "boost"; id: number; title: string; boosts: number; months: number; priceVnd: number; outOfStock: boolean; stockState?: "in" | "out" | "paused" }
-  | { kind: "decor"; id: number; title: string; tagline: string | null; imageUrl: string | null; animUrl: string | null; decorKind: string | null; fx: { layers: { src: string; zIndex: number }[] } | null; collectionId: number; collectionName: string; collectionSlug: string; variants: DetailVariant[] }
+  | { kind: "decor"; id: number; title: string; tagline: string | null; imageUrl: string | null; animUrl: string | null; decorKind: string | null; fx: { layers: { src: string; zIndex: number }[] } | null; collectionId: number; collectionName: string; collectionSlug: string; outOfStock: boolean; variants: DetailVariant[] }
   | { kind: "decorHub" }
   | { kind: "boostHub"; pkgs: BoostHubPkg[] };
 
@@ -223,7 +223,11 @@ export async function resolveSlug(slug: string): Promise<Resolved | null> {
       collectionId: got.collection.id,
       collectionName: got.collection.name,
       collectionSlug: got.collection.slug,
-      variants: got.product.variants.map((v) => ({ id: String(v.id), name: v.name, price: v.price })),
+      /* Cổng số dư SubSavr (lib/subsavr-gate qua
+       * getWebDecorProduct): món bị cổng đóng -> hero hiện
+       * "Tạm hết hàng" + panel mua chặn như Boost hết hàng. */
+      outOfStock: got.product.outOfStock,
+      variants: got.product.variants.map((v) => ({ id: String(v.id), name: v.name, price: v.price, outOfStock: v.outOfStock })),
     };
   }
 
@@ -236,9 +240,11 @@ export async function resolveSlug(slug: string): Promise<Resolved | null> {
   if (!p) return null;
   const variants: DetailVariant[] = catalog.variants
     .filter((v) => v.productId === p.id && v.active)
-    .map((v) => ({ id: String(v.id), name: v.name, price: priceOf(v.priceVnd) ?? 0, stockAvailable: v.stockAvailable, customFields: v.customFields }))
+    .map((v) => ({ id: String(v.id), name: v.name, price: priceOf(v.priceVnd) ?? 0, stockAvailable: v.stockAvailable, soldOut: v.soldOut, stockCap: v.stockCap, customFields: v.customFields }))
     .filter((v) => v.price > 0);
-  if (!variants.length) return null;
+  /* CHƯA CÓ GÓI vẫn render trang chi tiết ở trạng thái LIÊN
+   * HỆ (Tín chốt 2026-12-05) — trước đây return null làm
+   * trang 404 dù sản phẩm đang bật bán. */
   return {
     kind: "product",
     id: String(p.id),
@@ -249,6 +255,7 @@ export async function resolveSlug(slug: string): Promise<Resolved | null> {
     description: p.description,
     cover: coverFor(p.name, p.slug),
     imageUrl: p.imageUrl ?? null,
+    delivery: p.delivery,
     variants,
   };
 }
@@ -297,7 +304,12 @@ async function relatedNonBoost(): Promise<PubRelatedItem[]> {
         priceVnd: minPrice(String(x.id)),
         cat: "premium",
         cover: { kind: coverFor(x.name, x.slug), uid: `prod-${x.id}` },
-        delivery: /capcut/i.test(`${x.name} ${x.slug}`) ? "manual" : "auto",
+        /* Chưa có gói (minPrice null) -> chưa có kiểu giao:
+         * không gán delivery (Tín lệnh 2026-12-05 11:02).
+         * Có gói: đọc cờ delivery THẬT từ fulfillment (bản
+         * cũ khớp tên "capcut" -> còn lại tự động là sai bản
+         * chất, Tín bắt lỗi YTB 2026-12-05 15:27). */
+        delivery: minPrice(String(x.id)) != null ? x.delivery : undefined,
         stat: shopStats[String(x.id)] ?? null,
       });
     }
@@ -346,7 +358,11 @@ async function relatedFor(r: Resolved): Promise<PubRelatedItem[]> {
         imageUrl: x.imageUrl ?? null,
         cat: "premium",
         cover: { kind: coverFor(x.name, x.slug), uid: `prod-${x.id}` },
-        delivery: /capcut/i.test(`${x.name} ${x.slug}`) ? "manual" as const : "auto" as const,
+        /* Chưa có gói (minPrice null) -> chưa có kiểu giao:
+         * không gán delivery (Tín lệnh 2026-12-05 11:02).
+         * Có gói: cờ delivery THẬT từ fulfillment, không
+         * khớp tên sản phẩm (Tín bắt lỗi YTB 2026-12-05). */
+        delivery: minPrice(String(x.id)) != null ? x.delivery : undefined,
         stat: shopStats[String(x.id)] ?? null,
       }));
     }
@@ -363,6 +379,7 @@ async function relatedFor(r: Resolved): Promise<PubRelatedItem[]> {
         sub: r.collectionName,
         priceVnd: x.variants[0]?.price ?? null,
         imageUrl: x.animUrl || x.imageUrl,
+        outOfStock: x.outOfStock,
         cat: "decor",
         delivery: "auto" as const,
         stat: cardStats?.decor ?? null,
@@ -488,6 +505,8 @@ async function DetailView({ slug, sp }: { slug: string; sp: { pkg?: string } }) 
           rating={boostReviews?.stats?.average ?? null}
           reviewCount={boostReviews?.stats?.ratedTotal ?? 0}
           sold={hubCardStats?.boost.sold ?? 0}
+          delivery="auto"
+          outOfStock={r.pkgs.length > 0 && r.pkgs.every((x) => x.outOfStock)}
         />
         <BoostHubInteractive
           pkgs={r.pkgs}
@@ -551,11 +570,11 @@ async function DetailView({ slug, sp }: { slug: string; sp: { pkg?: string } }) 
   const related = r.kind === "product" ? await relatedFor(r) : [];
   const buyTarget: BuyTarget | null =
     r.kind === "product"
-      ? { type: "catalog", product: { id: r.id, name: r.title, description: r.description, categoryName: r.categoryName, cover: r.cover, variants: r.variants.map((v) => ({ id: v.id, productId: r.id, name: v.name, priceVnd: String(v.price), stockAvailable: typeof v.stockAvailable === "number" ? v.stockAvailable : 10, customFields: v.customFields })) } }
+      ? { type: "catalog", product: { id: r.id, name: r.title, description: r.description, categoryName: r.categoryName, cover: r.cover, variants: r.variants.map((v) => ({ id: v.id, productId: r.id, name: v.name, priceVnd: String(v.price), stockAvailable: typeof v.stockAvailable === "number" ? v.stockAvailable : 10, soldOut: v.soldOut, stockCap: v.stockCap, customFields: v.customFields })) } }
       : r.kind === "boost"
         ? { type: "boost", pkg: { id: r.id, name: r.title, boosts: r.boosts, months: r.months, priceVnd: r.priceVnd, outOfStock: r.outOfStock, stockState: r.stockState } }
         : r.kind === "decor"
-          ? { type: "decor", name: r.title, productId: r.id, variants: r.variants.map((v) => ({ id: Number(v.id), name: v.name, price: v.price })) }
+          ? { type: "decor", name: r.title, productId: r.id, variants: r.variants.map((v) => ({ id: Number(v.id), name: v.name, price: v.price, outOfStock: v.outOfStock })) }
           : null;
 
   /* BỐ CỤC THEO MẪU SHOP CŨ (Tín lệnh 2026-12-03 15:19;
@@ -597,6 +616,12 @@ async function DetailView({ slug, sp }: { slug: string; sp: { pkg?: string } }) 
         rating={detailStats.average || null}
         reviewCount={detailStats.ratedTotal}
         sold={detailStats.sold}
+        delivery={r.kind === "product"
+          ? (r.variants.length ? r.delivery : undefined)
+          : "auto"}
+        outOfStock={r.kind === "product"
+          ? (r.variants.length > 0 && r.variants.every((v) => v.soldOut))
+          : r.outOfStock}
       />
       {/* Breadcrumb NGOÀI card hero (Tín lệnh 2026-12-03 15:42):
           thanh đường dẫn nằm trên nền trang, phía trên panel.
@@ -674,7 +699,11 @@ async function DetailView({ slug, sp }: { slug: string; sp: { pkg?: string } }) 
           metaNode={
             <span>
               {r.kind === "product"
-                ? t.variantsSelling.replace("{n}", String(r.variants.length))
+                ? (r.variants.length
+                    ? t.variantsSelling.replace("{n}", String(r.variants.length))
+                    /* 0 gói: bỏ dòng "0 gói đang bán" — trạng
+                       thái liên hệ nằm ở pill + hàng giá. */
+                    : (t.kkContact || PUB_DICT.vi.kkContact))
                 : r.kind === "boost"
                   ? t.boostTermLine.replace("{boosts}", String(r.boosts)).replace("{months}", String(r.months))
                   : <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><ISparkles size={14} />{t.inCollection} <a href={decorCollectionPath(r.collectionSlug)} style={{ fontWeight: 700, color: "#078A77" }}>{r.collectionName}</a></span>}
@@ -683,8 +712,10 @@ async function DetailView({ slug, sp }: { slug: string; sp: { pkg?: string } }) 
           desc={r.kind === "product" ? r.description : r.kind === "boost" ? t.boostDesc : r.tagline}
           target={buyTarget}
           pay={pay}
+          supportEmail={site?.support_email || ""}
+          inviteUrl={site?.discord_invite_url || "https://discord.gg/punistore"}
           stats={detailStats}
-          manual={r.kind === "product" && r.cover === "capcut"}
+          manual={r.kind === "product" && r.delivery === "manual"}
           tryOnHref={r.kind === "decor" ? `/#/tryon/i/${r.id}` : undefined}
         />
       ) : null}

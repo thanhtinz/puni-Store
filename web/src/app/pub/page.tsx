@@ -160,7 +160,8 @@ export default async function PubPage({ searchParams }: { searchParams?: Promise
 
   const cards: PubCard[] = [];
 
-  /* --- Sản phẩm thật của bot (chỉ active, có gói active) --- */
+  /* --- Sản phẩm thật của bot (chỉ active; chưa có gói vẫn
+   * hiện thẻ "Liên hệ") --- */
   let heroProduct: PubHomeData["heroProduct"] = null;
   if (catalog) {
     const activeCats = new Map(catalog.categories.filter((c) => c.active).map((c) => [c.id, c]));
@@ -174,7 +175,9 @@ export default async function PubPage({ searchParams }: { searchParams?: Promise
           .sort((a, b) => (a.price ?? 0) - (b.price ?? 0));
         return { p, vars };
       })
-      .filter((x) => x.vars.length > 0)
+      /* CHƯA CÓ GÓI vẫn lên thẻ (giá "Liên hệ" — Tín
+       * chốt 2026-12-05); trước đây lọc bỏ hẳn ở đây nên sản
+       * phẩm active 0 gói biến mất khỏi trang chủ. */
       .sort((a, b) => {
         const ac = a.p.name.toLowerCase().includes("capcut") ? 0 : 1;
         const bc = b.p.name.toLowerCase().includes("capcut") ? 0 : 1;
@@ -192,13 +195,13 @@ export default async function PubPage({ searchParams }: { searchParams?: Promise
         image: p.imageUrl ?? null,
         title: p.name,
         categoryName: p.categoryName,
-        variantName: vars[0].name,
+        variantName: vars[0]?.name ?? null,
         variantCount: vars.length,
         boosts: null,
         months: null,
         decorCollections: null,
         decorItems: null,
-        priceFrom: vars[0].price,
+        priceFrom: vars[0]?.price ?? null,
         // Card landing dẫn tới TRANG CHI TIẾT CÔNG KHAI của đúng
         // sản phẩm theo URL DANH MỤC (Tín lệnh 2026-12-03
         // 17:01: /<danh-mục>/<slug>; chưa có danh mục thì
@@ -206,7 +209,9 @@ export default async function PubPage({ searchParams }: { searchParams?: Promise
         href: `/premium/${p.slug}`,
       });
     }
-    const first = products[0];
+    /* Hero cần giá thật -> chỉ lấy sản phẩm CÓ gói làm hero;
+     * sản phẩm 0 gói vẫn nằm trong cards/marquee như thường. */
+    const first = products.find((x) => x.vars.length > 0);
     if (first) {
       heroProduct = { title: first.p.name, variantName: first.vars[0].name, price: first.vars[0].price };
     }
@@ -242,6 +247,11 @@ export default async function PubPage({ searchParams }: { searchParams?: Promise
       decorCollections: decorCols.length,
       decorItems,
       priceFrom: decorMin,
+      /* Cổng số dư SubSavr đóng cho MỌI món (lib/subsavr-gate
+       * qua listWebDecorTryOn) -> thẻ ghim hiện nhãn hết hàng
+       * như thật; còn bất kỳ món nào giao được thì thẻ vẫn
+       * "còn hàng". */
+      outOfStock: !!decorTryOn && decorTryOn.products.length > 0 && decorTryOn.products.every((p) => p.outOfStock),
       href: DECOR_LIST_PATH,
     });
   }
@@ -414,8 +424,14 @@ export default async function PubPage({ searchParams }: { searchParams?: Promise
    * về rỗng (mục tự ẩn), không bịa số. */
   const pins = await safe(async () => {
     const { getHomePins } = await import("@/lib/home-pins");
+    const { getFeaturedFillIds } = await import("@/lib/home-featured");
     const p = await getHomePins();
-    return { productIds: p.products, boost: p.boost, decor: p.decor };
+    /* Suất TỰ ĐIỀN sau ghim (Tín lệnh 2026-12-04 22:25: ghim
+     * trước, còn lại tự điền sản phẩm mới ra / mới đổi giá,
+     * tổng mục Nổi bật tối đa 10) — gồm cả sản phẩm CHƯA CÓ
+     * GÓI (thẻ "Liên hệ", chốt 2026-12-05). */
+    const fill = await getFeaturedFillIds(p.products, Math.max(0, 10 - p.products.length)).catch(() => [] as number[]);
+    return { productIds: [...p.products, ...fill], boost: p.boost, decor: p.decor };
   }, { productIds: [] as number[], boost: true, decor: true });
   const cardStats = await safe(async () => (await import("@/lib/puni-store-db")).getPuniCardStats(), null);
   const shopStats = await safe(() => getShopCardStats(), {} as Record<string, { avg: number | null; rated: number; sold: number }>);
@@ -423,7 +439,7 @@ export default async function PubPage({ searchParams }: { searchParams?: Promise
     const st = shopStats[String(id)] ?? cardStats?.products[String(id)];
     return st ? { rating: st.avg, reviewCount: st.rated, sold: st.sold } : { rating: null, reviewCount: 0, sold: 0 };
   };
-  const mkProductCard = (p: NonNullable<typeof catalog>["products"][number], vars: { name: string; price: number | null }[]): PubCard => ({
+  const mkProductCard = (p: NonNullable<typeof catalog>["products"][number], vars: { name: string; price: number | null; soldOut?: boolean }[]): PubCard => ({
     key: `prod-${p.id}`,
     kind: "product",
     cat: "premium",
@@ -438,6 +454,13 @@ export default async function PubPage({ searchParams }: { searchParams?: Promise
     decorCollections: null,
     decorItems: null,
     priceFrom: vars[0]?.price ?? null,
+    /* Tag bìa như thẻ chuẩn (Tín lệnh 2026-12-05 15:28):
+     * hết hàng = MỌI gói đều soldOut (gói thủ công không bao
+     * giờ soldOut theo luật kho); kiểu giao = cờ delivery
+     * THẬT từ fulfillment trong catalog, chỉ gắn khi đã có
+     * gói có giá (chưa gói -> không pill, đúng luật 11:02). */
+    outOfStock: vars.length > 0 && vars.every((v) => v.soldOut),
+    delivery: (vars[0]?.price ?? null) != null ? p.delivery : undefined,
     href: `/premium/${p.slug}`,
     ...statFor(p.id),
   });
@@ -452,11 +475,12 @@ export default async function PubPage({ searchParams }: { searchParams?: Promise
         if (!p.active || String(p.categoryId ?? "") !== String(sec.categoryId)) continue;
         const vars = catalog.variants
           .filter((v) => v.productId === p.id && v.active)
-          .map((v) => ({ name: v.name, price: priceOf(v.priceVnd) }))
+          .map((v) => ({ name: v.name, price: priceOf(v.priceVnd), soldOut: v.soldOut }))
           .filter((v) => v.price != null)
           .sort((a, b) => (a.price ?? 0) - (b.price ?? 0));
-        if (!vars.length) continue;
-        items.push(mkProductCard(p, vars as { name: string; price: number | null }[]));
+        /* 0 gói vẫn vào mục danh mục với thẻ "Liên hệ"
+         * (mkProductCard chịu vars rỗng: priceFrom null). */
+        items.push(mkProductCard(p, vars as { name: string; price: number | null; soldOut?: boolean }[]));
         if (items.length >= 8) break;
       }
       if (items.length) out.push({ id: sec.id, title: sec.title, cards: items });
@@ -479,16 +503,27 @@ export default async function PubPage({ searchParams }: { searchParams?: Promise
         if (!p) continue;
         const vars = catalog.variants
           .filter((v) => v.productId === p.id && v.active)
-          .map((v) => ({ name: v.name, price: priceOf(v.priceVnd) }))
+          .map((v) => ({ name: v.name, price: priceOf(v.priceVnd), soldOut: v.soldOut }))
           .filter((v) => v.price != null)
           .sort((a, b) => (a.price ?? 0) - (b.price ?? 0));
-        if (vars.length) out.push(mkProductCard(p, vars as { name: string; price: number | null }[]));
+        /* Yêu thích 0 gói vẫn hiện (thẻ "Liên hệ")
+         * như mọi bề mặt khác — khách đã thả tim thì không
+         * được âm thầm mất thẻ chỉ vì shop chưa mở gói. */
+        out.push(mkProductCard(p, vars as { name: string; price: number | null; soldOut?: boolean }[]));
       } else if (f.entityType === "boost") {
         const minPkg = boostPkgs.length ? boostPkgs.reduce((a, b) => (a.priceVnd <= b.priceVnd ? a : b), boostPkgs[0]) : null;
+        /* Hết hàng của thẻ Boost yêu thích = MỌI gói đều
+         * không "in" (cùng nguồn cờ getBoostStatusForPackages
+         * của trang chi tiết Boost); lỗi kiểm tra -> không gắn
+         * nhãn (fail-soft như các bề mặt khác). */
+        const { getBoostStatusForPackages } = await import("@/lib/boost-stock");
+        const boostFlags = await safe(() => getBoostStatusForPackages(boostPkgs), null);
         out.push({
           key: "fav-boost", kind: "boost", cat: "boost", cover: "boost", image: null, title: "Boost Discord",
           categoryName: null, variantName: null, variantCount: 1, boosts: minPkg?.boosts ?? null, months: minPkg?.months ?? null,
           decorCollections: null, decorItems: null, priceFrom: minPkg?.priceVnd ?? null, href: BOOST_PATH,
+          delivery: "auto",
+          outOfStock: boostFlags && boostFlags.length > 0 ? boostFlags.every((f) => f !== "in") : undefined,
           rating: cardStats?.boost.avg ?? null, reviewCount: cardStats?.boost.rated ?? 0, sold: cardStats?.boost.sold ?? 0,
         });
       } else if (f.entityType === "decor" && decorTryOn) {
@@ -500,6 +535,8 @@ export default async function PubPage({ searchParams }: { searchParams?: Promise
           key: `fav-decor-${item.id}`, kind: "decor", cat: "decor", cover: "decor", image: item.animUrl || item.imageUrl || null, title: item.name,
           categoryName: item.collectionName, variantName: null, variantCount: 1, boosts: null, months: null,
           decorCollections: null, decorItems: null, priceFrom: item.variants[0]?.price ?? null,
+          delivery: "auto",
+          outOfStock: item.outOfStock,
           href: decorItemPath(slug, { id: item.id, name: item.name }),
           rating: cardStats?.decor.avg ?? null, reviewCount: cardStats?.decor.rated ?? 0, sold: cardStats?.decor.sold ?? 0,
         });

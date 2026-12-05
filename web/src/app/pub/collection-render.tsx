@@ -13,7 +13,7 @@ import { getSocialConfig } from "@/lib/social-login";
 import { DetailShell, ReviewsSection, getPubViewer, getPubViewerId } from "./detail-shared";
 import type { PubReviewFormData } from "./detail-client";
 import { PUB_DICT, type Lang } from "./i18n";
-import { HeroInfoRows, HeroSocialButtons, HeroTryButton } from "./detail-hero";
+import { HeroSocialButtons, HeroTryButton } from "./detail-hero";
 import { DecorCoverPreview } from "./decor-preview";
 import type { TranslateItem } from "@/lib/translate";
 
@@ -160,10 +160,18 @@ async function CollectionView({ slug }: { slug: string }) {
             ) : (
               <span>{kk("kkNoRating")}</span>
             )}
-            <span className={`pillst ${products.length > 0 ? "in" : "out"}`}>{products.length > 0 ? t.inStockLabel : t.outOfStock}</span>
+            {/* Trạng thái của BỘ theo cổng SubSavr: còn ít nhất
+                1 món giao được mới là "còn hàng" — mọi món bị
+                cổng số dư đóng thì bộ hiện Tạm hết hàng như
+                thật (lib/subsavr-gate qua listWebDecorProducts). */}
+            <span className={`pillst ${products.some((p) => !p.outOfStock) ? "in" : "out"}`}>{products.some((p) => !p.outOfStock) ? t.inStockLabel : t.outOfStock}</span>
           </div>
           <p className="dt-meta">{t.colMetaLine.replace("{n}", String(products.length))}</p>
-          <HeroInfoRows state={products.length > 0 ? "in" : "out"} slug={collection.slug} categoryLabel="Discord" categoryHref="/?cat=discord#dich-vu" />
+          {/* Khối meta 3 dòng Tình trạng / Mã sản phẩm / Danh
+              mục (HeroInfoRows) ĐÃ GỠ hẳn (Tín lệnh 2026-12-05
+              13:53): đó là dữ kiện nội bộ, không hiện cho
+              khách. Trạng thái bán của bộ vẫn còn ở pill cạnh
+              hàng sao phía trên. */}
         </div>
       </section>
       {/* LƯỚI MÓN = thẻ kk cùng khuôn trang chủ (redesign
@@ -179,6 +187,7 @@ async function CollectionView({ slug }: { slug: string }) {
                 {(p.animUrl || p.imageUrl || p.fx) ? (
                   <DecorCoverPreview kind={p.kind} imageUrl={p.imageUrl} animUrl={p.animUrl} fx={p.fx} name={p.name} />
                 ) : null}
+                {p.outOfStock ? <span className="kk-oos">{t.tempOutOfStock}</span> : null}
                 <span className="kk-dlv">
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z" /></svg>
                   {kk("kkDlvAuto")}

@@ -53,7 +53,7 @@ export default async function HomePage() {
   const user = await getCurrentUser().catch(() => null);
   const premiumOff = s.module_premium === "0";
   // Dải icon lối tắt dưới hero ĐÃ GỠ cùng ô Discord cuối cùng của nó
-  // khi web shop Trang trí Discord đóng (gỡ CheapCord 2026-11-28);
+  // khi web shop Trang trí Discord đóng (gỡ nguồn decor đời đầu 2026-11-28);
   // các khu Steam / Telegram / Game Key / Gift Card đã gỡ hẳn từ
   // 2026-11-24, ô "Tất cả sản phẩm" bỏ từ 2026-11-08, ô "Mạng xã hội"
   // (SMM) gỡ 2026-11-12 — trang chủ nay chỉ còn catalog Premium.

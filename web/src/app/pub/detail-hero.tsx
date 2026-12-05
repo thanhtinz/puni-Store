@@ -16,8 +16,9 @@
  *    chỗ (đúng cơ chế api của DetailChrome).
  *  - DetailInteractive: khung client giữ state mua DÙNG CHUNG
  *    (useBuyActions) cho panel mua bên dưới, render hero chuẩn:
- *    bìa + 2 icon, tên, các dòng thông tin CÓ ICON (tình trạng,
- *    mã slug, danh mục) — card tên KHÔNG hiện giá (Tín lệnh
+ *    bìa + 2 icon, tên, hàng sao + pill trạng thái (các dòng
+ *    meta tình trạng/mã/danh mục ĐÃ GỠ 2026-12-05) — card tên
+ *    KHÔNG hiện giá (Tín lệnh
  *    2026-12-03 21:39: giá chỉ nằm ở panel mua). Card tên
  *    KHÔNG còn 2 nút mua —
  *    [Thêm giỏ hàng] [Thanh toán] chỉ nằm ở panel mua; card
@@ -25,18 +26,89 @@
  *    2026-12-03 19:17). */
 import { useContext, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { useBuyActions, type BuyTarget, type PayCfg } from "../miniapp/web-shop-v10";
+import { useBuyActions, variantOut, type BuyTarget, type PayCfg } from "../miniapp/web-shop-v10";
 import { PubBuySection } from "./buy-section";
+import { KK_BTN_BG } from "./panel-bits";
 import { DetailLocaleCtx, useDetailApi } from "./detail-client";
-import { IBell, IBox, IGrid, IHeart, IScrollDoc, ISparkles, ITag } from "./icons";
+import { IBell, IBox, IHeart, IScrollDoc, ISparkles } from "./icons";
+import { RichText } from "@/components/rich-text";
 import { PUB_DICT, pubLocale } from "./i18n";
 import { formatMoney } from "@/lib/money";
+import { toast } from "@/components/toast";
 
 const INK = "#131A22";
 const MUTED = "#5B6B7A";
 const LINE = "#E7EDF2";
 
 /* ================= Card mô tả thu/mở ================= */
+
+/** CARD DROPDOWN "THÔNG TIN GÓI" (Tín lệnh 2026-12-05
+ *  13:56 + đính chính vị trí 13:57): nội dung là trường
+ *  THÔNG TIN GÓI RIÊNG của ĐÚNG gói khách đang chọn
+ *  (PremiumVariant.detail, rich text do admin soạn trong
+ *  form gói) — đặt ở CỘT TRÁI ngay dưới card Giới thiệu,
+ *  trên khối Lưu ý. Gói KHÔNG điền -> KHÔNG render card
+ *  (điều kiện ở nơi gọi + chốt chặn ở đây). Mặc định THU
+ *  GỌN, bấm tiêu đề để mở/đóng; đổi gói là đổi nội dung
+ *  (component remount theo gói qua key ở nơi gọi nếu cần —
+ *  trạng thái mở giữ nguyên khi đổi gói vì cùng vị trí). */
+export function PlanInfoCard({ detail, variantName }: { detail: string; variantName?: string | null }) {
+  const { lang } = useContext(DetailLocaleCtx);
+  const t = PUB_DICT[lang];
+  const [open, setOpen] = useState(false);
+  if (!detail || !detail.trim()) return null;
+  const kicker = t.planKicker ?? (lang === "en" ? "PACKAGE INFO" : "THÔNG TIN GÓI");
+  const title = variantName || t.planTitle || (lang === "en" ? "Package info" : "Thông tin gói");
+  return (
+    <section
+      style={{
+        background: "#fff", border: `1px solid ${LINE}`, borderRadius: 20,
+        boxShadow: "0 2px 4px rgba(16,16,20,.04),0 20px 44px -16px rgba(16,16,20,.16)", overflow: "hidden",
+      }}
+    >
+      <div aria-hidden="true" style={{ height: 4, background: "linear-gradient(90deg,#0CA691,#0B8BD4,#8B5CF6)" }} />
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        style={{
+          display: "flex", alignItems: "center", gap: 12, width: "100%", padding: "15px 18px",
+          background: "transparent", border: "none", cursor: "pointer", textAlign: "left", fontFamily: "inherit",
+        }}
+      >
+        <span
+          aria-hidden="true"
+          style={{
+            flex: "none", width: 40, height: 40, borderRadius: 12, display: "grid", placeItems: "center",
+            background: "linear-gradient(135deg,#0B8BD4,#8B5CF6)", color: "#fff",
+            boxShadow: "0 6px 16px -6px rgba(139,92,246,.55)",
+          }}
+        >
+          <IBox size={20} />
+        </span>
+        <span style={{ minWidth: 0 }}>
+          <span style={{ display: "block", fontSize: 10.5, fontWeight: 800, letterSpacing: ".12em", color: "#0B8BD4" }}>{kicker}</span>
+          <span style={{ display: "block", fontSize: 16.5, fontWeight: 800, color: INK, letterSpacing: "-.01em", marginTop: 1 }}>{title}</span>
+        </span>
+        <span
+          aria-hidden="true"
+          style={{
+            marginLeft: "auto", flex: "none", width: 28, height: 28, borderRadius: "50%",
+            border: `1px solid ${LINE}`, display: "grid", placeItems: "center", color: "#5B6472",
+            transform: open ? "rotate(180deg)" : "none", transition: "transform .18s ease",
+          }}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+        </span>
+      </button>
+      {open ? (
+        <div style={{ padding: "2px 18px 16px" }}>
+          <RichText value={detail} className="text-sm leading-relaxed" />
+        </div>
+      ) : null}
+    </section>
+  );
+}
 
 export function DescCard({ text }: { text: string }) {
   const { lang } = useContext(DetailLocaleCtx);
@@ -131,9 +203,19 @@ export function HeroSocialButtons({ entity, showWatch = true }: { entity: Social
         method: "POST",
         body: JSON.stringify({ entityType: entity.entityType, entityId: entity.entityId, kind, on: !cur }),
       });
-      if (kind === "favorite") setFav(!!d.favorite);
-      else setWatch(!!d.watching);
-    } catch { /* 401 -> api đã mở popup đăng nhập; lỗi khác giữ nguyên trạng thái */ }
+      const en = lang === "en";
+      if (kind === "favorite") {
+        setFav(!!d.favorite);
+        toast.success(d.favorite ? (en ? "Added to favorites" : "Đã thêm vào yêu thích") : (en ? "Removed from favorites" : "Đã bỏ khỏi yêu thích"));
+      } else {
+        setWatch(!!d.watching);
+        toast.success(d.watching ? (en ? "Price alerts on — we'll let you know when the price changes" : "Đã bật chuông giá — giá thay đổi là báo ngay") : (en ? "Price alerts off" : "Đã tắt chuông giá"));
+      }
+    } catch (e: any) {
+      /* 401 -> api đã mở popup đăng nhập (không toast lỗi);
+         lỗi khác trước đây im lặng hẳn — nay báo toast. */
+      if (Number(e?.status) !== 401) toast.error(lang === "en" ? "Something went wrong — please try again." : "Có lỗi xảy ra — thử lại sau nhé.");
+    }
     setBusy(false);
   };
 
@@ -174,55 +256,16 @@ export function HeroSocialButtons({ entity, showWatch = true }: { entity: Social
 
 /* ================= Các hàng thông tin chuẩn của hero ================= */
 
-/** BA TRẠNG THÁI BÁN ở dòng Tình trạng của hero (Tín lệnh
+/** BA TRẠNG THÁI BÁN cho pill trạng thái của hero (Tín lệnh
  *  2026-12-03 20:30): còn hàng XANH LÁ / hết hàng ĐỎ / tạm
  *  ngưng CAM. Nguồn phân loại: Boost = lib boost-stock
  *  (provider paused -> tạm ngưng), catalog = tồn kho StockItem
- *  của gói đang chọn, decor = còn hàng (dữ liệu không có tín
- *  hiệu kho/ngưng bán). */
+ *  của gói đang chọn, decor = cổng số dư SubSavr.
+ *  (Khối 3 dòng meta Tình trạng / Mã sản phẩm / Danh mục —
+ *  HeroInfoRows — ĐÃ GỠ hẳn 2026-12-05 13:53 theo lệnh Tín:
+ *  dữ kiện nội bộ, không hiện cho khách; trạng thái chỉ còn
+ *  ở pill cạnh hàng sao.) */
 export type HeroStockState = "in" | "out" | "paused";
-
-/** Hàng TÌNH TRẠNG + MÃ + DANH MỤC dùng chung cho hero chuẩn
- *  hoá (đúng thứ tự Tín liệt kê: tình trạng -> mã -> danh mục).
- *  MỖI DÒNG CÓ ICON NHỎ đi kèm cho dễ quét (Tín lệnh 2026-12-03
- *  19:17): hộp cho tình trạng, thẻ cho mã sản phẩm, lưới cho
- *  danh mục. Dòng tình trạng: nhãn "Tình trạng:" + giá trị TÔ
- *  MÀU theo trạng thái (Tín lệnh 2026-12-03 20:30). */
-export function HeroInfoRows({ state, slug, categoryLabel, categoryHref }: {
-  state: HeroStockState; slug: string; categoryLabel: string; categoryHref: string;
-}) {
-  const { lang } = useContext(DetailLocaleCtx);
-  const t = PUB_DICT[lang];
-  const statusLabel = t.statusRowLabel ?? (lang === "en" ? "Status" : "Tình trạng");
-  const stateValue = state === "in"
-    ? (t.inStockLabel ?? (lang === "en" ? "In stock" : "Còn hàng"))
-    : state === "paused"
-      ? (t.pausedStockLabel ?? (lang === "en" ? "Paused" : "Tạm ngưng"))
-      : t.outOfStock;
-  const stateColor = state === "in" ? "#12703C" : state === "paused" ? "#B54708" : "#B3261E";
-  const codeLabel = t.codeLabel ?? (lang === "en" ? "Product code" : "Mã sản phẩm");
-  const catLabel = t.catRowLabel ?? (lang === "en" ? "Category" : "Danh mục");
-  const iconCell = (node: ReactNode) => (
-    <span aria-hidden="true" style={{ flex: "none", width: 22, display: "inline-flex", justifyContent: "center" }}>{node}</span>
-  );
-  return (
-    <div style={{ marginTop: 10, display: "grid", gap: 6 }}>
-      <p style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13.5, margin: 0 }}>
-        {iconCell(<IBox size={15} />)}
-        <span style={{ color: MUTED, fontWeight: 600 }}>{statusLabel}:</span>
-        <span style={{ color: stateColor, fontWeight: 700 }}>{stateValue}</span>
-      </p>
-      <p style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, color: MUTED, fontWeight: 600, margin: 0 }}>
-        {iconCell(<ITag size={15} />)}
-        <span>{codeLabel}: <span style={{ color: INK, fontWeight: 700 }}>{slug}</span></span>
-      </p>
-      <p style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, color: MUTED, fontWeight: 600, margin: 0 }}>
-        {iconCell(<IGrid size={15} />)}
-        <span>{catLabel}: <a href={categoryHref} style={{ color: "#078A77", fontWeight: 700 }}>{categoryLabel}</a></span>
-      </p>
-    </div>
-  );
-}
 
 /** Nút THỬ TRANG TRÍ trên CARD TÊN (Tín lệnh 2026-12-03
  *  19:17): card tên KHÔNG còn 2 nút [Thêm giỏ hàng] [Thanh
@@ -297,10 +340,17 @@ export function KkDetailFrame(props: {
    *  13:54). */
   priceRow?: ReactNode;
   desc?: string | null;
+  /** Card THÔNG TIN GÓI theo gói đang chọn (chỉ họ Premium
+   *  web truyền; gói không điền thông tin -> nơi gọi truyền
+   *  null và card KHÔNG hiện). Cột trái, dưới Giới thiệu. */
+  planInfo?: ReactNode;
   children: ReactNode;
   afterBuy?: ReactNode;
   /** Giao THỦ CÔNG — đổi câu lưu ý giao hàng. */
   manual?: boolean;
+  /** CHƯA CÓ GÓI (Tín lệnh 2026-12-05 11:02): chưa có gói thì
+   *  chưa có kiểu giao — ẩn hẳn dòng lưu ý giao hàng. */
+  noPlans?: boolean;
 }) {
   const { lang } = useContext(DetailLocaleCtx);
   const t = PUB_DICT[lang];
@@ -338,12 +388,17 @@ export function KkDetailFrame(props: {
             <DescCard text={props.desc} />
           </div>
         ) : null}
+        {/* THÔNG TIN GÓI: CỘT TRÁI, ngay dưới card GIỚI
+            THIỆU, trên Lưu ý (Tín đính chính 2026-12-05
+            13:57). Mobile: order giữa giới thiệu và panel
+            mua (xem styles.ts .kk-dcol-plan). */}
+        {props.planInfo ? <div className="kk-dcol-plan">{props.planInfo}</div> : null}
         {/* LƯU Ý: CỘT TRÁI, dưới card GIỚI THIỆU; mobile
             xếp sau panel mua nhờ order (xem styles.ts). */}
         <div className="kk-notes">
           <h3>{kk("kkNotesT")}</h3>
           <ul>
-            <li>{props.manual ? kk("kkNoteDlvManual") : kk("kkNoteDlvAuto")}</li>
+            {props.noPlans ? null : <li>{props.manual ? kk("kkNoteDlvManual") : kk("kkNoteDlvAuto")}</li>}
             <li>{kk("kkNoteWarranty")}</li>
             <li>{kk("kkNoteTrack")}</li>
           </ul>
@@ -424,6 +479,10 @@ export function DetailInteractive(props: {
   desc?: string | null;
   target: BuyTarget;
   pay: PayCfg;
+  /** Kênh liên hệ cho khối LIÊN HỆ khi sản phẩm catalog chưa
+   *  có gói (server truyền từ Settings — cùng nguồn footer). */
+  supportEmail?: string;
+  inviteUrl?: string;
   aside?: ReactNode;
   afterBuy?: ReactNode;
   tryOnHref?: string;
@@ -442,14 +501,28 @@ export function DetailInteractive(props: {
   const a = useBuyActions(api, props.target, props.pay, (p) => router.push(`/checkout/${p.code}`));
 
   /* Trạng thái 3 mức (luật 2026-12-03 20:30 giữ nguyên):
-   * Boost theo phân loại nguồn cung; catalog theo tồn kho
-   * thật của biến thể đang chọn; decor còn hàng. */
+   * Boost theo phân loại nguồn cung; catalog theo cờ
+   * soldOut server tính cho biến thể đang chọn (hàng giao
+   * thủ công KHÔNG dính kho item — Tín bắt lỗi 2026-12-05
+   * 12:27); decor theo cổng số dư SubSavr của gói đang
+   * chọn (lib/subsavr-gate). */
+  /* CHƯA CÓ GÓI (catalog 0 variant): trạng thái LIÊN HỆ —
+   * pill "Liên hệ", giá hero "Liên hệ", khối liên hệ thay
+   * panel mua (Tín chốt 2026-12-05). Không suy ra "hết hàng"
+   * từ việc chưa mở gói. */
+  const noPlans = props.target.type === "catalog" && props.target.product.variants.length === 0;
   const stockState: HeroStockState = props.target.type === "boost"
     ? (props.target.pkg.stockState ?? (props.target.pkg.outOfStock ? "out" : "in"))
     : props.target.type === "catalog"
-      ? (typeof a.selVariant?.stockAvailable === "number" && a.selVariant.stockAvailable <= 0 ? "out" : "in")
-      : "in";
-  const stateLabel = stockState === "in" ? t.inStockLabel : stockState === "paused" ? t.pausedStockLabel : t.tempOutOfStock;
+      ? (variantOut(a.selVariant) ? "out" : "in")
+      : props.target.type === "decor"
+        /* Decor: gói đang chọn bị cổng số dư SubSavr đóng
+         * (lib/subsavr-gate) -> "Tạm hết hàng" như Boost hết
+         * hàng; trước đây decor bị gán cứng "in" nên nguồn
+         * hết tiền mà trang vẫn báo còn hàng. */
+        ? (a.selVariant?.outOfStock ? "out" : "in")
+        : "in";
+  const stateLabel = noPlans ? kk("kkContact") : stockState === "in" ? t.inStockLabel : stockState === "paused" ? t.pausedStockLabel : t.tempOutOfStock;
   /* Render qua KHUNG DÙNG CHUNG KkDetailFrame (đồng bộ
    * 2026-12-04): hero + DescCard + Lưu ý + bảng giá là một
    * bộ component với trang Premium web — điểm khác duy nhất
@@ -468,23 +541,49 @@ export function DetailInteractive(props: {
       title={props.title}
       stats={props.stats}
       stateLabel={stateLabel}
-      stateClass={stockState}
+      stateClass={noPlans ? "contact" : stockState}
       metaNode={props.metaNode}
       priceRow={props.target.type === "catalog" ? (
         /* Giá hero = CHỮ ĐỎ trong khối tên (Tín lệnh
            2026-12-04 18:54, áp đồng bộ từ Premium): CARD
            GIÁ RỜI (ô trắng bo góc) + pill tên gói ĐÃ GỠ —
            tên gói + giá đã có ở hàng "Đã chọn" trong panel
-           mua, hero chỉ giữ giá dạng chữ của gói đang chọn. */
+           mua, hero chỉ giữ giá dạng chữ của gói đang chọn.
+           Chưa có gói -> chữ "Liên hệ" thay giá 0. */
         <div className="kk-pricerow">
-          <span className="p">{fmt(a.price)}</span>
+          <span className="p">{noPlans ? kk("kkContact") : fmt(a.price)}</span>
         </div>
       ) : null}
       desc={props.desc}
       afterBuy={props.afterBuy}
       manual={props.manual}
+      noPlans={noPlans}
     >
-      <PubBuySection target={props.target} pay={props.pay} actions={a} />
+      {noPlans ? (
+        /* KHỐI LIÊN HỆ thay panel mua — kênh ĐÚNG như footer
+           công khai: server Discord (mở ticket Mua hàng) +
+           email hỗ trợ. */
+        <section style={{ background: "#fff", border: `1px solid ${LINE}`, borderRadius: 22, padding: 20, boxShadow: "0 2px 4px rgba(16,16,20,.04),0 20px 44px -16px rgba(16,16,20,.16)" }}>
+          <p style={{ fontSize: 15.5, fontWeight: 800, color: INK }}>{lang === "en" ? "No plans on sale yet" : "Sản phẩm chưa có gói bán"}</p>
+          <p style={{ fontSize: 13.5, color: MUTED, lineHeight: 1.6, marginTop: 6 }}>
+            {lang === "en" ? "Contact the shop for advice and to order right away:" : "Liên hệ shop để được tư vấn và đặt mua ngay:"}
+          </p>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
+            {props.inviteUrl ? (
+              <a href={props.inviteUrl} target="_blank" rel="noreferrer noopener" style={{ background: KK_BTN_BG, color: "#fff", borderRadius: 12, padding: "12px 20px", fontWeight: 800, fontSize: 14.5, textDecoration: "none" }}>
+                {lang === "en" ? "Open a purchase ticket on Discord" : "Mở ticket mua hàng trên Discord"}
+              </a>
+            ) : null}
+            {props.supportEmail ? (
+              <a href={`mailto:${props.supportEmail}`} style={{ background: "#fff", color: INK, borderRadius: 12, padding: "12px 20px", fontWeight: 800, fontSize: 14.5, textDecoration: "none", boxShadow: `inset 0 0 0 1.5px ${LINE}` }}>
+                {props.supportEmail}
+              </a>
+            ) : null}
+          </div>
+        </section>
+      ) : (
+        <PubBuySection target={props.target} pay={props.pay} actions={a} />
+      )}
     </KkDetailFrame>
   );
 }

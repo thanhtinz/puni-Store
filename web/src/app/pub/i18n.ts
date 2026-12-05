@@ -121,6 +121,11 @@ export interface PubDict {
    *  a11y của nút tim/chuông. Optional như các khoá trên —
    *  ngôn ngữ ngoài VI/EN rơi về EN/VI trong component. */
   descKicker?: string; descTitle?: string;
+  /** Card dropdown THÔNG TIN GÓI theo từng gói ở cột trái
+   *  trang chi tiết Premium (Tín lệnh 2026-12-05 13:56):
+   *  kicker nhỏ + tiêu đề card; nội dung là trường detail
+   *  riêng của gói đang chọn, gói không điền thì ẩn card. */
+  planKicker?: string; planTitle?: string;
   inStockLabel?: string; codeLabel?: string; catRowLabel?: string;
   /** Nhãn dòng "Tình trạng:" + giá trị "Tạm ngưng" (trạng thái
    *  thứ ba cạnh còn/hết hàng — Tín lệnh 2026-12-03 20:30). */
@@ -233,18 +238,19 @@ const PUB_DICT_BASE: Record<"vi" | "en", PubDict> = {
     dGroupShop: "Mua sắm", dHomeDesc: "Khám phá cửa hàng", dPremiumDesc: "Tài khoản và gói nâng cấp", dBoostName: "Boost Discord", dBoostDesc: "Nâng cấp máy chủ của bạn", dDecorDesc: "Avatar, hiệu ứng và bộ sưu tập", dCatDesc: "Xem sản phẩm theo danh mục",
     acctNavDesc: ["Thông tin và hạng thành viên", "Theo dõi và thanh toán đơn", "Yêu cầu hỗ trợ của bạn", "Cơ hội việc làm tại shop", "Bảng xếp hạng khách hàng", "Ưu đãi đang có của bạn", "Tin tức và hướng dẫn mua hàng", "Giải đáp thắc mắc phổ biến"],
     descKicker: "GIỚI THIỆU", descTitle: "Mô tả sản phẩm",
+    planKicker: "THÔNG TIN GÓI", planTitle: "Thông tin gói",
     inStockLabel: "Còn hàng", codeLabel: "Mã sản phẩm", catRowLabel: "Danh mục",
     statusRowLabel: "Tình trạng", pausedStockLabel: "Tạm ngưng",
     heroAddCart: "Thêm giỏ hàng", heroCheckout: "Thanh toán",
     favAddLabel: "Thêm vào yêu thích", favRemoveLabel: "Bỏ yêu thích", watchAddLabel: "Báo tôi khi giá thay đổi", watchRemoveLabel: "Tắt báo thay đổi giá",
-    kkHeroKick: "DỊCH VỤ DISCORD CHÍNH HÃNG", kkHeroSub: "Nâng cấp server của bạn với boost giao tự động qua API — chọn từ 2 đến 200 boost, thời hạn 1 hoặc 3 tháng.", kkHeroCta: "Xem gói Boost", kkFrom: "Chỉ từ",
+    kkHeroKick: "DỊCH VỤ DISCORD CHÍNH HÃNG", kkHeroSub: "Nâng cấp server của bạn với boost giao tự động — chọn từ 2 đến 200 boost, thời hạn 1 hoặc 3 tháng.", kkHeroCta: "Xem gói Boost", kkFrom: "Chỉ từ",
     kkMiniDecorS: "{cols} bộ sưu tập · {items} món chính hãng", kkMiniCapcutS: "Tài khoản dùng riêng, đăng nhập 2 máy", kkMiniYtS: "Gói mới đang được cập nhật", kkComingSoon: "Sắp mở bán",
     kkIntroH1a: "Puni Store: cửa hàng dịch vụ số", kkIntroH1g: "giá tốt", kkIntroP: "Tài khoản Premium, Boost và Trang trí Discord cho học tập, giải trí và cộng đồng. Thanh toán QR tự xác nhận, giao tự động 24/7.",
     kkBandLineTpl: "Giá nhân thẳng theo số boost · chỉ từ {min}", kkBandPerTpl: "gói 3 tháng chỉ {per}/boost", kkBandC1: "Giao tự động 2–5 phút", kkBandC2: "Đủ 14 boost lên Level 3", kkBandC3: "Bảo hành qua ticket", kkBandBtn: "Xem gói Boost", kkBandOut: "Tạm hết hàng — tự mở bán lại khi có nguồn",
     kkSecFeatured: "Sản phẩm nổi bật", kkSecFeaturedSub: "Premium, Boost và Trang trí Discord — mua trực tiếp trên web, theo dõi đơn trong tài khoản.",
     kkDarkT: "Bộ sưu tập trang trí mới", kkDarkS: "Avatar decoration, nameplate và hiệu ứng hồ sơ chính hãng từ Discord — thử trước trên trang Thử trang trí.", kkViewCol: "Xem bộ",
     kkStatItems: "món trang trí Discord", kkStatCols: "bộ sưu tập chính hãng", kkStatAuto: "giao hàng tự động", kkStat247: "mua trực tiếp trên web",
-    kkExploreT: "Khám phá Discord", kkExploreS: "Boost cho server và trang trí cho hồ sơ — mọi thứ đều là hàng chính hãng từ Discord, giao qua API sau khi thanh toán.",
+    kkExploreT: "Khám phá Discord", kkExploreS: "Boost cho server và trang trí cho hồ sơ — mọi thứ đều là hàng chính hãng từ Discord, giao tự động sau khi thanh toán.",
     kkExploreC1: "Đủ 14 boost là server lên Level 3, mở đủ đặc quyền", kkExploreC2: "Trang trí áp thẳng vào tài khoản Discord của bạn", kkExploreC3: "Thử trang trí trên hồ sơ mẫu trước khi mua", kkExploreC4: "Bảo hành qua ticket, hỗ trợ trong server Discord", kkExploreBtn: "Xem Trang trí Discord",
     kkStepsT: "Quy trình mua hàng", kkStepsS: "Mua nhanh — thanh toán tự xác nhận — nhận hàng trong vài phút.",
     kkStep1T: "Chọn sản phẩm phù hợp", kkStep1S: "Premium, Boost cho server hoặc Trang trí cho hồ sơ — giá hiển thị rõ theo từng gói.",
@@ -259,11 +265,11 @@ const PUB_DICT_BASE: Record<"vi" | "en", PubDict> = {
     kkFootSupport: "Cần hỗ trợ về đơn hàng?", kkFootMail: "Gửi email cho shop:", kkFootOr: "hoặc tham gia", kkFootDiscord: "Máy chủ Discord",
     kkTabHome: "Trang chủ", kkTabCats: "Danh mục", kkTabOrders: "Đơn hàng", kkTabCart: "Giỏ hàng",
     kkPayCol: "Thanh toán", kkCrypto: "Crypto", kkCardPay: "Visa / Mastercard",
-    kkNotesT: "LƯU Ý KHI MUA SẢN PHẨM", kkNoteDlvAuto: "Giao tự động: hàng được giao qua API ngay sau khi thanh toán được xác nhận, thường trong 2–5 phút.", kkNoteDlvManual: "Giao thủ công: shop xử lý và bàn giao trong tối đa 24 giờ sau khi thanh toán được xác nhận.",
+    kkNotesT: "LƯU Ý KHI MUA SẢN PHẨM", kkNoteDlvAuto: "Giao tự động: hàng được giao ngay sau khi thanh toán được xác nhận, thường trong 2–5 phút.", kkNoteDlvManual: "Giao thủ công: shop xử lý và bàn giao trong tối đa 24 giờ sau khi thanh toán được xác nhận.",
     kkNoteWarranty: "Bảo hành qua ticket: mọi phát sinh trong thời gian dùng gói đều được hỗ trợ qua ticket Bảo hành trong server Discord của shop.", kkNoteTrack: "Theo dõi đơn hàng: trạng thái đơn cập nhật theo thời gian thực tại mục Đơn hàng trong tài khoản của bạn.",
     kkToc: "Mục lục", kkTocSub: "Nội dung trang này", kkPriceTableT: "Bảng giá {name}", kkPriceTableSub: "Giá gói được đặt cạnh thời hạn để bạn chọn nhanh — bấm nút Chọn để chọn gói đó ở khung mua phía trên.", kkPick: "Chọn",
     kkScopeT: "Phạm vi dịch vụ:", kkScopeBody: "Puni Store cung cấp gói dịch vụ số và hỗ trợ bảo hành trong suốt thời gian sử dụng gói. Khoản bạn thanh toán là phí gói dịch vụ trọn gói gồm cấp quyền sử dụng, hướng dẫn và bảo hành. {name} là thương hiệu của chủ sở hữu tương ứng; Puni Store không phải nhà phát hành của {name}.",
-    kkSoldWord: "Đã bán", kkNoRating: "Chưa có đánh giá", kkDlvAuto: "Giao tự động · 2–5 phút", kkDlvManual: "Giao thủ công · Tối đa 24 giờ", kkLevel3: "Lên Level 3", kkProfileMockTag: "Hồ sơ sau khi áp trang trí từ Puni Store",
+    kkSoldWord: "Đã bán", kkNoRating: "Chưa có đánh giá", kkDlvAuto: "Giao tự động · 2-5p", kkDlvManual: "Giao thủ công · Tối đa 24h", kkLevel3: "Lên Level 3", kkProfileMockTag: "Hồ sơ sau khi áp trang trí từ Puni Store",
     outOfStock: "Hết hàng", qtyLabel: "Số lượng", qtyLeftTpl: "còn {n}", qtyDecrease: "Giảm số lượng", qtyIncrease: "Tăng số lượng", totalLabel: "Tổng tiền", buyNow: "Mua ngay",
     boostBoxDesc: "Gói gồm {boosts} boost · hạn {months} tháng. Khi đặt hàng bạn sẽ nhập link invite của server cần boost.",
     buyNoteIn: "Bấm Mua ngay để vào cửa hàng và tạo đơn — thanh toán trực tiếp từng đơn qua QR thanh toán hoặc USDT.",
@@ -380,18 +386,19 @@ const PUB_DICT_BASE: Record<"vi" | "en", PubDict> = {
     dGroupShop: "Shopping", dHomeDesc: "Explore the shop", dPremiumDesc: "Accounts & upgrade plans", dBoostName: "Discord Boost", dBoostDesc: "Level up your server", dDecorDesc: "Avatars, effects & collections", dCatDesc: "Browse products by category",
     acctNavDesc: ["Profile & member rank", "Track & pay your orders", "Your support requests", "Jobs at the shop", "Customer leaderboard", "Deals available to you", "News & buying guides", "Common questions answered"],
     descKicker: "INTRODUCTION", descTitle: "Product description",
+    planKicker: "PACKAGE INFO", planTitle: "Package info",
     inStockLabel: "In stock", codeLabel: "Product code", catRowLabel: "Category",
     statusRowLabel: "Status", pausedStockLabel: "Paused",
     heroAddCart: "Add to cart", heroCheckout: "Check out",
     favAddLabel: "Add to favorites", favRemoveLabel: "Remove from favorites", watchAddLabel: "Notify me when the price changes", watchRemoveLabel: "Turn off price-change alerts",
-    kkHeroKick: "GENUINE DISCORD SERVICES", kkHeroSub: "Upgrade your server with API-delivered boosts — choose from 2 to 200 boosts, 1 or 3 month terms.", kkHeroCta: "View Boost plans", kkFrom: "From only",
+    kkHeroKick: "GENUINE DISCORD SERVICES", kkHeroSub: "Upgrade your server with automatically delivered boosts — choose from 2 to 200 boosts, 1 or 3 month terms.", kkHeroCta: "View Boost plans", kkFrom: "From only",
     kkMiniDecorS: "{cols} collections · {items} genuine items", kkMiniCapcutS: "Private account, sign in on 2 devices", kkMiniYtS: "New plans are being updated", kkComingSoon: "Coming soon",
     kkIntroH1a: "Puni Store: the digital service shop with", kkIntroH1g: "great prices", kkIntroP: "Premium accounts, Discord Boosts and Decor for study, fun and communities. QR payments auto-confirmed, delivery automated 24/7.",
     kkBandLineTpl: "Straight per-boost pricing · from only {min}", kkBandPerTpl: "3-month plan just {per}/boost", kkBandC1: "Auto delivery in 2–5 minutes", kkBandC2: "14 boosts reach Level 3", kkBandC3: "Warranty via ticket", kkBandBtn: "View Boost plans", kkBandOut: "Temporarily out of stock — sales reopen when supply returns",
     kkSecFeatured: "Featured products", kkSecFeaturedSub: "Premium, Boost and Discord Decor — buy right on the web, track orders in your account.",
     kkDarkT: "New decor collections", kkDarkS: "Genuine Discord avatar decorations, nameplates and profile effects — try them first on the Try-on page.", kkViewCol: "View collection",
     kkStatItems: "Discord decor items", kkStatCols: "genuine collections", kkStatAuto: "automatic delivery", kkStat247: "buy right on the web",
-    kkExploreT: "Explore Discord", kkExploreS: "Boosts for your server and decor for your profile — everything genuine from Discord, delivered via API after payment.",
+    kkExploreT: "Explore Discord", kkExploreS: "Boosts for your server and decor for your profile — everything genuine from Discord, delivered automatically after payment.",
     kkExploreC1: "14 boosts take a server to Level 3 with full perks", kkExploreC2: "Decor applies straight to your Discord account", kkExploreC3: "Try decor on a sample profile before buying", kkExploreC4: "Warranty via ticket, support in the shop's Discord server", kkExploreBtn: "View Discord Decor",
     kkStepsT: "How buying works", kkStepsS: "Quick buying — auto-confirmed payment — delivery in minutes.",
     kkStep1T: "Pick the right product", kkStep1S: "Premium, server Boosts or profile Decor — prices shown clearly per plan.",
@@ -406,7 +413,7 @@ const PUB_DICT_BASE: Record<"vi" | "en", PubDict> = {
     kkFootSupport: "Need help with your order?", kkFootMail: "Email the shop:", kkFootOr: "or join", kkFootDiscord: "the Discord server",
     kkTabHome: "Home", kkTabCats: "Categories", kkTabOrders: "Orders", kkTabCart: "Cart",
     kkPayCol: "Payment", kkCrypto: "Crypto", kkCardPay: "Visa / Mastercard",
-    kkNotesT: "PLEASE NOTE BEFORE BUYING", kkNoteDlvAuto: "Automatic delivery: items are delivered via API right after payment is confirmed, usually within 2–5 minutes.", kkNoteDlvManual: "Manual delivery: the shop processes and hands over within 24 hours after payment is confirmed.",
+    kkNotesT: "PLEASE NOTE BEFORE BUYING", kkNoteDlvAuto: "Automatic delivery: items are delivered right after payment is confirmed, usually within 2–5 minutes.", kkNoteDlvManual: "Manual delivery: the shop processes and hands over within 24 hours after payment is confirmed.",
     kkNoteWarranty: "Warranty via ticket: anything that comes up while your plan is active is handled through a Warranty ticket in the shop's Discord server.", kkNoteTrack: "Order tracking: your order status updates in real time under Orders in your account.",
     kkToc: "Contents", kkTocSub: "On this page", kkPriceTableT: "{name} price list", kkPriceTableSub: "Plan prices sit next to their terms so you can choose quickly — tap Pick to select that plan in the buy box above.", kkPick: "Pick",
     kkScopeT: "Service scope:", kkScopeBody: "Puni Store provides digital service plans with warranty support for the whole plan term. What you pay is an all-in service fee covering access, guidance and warranty. {name} is a trademark of its respective owner; Puni Store is not the publisher of {name}.",

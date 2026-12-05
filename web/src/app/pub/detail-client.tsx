@@ -16,6 +16,8 @@ import { PubFooter, PubHeader } from "./chrome";
 {/* Santa pixel ĐÃ GỠ HẲN khỏi seasonal-fx (Tín lệnh 2026-12-03 18:22) — file đó nay chỉ còn tuyết + dây đèn. */}
 import { PUB_DICT, pubLocale, LANG_COOKIE, CURRENCY_COOKIE, type Lang, type PubDict } from "./i18n";
 import { formatMoney, type CurrencyCode } from "@/lib/money";
+import { toast } from "@/components/toast";
+import type { CustomFieldDef } from "@/lib/custom-fields";
 
 export type DetailVariant = {
   id: string;
@@ -23,10 +25,28 @@ export type DetailVariant = {
   price: number;
   /** Chỉ catalog bot mới có số kho; null = không hiển thị kho. */
   stockAvailable?: number | null;
+  /** Hết hàng ĐÃ TÍNH Ở SERVER theo luật từng kiểu giao
+   *  (lib/shop-catalog): hàng GIAO THỦ CÔNG không hết chỉ vì
+   *  kho item trống. Thiếu cờ (payload cũ) thì suy từ
+   *  stockAvailable như luật cũ. */
+  soldOut?: boolean;
+  /** Trần số lượng theo kho từ server (null = không trần). */
+  stockCap?: number | null;
   /** Trường tuỳ chỉnh của gói (chỉ catalog bot): form mua render
    *  ô điền TRƯỚC khi tạo đơn (Tín lệnh 2026-12-03 19:38). */
-  customFields?: { label: string; required: boolean }[];
+  customFields?: CustomFieldDef[];
+  /** Chỉ decor: cổng số dư SubSavr đóng cho gói này (tầng tạo
+   *  đơn cũng chặn đúng điều kiện — lib/subsavr-gate). */
+  outOfStock?: boolean;
 };
+
+/** Gói còn đặt được không ở trang chi tiết công khai — cùng
+ *  một luật variantOut của web-shop-v10, bản riêng cho
+ *  DetailVariant (module pub không import ngược miniapp). */
+export function detailVariantOut(v: DetailVariant): boolean {
+  if (typeof v.soldOut === "boolean") return v.soldOut;
+  return typeof v.stockAvailable === "number" && v.stockAvailable <= 0;
+}
 
 /** Locale hiển thị của trang chi tiết (DetailChrome giữ state +
  *  cookie; hộp mua đọc qua context để giá quy đổi theo tiền tệ
@@ -89,9 +109,11 @@ export function DetailBuyBox({
   const [loginOpen, setLoginOpen] = useState(false);
   const sel = variants.find((v) => v.id === variantId) ?? variants[0];
   const unit = kind === "boost" ? (variants[0]?.price ?? 0) : (sel?.price ?? 0);
-  const stockCap = kind === "product" && sel && typeof sel.stockAvailable === "number" && sel.stockAvailable > 0
-    ? sel.stockAvailable
-    : 10;
+  const stockCap = kind === "product" && sel && typeof sel.stockCap === "number"
+    ? sel.stockCap
+    : kind === "product" && sel && typeof sel.stockAvailable === "number" && sel.stockAvailable > 0
+      ? sel.stockAvailable
+      : 10;
   const maxQty = Math.max(1, Math.min(10, stockCap));
   const qty = Math.min(Math.max(1, qtyRaw), maxQty);
   const total = unit * qty;
@@ -103,7 +125,7 @@ export function DetailBuyBox({
           <span className="dt-vlabel">{t.choosePlan}</span>
           <div className="dt-vchips">
             {variants.map((v) => {
-              const out = kind === "product" && typeof v.stockAvailable === "number" && v.stockAvailable <= 0;
+              const out = kind === "product" && detailVariantOut(v);
               return (
                 <button
                   key={v.id}
@@ -485,6 +507,7 @@ export function ReviewFormPub({ form, googleConfigured }: { form: PubReviewFormD
           imageUrl: r?.feedback?.imageUrl ?? imageUrl,
         });
         setMsg({ text: g("reviewThanks"), err: false });
+        toast.flashLater("success", g("reviewThanks"));
         setTimeout(() => { try { window.location.reload(); } catch { /* giữ nguyên trang */ } }, 1600);
       } catch (e: any) {
         setMsg({ text: String(e?.message || g("reviewSendFail")), err: true });
@@ -509,6 +532,7 @@ export function ReviewFormPub({ form, googleConfigured }: { form: PubReviewFormD
         imageUrl: r?.feedback?.imageUrl ?? imageUrl,
       });
       setMsg({ text: g("reviewThanks"), err: false });
+      toast.flashLater("success", g("reviewThanks"));
       // Danh sách + tổng quan render phía server -> nạp lại
       // trang để khách thấy đánh giá của mình trong danh sách.
       setTimeout(() => { try { window.location.reload(); } catch { /* giữ nguyên trang */ } }, 1600);

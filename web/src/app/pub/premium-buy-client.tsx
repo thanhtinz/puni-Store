@@ -39,9 +39,8 @@ import { useContext, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatMoney } from "@/lib/money";
 import { addToCart } from "@/components/cart";
-import { RichText } from "@/components/rich-text";
 import { DetailLocaleCtx } from "./detail-client";
-import { KkDetailFrame } from "./detail-hero";
+import { KkDetailFrame, PlanInfoCard } from "./detail-hero";
 import {
   KkCouponAppliedRow, KkCouponHeader, KkPlanCell, KkPlanGrid, KkQtyBar,
   KkSelectedRow, KkSummaryBox, KkSvg, KkTrustRow,
@@ -50,6 +49,10 @@ import {
 import { PubCover } from "./icons";
 import type { PubCoverKind } from "./types";
 import { PUB_DICT, pubLocale } from "./i18n";
+import { toast } from "@/components/toast";
+import { CustomFieldInput, CustomFieldLabel } from "@/components/custom-field-input";
+import type { CustomFieldDef } from "@/lib/custom-fields";
+import { useCart as useShopCart } from "../w/cart-store";
 
 /** Công thức flash phía client — khớp applyFlashAmount server. */
 const applyFlashClient = (amount: number, percent: number) =>
@@ -66,10 +69,12 @@ export type PremiumWebVariant = {
   stockQty: number | null;
   detail: string | null;
   note: string | null;
-  /** Trường tuỳ chỉnh của gói (admin khai ở /tinklh/goi): có
-   *  trường thì panel mua hiện khối "Thông tin Order" để khách
-   *  điền TRƯỚC khi đặt; server validate lại khi tạo đơn. */
-  customFields: { label: string; required: boolean }[];
+  /** Trường tuỳ chỉnh của gói (admin khai bằng trình dựng ở
+   *  /tinklh/goi): có trường thì panel mua hiện khối "Thông
+   *  tin Order" để khách điền TRƯỚC khi đặt — ô render đúng
+   *  LOẠI trường (chữ/đoạn văn/số/chọn một/chọn nhiều);
+   *  server validate lại khi tạo đơn. */
+  customFields: CustomFieldDef[];
 };
 
 export type PremiumWebPromo = { code: string; type: string; value: number; maxDiscount: number; minOrder: number };
@@ -99,9 +104,24 @@ export function PremiumWebBuyClient(props: {
   desc: string | null;
   cartProduct: { id: number; name: string; groups: Record<number, string | null> } | null;
   productImage: string | null;
+  /** CHƯA CÓ GÓI nào đang bán (Tín chốt 2026-12-05 "Chưa có
+   * gói thì hiện liên hệ"): trang chuyển sang trạng thái
+   * LIÊN HỆ — giá "Liên hệ", pill trạng thái "Liên hệ", panel
+   * mua thay bằng khối liên hệ (Discord + email hỗ trợ, đúng
+   * kênh shop công khai ở footer). */
+  noPlans?: boolean;
+  supportEmail?: string;
+  inviteUrl?: string;
 }) {
   const { lang, currency, rates } = useContext(DetailLocaleCtx);
   const router = useRouter();
+  /* GIỎ CHUNG của mặt công khai (app/w/cart-store — cùng giỏ với
+   * catalog/Boost/Decor; badge + drawer + thanh toán của chrome
+   * công khai đều đọc giỏ này). Panel luôn nằm trong DetailChrome
+   * (có CartProvider); try/catch để bề mặt lạ không có provider
+   * thì addCurrentToCart lùi về giỏ localStorage, không sập trang. */
+  let shopCart: ReturnType<typeof useShopCart> | null = null;
+  try { shopCart = useShopCart(); } catch { shopCart = null; }
   const t = PUB_DICT[lang];
   const kk = (k: keyof typeof t): string => (t[k] as string) || (PUB_DICT.en[k] as string) || (PUB_DICT.vi[k] as string) || "";
   const fmt = (n: number) => formatMoney(n, currency, rates, pubLocale(lang));
@@ -156,6 +176,13 @@ export function PremiumWebBuyClient(props: {
   const onApplyCoupon = () => {
     if (!props.loggedIn) { window.location.href = "/?auth=login"; return; }
     setCouponChecked(true);
+    // Toast xác nhận nổi bổ sung cho trạng thái tại chỗ (hàng
+    // đã-áp / dòng lỗi đỏ dưới ô nhập vẫn là cơ chế chính).
+    if (promoRow && promoDiscount > 0) {
+      toast.success(en ? `Applied code ${promoRow.code} — save ${fmt(promoDiscount)}` : `Đã áp mã ${promoRow.code} — giảm ${fmt(promoDiscount)}`);
+    } else {
+      toast.error(en ? "This code is invalid or the order does not meet its conditions." : "Mã không hợp lệ hoặc đơn chưa đủ điều kiện áp mã.");
+    }
   };
 
   /* ĐẶT HÀNG CỦA KHÁCH CỬA WEB (buyMode="web"): tạo đơn qua
@@ -189,6 +216,7 @@ export function PremiumWebBuyClient(props: {
       if (!res.ok || !data?.ok || !code) {
         throw new Error(String(data?.error || data?.message || (en ? "Could not create the order — please try again shortly." : "Chưa tạo được đơn — thử lại sau ít phút nhé.")));
       }
+      toast.flash("success", en ? "Order placed successfully" : "Đặt hàng thành công");
       router.push(`/checkout/${code}`);
     } catch (err: any) {
       setWebErr(String(err?.message || (en ? "Could not create the order — please try again shortly." : "Chưa tạo được đơn — thử lại sau ít phút nhé.")));
@@ -206,19 +234,44 @@ export function PremiumWebBuyClient(props: {
        lại + server validate khi chốt đơn). */
     if (missingRequired.length > 0) { setCustomWarn(true); return; }
     setCustomWarn(false);
-    addToCart({
-      variantId: v.id, productId: props.cartProduct.id, productName: props.cartProduct.name, variantName: v.name,
-      image: props.productImage || null, price: v.price, qty,
-      custom: customForVariant(), buyerInfo: null,
-      stockCap: props.fulfillment === "AUTO_STOCK" ? (v.stock || 0) : (v.stockQty ?? null),
-      delivery: v.delivery ?? null,
-      group: cartGroup,
-    });
+    if (shopCart) {
+      /* GIỎ CHUNG MẶT CÔNG KHAI (Tín báo 03:27 2026-12-05 "nút
+         thêm giỏ không hoạt động"): trước đây panel ghi vào giỏ
+         localStorage của mặt dashboard (components/cart — trang
+         /gio-hang vốn 404 trên host công khai) trong khi badge,
+         drawer và thanh toán của chrome công khai đọc GIỎ CHUNG
+         -> khách bấm thêm, giỏ vẫn hiện 0, tưởng nút chết. Nay
+         Premium (đã là catalog hợp nhất) thêm như một dòng
+         catalog: variantId = PremiumVariant id, trường tuỳ chỉnh
+         đi kèm dòng giỏ, drawer thanh toán tạo PremiumOrder qua
+         buyWebCatalogOrder như đường catalog. Giá dòng giỏ =
+         giá sau flash khách đang thấy (server chốt lại khi tạo
+         đơn). */
+      shopCart.addItem({
+        kind: "catalog",
+        name: `${props.title} · ${v.name}`,
+        variantId: String(v.id),
+        priceVnd: unitFlash,
+        qty,
+        customFields: fieldDefs.length ? fieldDefs : undefined,
+        custom: fieldDefs.length ? customForVariant() : undefined,
+      });
+    } else {
+      addToCart({
+        variantId: v.id, productId: props.cartProduct.id, productName: props.cartProduct.name, variantName: v.name,
+        image: props.productImage || null, price: v.price, qty,
+        custom: customForVariant(), buyerInfo: null,
+        stockCap: props.fulfillment === "AUTO_STOCK" ? (v.stock || 0) : (v.stockQty ?? null),
+        delivery: v.delivery ?? null,
+        group: cartGroup,
+      });
+    }
     setAdded(true);
+    toast.success(en ? "Added to cart" : "Đã thêm vào giỏ hàng");
     setTimeout(() => setAdded(false), 1500);
   };
 
-  const stateLabel = props.stockState === "in" ? t.inStockLabel : t.tempOutOfStock;
+  const stateLabel = props.noPlans ? kk("kkContact") : props.stockState === "in" ? t.inStockLabel : t.tempOutOfStock;
 
   /* THÂN PANEL MUA — DÙNG CHUNG cho cả khách đã đăng nhập (bọc
    * trong <form> submit server action) và khách vãng lai (bọc
@@ -271,10 +324,15 @@ export function PremiumWebBuyClient(props: {
         </KkPlanGrid>
       ) : null}
 
-      {/* Chi tiết/ghi chú của ĐÚNG gói đang chọn. */}
-      {v?.detail || v?.note ? (
+      {/* Ghi chú NGUỒN của gói đang chọn (providerNote).
+          THÔNG TIN GÓI (detail) KHÔNG còn hiện ở panel này:
+          từ 2026-12-05 nó có card dropdown riêng ở cột trái
+          (PlanInfoCard dưới card Giới thiệu) — giữ đúng luật
+          cũ "detail thắng note": gói có detail thì panel
+          không lặp lại note ở đây nữa. */}
+      {!v?.detail && v?.note ? (
         <div style={{ marginTop: 12, border: "1.5px dashed #F2B544", background: "#FFFBEB", borderRadius: 12, padding: "11px 13px", fontSize: 13, lineHeight: 1.55, color: "#5B4A1F" }}>
-          {v.detail ? <RichText value={v.detail} className="text-sm leading-relaxed" /> : <div style={{ whiteSpace: "pre-line" }}>{v.note}</div>}
+          <div style={{ whiteSpace: "pre-line" }}>{v.note}</div>
         </div>
       ) : null}
 
@@ -310,22 +368,16 @@ export function PremiumWebBuyClient(props: {
           <p style={{ fontSize: 13, fontWeight: 800, color: KK_INK, marginBottom: 8 }}>{en ? "Order information" : "Thông tin Order"}</p>
           <div className="grid gap-2.5">
             {fieldDefs.map((f) => (
-              <label key={f.label} className="block">
-                <span style={{ fontSize: 12.5, fontWeight: 700, color: KK_MUTED, display: "block", marginBottom: 5 }}>
-                  {f.label}
-                  {f.required
-                    ? <span style={{ color: "#B3261E" }}> *</span>
-                    : <span style={{ fontWeight: 600 }}> ({en ? "optional" : "không bắt buộc"})</span>}
-                </span>
-                <input
+              <div key={f.label} className="block">
+                <CustomFieldLabel def={f} muted={KK_MUTED} en={en} />
+                <CustomFieldInput
+                  def={f}
                   value={customValues[f.label] || ""}
-                  onChange={(e) => { setCustomValues((cur) => ({ ...cur, [f.label]: e.target.value })); setCustomWarn(false); }}
-                  required={f.required}
-                  autoComplete="off"
-                  className="w-full outline-none"
-                  style={{ border: `1px solid ${KK_LINE}`, borderRadius: 12, padding: "11px 13px", fontSize: 14, fontFamily: "inherit" }}
+                  onChange={(val) => { setCustomValues((cur) => ({ ...cur, [f.label]: val })); setCustomWarn(false); }}
+                  line={KK_LINE}
+                  en={en}
                 />
-              </label>
+              </div>
             ))}
           </div>
           {customWarn && missingRequired.length > 0 ? (
@@ -470,17 +522,25 @@ export function PremiumWebBuyClient(props: {
       title={props.title}
       stats={props.stats}
       stateLabel={stateLabel}
-      stateClass={props.stockState}
-      rateExtra={props.flashPct > 0 ? (
+      stateClass={props.noPlans ? "contact" : props.stockState}
+      rateExtra={props.flashPct > 0 && !props.noPlans ? (
         <span style={{ background: "#E8262E", color: "#fff", fontWeight: 800, fontSize: 12, padding: "4px 10px", borderRadius: 999 }}>-{props.flashPct}%</span>
       ) : null}
       metaNode={
         <>
           {props.tagline ? <span>{props.tagline}</span> : null}
-          <span>{t.variantsSelling.replace("{n}", String(props.variants.length))}</span>
+          {/* 0 gói: bỏ dòng "0 gói đang bán" gây hiểu nhầm —
+              trạng thái liên hệ đã có ở pill + hàng giá. */}
+          {props.noPlans ? null : <span>{t.variantsSelling.replace("{n}", String(props.variants.length))}</span>}
         </>
       }
-      priceRow={v ? (
+      priceRow={props.noPlans ? (
+        /* Giá hero khi chưa có gói = chữ "Liên hệ" (bỏ "0 ₫"
+           của hộp tóm tắt cũ — Tín chốt 2026-12-05). */
+        <div className="kk-pricerow">
+          <span className="p">{kk("kkContact")}</span>
+        </div>
+      ) : v ? (
         /* Giá hero = CHỮ ĐỎ trong khối tên như các họ khác
            (Tín lệnh 2026-12-04 18:54): CARD GIÁ RỜI (ô trắng
            bo góc + pill tên gói) ĐÃ GỠ — pill tên gói trùng
@@ -495,9 +555,34 @@ export function PremiumWebBuyClient(props: {
         </div>
       ) : null}
       desc={props.desc}
+      planInfo={v?.detail ? <PlanInfoCard detail={v.detail} variantName={v.name} /> : null}
       manual={props.manual}
+      noPlans={props.noPlans}
     >
-      {props.buyMode === "dash" ? (
+      {props.noPlans ? (
+        /* KHỐI LIÊN HỆ thay panel mua khi sản phẩm chưa có gói
+           (Tín chốt 2026-12-05): kênh liên hệ ĐÚNG như footer
+           công khai đang dùng — server Discord (khách mở
+           ticket Mua hàng trong đó) + email hỗ trợ. */
+        <section className="rounded-[22px] bg-white p-5" style={{ border: `1px solid ${KK_LINE}`, boxShadow: "0 2px 4px rgba(16,16,20,.04),0 20px 44px -16px rgba(16,16,20,.16)" }}>
+          <p style={{ fontSize: 15.5, fontWeight: 800, color: KK_INK }}>{en ? "No plans on sale yet" : "Sản phẩm chưa có gói bán"}</p>
+          <p style={{ fontSize: 13.5, color: KK_MUTED, lineHeight: 1.6, marginTop: 6 }}>
+            {en ? "Contact the shop for advice and to order right away:" : "Liên hệ shop để được tư vấn và đặt mua ngay:"}
+          </p>
+          <div className="mt-4 flex gap-2.5" style={{ flexWrap: "wrap" }}>
+            {props.inviteUrl ? (
+              <a href={props.inviteUrl} target="_blank" rel="noreferrer noopener" className="text-white" style={{ background: KK_BTN_BG, color: "#fff", borderRadius: 12, padding: "12px 20px", fontWeight: 800, fontSize: 14.5, textDecoration: "none" }}>
+                {en ? "Open a purchase ticket on Discord" : "Mở ticket mua hàng trên Discord"}
+              </a>
+            ) : null}
+            {props.supportEmail ? (
+              <a href={`mailto:${props.supportEmail}`} style={{ background: "#fff", color: KK_INK, borderRadius: 12, padding: "12px 20px", fontWeight: 800, fontSize: 14.5, textDecoration: "none", boxShadow: `inset 0 0 0 1.5px ${KK_LINE}` }}>
+                {props.supportEmail}
+              </a>
+            ) : null}
+          </div>
+        </section>
+      ) : props.buyMode === "dash" ? (
         <form action={props.action}>
           <input type="hidden" name="slug" value={props.slug} />
           <input type="hidden" name="returnTo" value={`/premium/${props.slug}`} />

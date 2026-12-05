@@ -48,6 +48,15 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 export default async function PubDecorCollectionPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const data = await resolveCollection(slug);
-  if (!data) notFound();
+  if (!data) {
+    // Slug đời đầu "cc-..." đã đổi sang "ss-..." (2026-12-05): nếu bộ
+    // tồn tại dưới slug mới thì chuyển vĩnh viễn về canonical mới.
+    if (slug.startsWith("cc-")) {
+      const alias = `ss-${slug.slice(3)}`;
+      const target = await safe(() => resolveCollection(alias), null);
+      if (target) permanentRedirect(decorCollectionPath(alias));
+    }
+    notFound();
+  }
   permanentRedirect(decorCollectionPath(slug));
 }

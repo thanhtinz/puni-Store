@@ -78,6 +78,7 @@ export default function LoginPopup({
         <div className="mt-5 flex flex-col gap-2.5">
           <a
             href={`/api/web-auth/login?surface=${surface}`}
+            onClick={() => { try { sessionStorage.setItem("puni:login-pending", String(Date.now())); } catch { /* bỏ qua */ } }}
             className="flex items-center justify-center gap-2.5 text-white transition hover:brightness-110"
             style={{ background: "#5865F2", color: "#FFFFFF", borderRadius: 999, padding: "13px 18px", fontSize: 15, fontWeight: 700 }}
           >
@@ -86,6 +87,7 @@ export default function LoginPopup({
           {googleConfigured ? (
             <a
               href="/api/web-auth/google/login"
+              onClick={() => { try { sessionStorage.setItem("puni:login-pending", String(Date.now())); } catch { /* bỏ qua */ } }}
               className="flex items-center justify-center gap-2.5 bg-white transition hover:bg-[#FAFAF8]"
               style={{ border: `1px solid ${LINE}`, borderRadius: 999, padding: "13px 18px", fontSize: 15, fontWeight: 700, color: INK }}
             >

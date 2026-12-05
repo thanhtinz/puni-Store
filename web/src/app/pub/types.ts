@@ -30,6 +30,10 @@ export type PubCard = {
   decorItems: number | null;
   /** Giá từ (VNĐ) — null = chưa có giá hiển thị */
   priceFrom: number | null;
+  /** Kiểu giao cho pill trên bìa thẻ kk (đồng bộ thẻ chuẩn,
+   *  Tín lệnh 2026-12-05 15:28): "auto" | "manual"; sản phẩm
+   *  chưa có gói (giá null) -> không gắn pill nên để trống. */
+  delivery?: "auto" | "manual" | null;
   /** Boost: cả 2 nguồn (Veyra + SubSavr) đều hết cho duration
    *  của gói này -> card hiện nhãn "Tạm hết hàng" thay nút. */
   outOfStock?: boolean;

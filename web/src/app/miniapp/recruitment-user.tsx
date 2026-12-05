@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { MINIAPP_CARD } from "./activity-app";
+import { toast } from "@/components/toast";
 
 /**
  * Mục TUYỂN DỤNG trong Mini App người dùng (Tín lệnh 2026-11-30):
@@ -174,6 +175,7 @@ function RecruitmentDetail({ api, postId, onBack }: { api: Api; postId: string; 
         method: "POST",
         body: JSON.stringify({ answers }),
       });
+      toast.success("Đã gửi đơn ứng tuyển");
       await load();
     } catch (e: any) {
       const code = String(e?.error || "");

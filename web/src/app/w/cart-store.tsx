@@ -13,8 +13,11 @@
  *  từng đơn CHƯA chọn cổng rồi đi thẳng trang checkout của đơn
  *  ở đường dẫn gốc /checkout/<mã> (1 đơn) hoặc /orders (nhiều
  *  đơn) — luồng tiền không đổi một ly. */
-import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ToastHost, toast as puniToast } from "@/components/toast";
+import { CustomFieldInput, CustomFieldLabel } from "@/components/custom-field-input";
+import type { CustomFieldDef } from "@/lib/custom-fields";
 import type { Lang } from "@/app/pub/i18n";
 import type { CurrencyCode } from "@/lib/money";
 
@@ -37,7 +40,7 @@ export type CartItem = {
    *  19:38): định nghĩa gói mang theo để drawer render ô điền +
    *  chặn thanh toán khi thiếu trường bắt buộc; custom = giá
    *  trị khách đã điền, gửi kèm lúc tạo đơn (server kiểm lại). */
-  customFields?: { label: string; required: boolean }[];
+  customFields?: CustomFieldDef[];
   custom?: Record<string, string>;
 };
 
@@ -64,7 +67,6 @@ export function useCart(): CartCtx {
 }
 
 const CORAL = "linear-gradient(135deg,#0CA691,#0B8BD4)";
-const INK = "#0B0B0C";
 const MUTED = "#8A8A91";
 const LINE = "#E8E8EA";
 const vnd = (n: number) => `${new Intl.NumberFormat("vi-VN").format(Math.round(Number(n) || 0))}đ`;
@@ -135,13 +137,6 @@ export function CartProvider({ api, lang, currency, onGoOrders, children }: {
   const t = useCallback((vi: string, en: string) => (lang === "en" ? en : vi), [lang]);
   const [items, setItems] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
-  const [toast, setToast] = useState("");
-  const toastRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    if (toastRef.current) clearTimeout(toastRef.current);
-    toastRef.current = setTimeout(() => setToast(""), 2600);
-  }, []);
 
   const addItem = useCallback((it: Omit<CartItem, "key"> & { key?: string }) => {
     const key = it.key || `${it.kind}:${it.variantId ?? it.packageId ?? it.name}`;
@@ -156,8 +151,8 @@ export function CartProvider({ api, lang, currency, onGoOrders, children }: {
       if (ex) return cur.map((c) => (c.key === key ? { ...c, qty: c.kind === "boost" ? 1 : Math.min(10, (c.qty ?? 1) + addQty), custom: it.custom ?? c.custom, customFields: it.customFields ?? c.customFields } : c));
       return [...cur, { ...it, qty: addQty, key }];
     });
-    showToast(t("Đã thêm vào giỏ hàng", "Added to cart"));
-  }, [showToast, t]);
+    puniToast.success(t("Đã thêm vào giỏ hàng", "Added to cart"));
+  }, [t]);
   const removeItem = useCallback((key: string) => setItems((cur) => cur.filter((c) => c.key !== key)), []);
   const setItemCustom = useCallback((key: string, label: string, value: string) => {
     setItems((cur) => cur.map((c) => (c.key === key ? { ...c, custom: { ...(c.custom || {}), [label]: value } } : c)));
@@ -183,15 +178,9 @@ export function CartProvider({ api, lang, currency, onGoOrders, children }: {
         <button type="button" aria-label={t("Đóng", "Close")} className="fixed inset-0 z-[80] h-full w-full cursor-default" style={{ background: "rgba(12,12,14,.44)", backdropFilter: "blur(3px)" }} onClick={() => setCartOpen(false)} />
       )}
       <CartDrawer api={api} open={cartOpen} onClose={() => setCartOpen(false)} onGoOrders={goOrders} />
-      {/* Toast */}
-      <div
-        className="fixed left-1/2 z-[120] flex items-center gap-2 text-white transition-transform duration-300"
-        style={{ bottom: 26, transform: toast ? "translate(-50%,0)" : "translate(-50%,80px)", background: INK, fontSize: 14, fontWeight: 700, padding: "13px 22px", borderRadius: 999, boxShadow: "0 32px 72px -20px rgba(16,16,20,.25)", maxWidth: "92vw", pointerEvents: "none" }}
-        role="status"
-      >
-        <span style={{ color: "#7BD8A4" }}><Svg d={IC.check} size={16} /></span>
-        {toast}
-      </div>
+      {/* Toast dùng chung toàn web khách (hệ thống ở
+          components/toast) — thay pill tạm trước đây. */}
+      <ToastHost />
     </Ctx.Provider>
   );
 }
@@ -219,9 +208,12 @@ function CartDrawer({ api, open, onClose, onGoOrders }: { api: Api; open: boolea
    *  thanh toán ở đầu mục đưa vào checkout từng đơn). */
   const goAfterCreate = useCallback((created: { name: string; code: string }[]) => {
     onClose();
+    // Toast xác nhận sống qua điều hướng (trang checkout/đơn
+    // hàng có host riêng đọc bản flash).
+    if (created.length > 0) puniToast.flash("success", t("Đặt hàng thành công", "Order placed successfully"));
     if (created.length === 1 && created[0].code) router.push(`/checkout/${created[0].code}`);
     else onGoOrders();
-  }, [onClose, onGoOrders, router]);
+  }, [onClose, onGoOrders, router, t]);
 
   async function checkout() {
     if (busy || cart.items.length === 0) return;
@@ -304,7 +296,7 @@ function CartDrawer({ api, open, onClose, onGoOrders }: { api: Api; open: boolea
             </span>
             <span className="shrink-0 text-right">
               <b style={{ fontSize: 14.5, fontWeight: 800, display: "block" }}>{vnd(it.priceVnd * (it.qty ?? 1))}</b>
-              <button type="button" onClick={() => cart.removeItem(it.key)} className="inline-flex items-center gap-1" style={{ fontSize: 12, color: MUTED, fontWeight: 600, marginTop: 6 }}>
+              <button type="button" onClick={() => { cart.removeItem(it.key); puniToast.info(t("Đã xoá khỏi giỏ hàng", "Removed from cart")); }} className="inline-flex items-center gap-1" style={{ fontSize: 12, color: MUTED, fontWeight: 600, marginTop: 6 }}>
                 <Svg d={IC.trash} size={13} />{t("Xoá", "Remove")}
               </button>
             </span>
@@ -312,17 +304,16 @@ function CartDrawer({ api, open, onClose, onGoOrders }: { api: Api; open: boolea
           {it.kind === "catalog" && !!it.customFields?.length && (
             <div className="mt-3 grid gap-2">
               {it.customFields.map((f) => (
-                <label key={f.label} className="block">
-                  <span style={{ fontSize: 12, fontWeight: 700, color: MUTED, display: "block", marginBottom: 5 }}>
-                    {f.label}{f.required ? <span style={{ color: "#B3261E" }}> *</span> : <span style={{ fontWeight: 600 }}> ({t("không bắt buộc", "optional")})</span>}
-                  </span>
-                  <input
+                <div key={f.label} className="block">
+                  <CustomFieldLabel def={f} muted={MUTED} en={cart.lang === "en"} fontSize={12} />
+                  <CustomFieldInput
+                    def={f}
                     value={it.custom?.[f.label] || ""}
-                    onChange={(e) => cart.setItemCustom(it.key, f.label, e.target.value)}
-                    className="w-full outline-none"
-                    style={{ border: `1px solid ${LINE}`, borderRadius: 12, padding: "10px 12px", fontSize: 14 }}
+                    onChange={(val) => cart.setItemCustom(it.key, f.label, val)}
+                    line={LINE}
+                    en={cart.lang === "en"}
                   />
-                </label>
+                </div>
               ))}
             </div>
           )}

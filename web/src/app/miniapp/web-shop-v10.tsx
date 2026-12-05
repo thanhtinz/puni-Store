@@ -10,6 +10,9 @@ import type { PubCoverKind } from "../pub/types";
 import { DecorCoverPreview } from "../pub/decor-preview";
 import { PUB_DICT, pubLocale, type Lang } from "../pub/i18n";
 import { formatConverted, formatMoney, type CurrencyCode } from "@/lib/money";
+import { CustomFieldInput, CustomFieldLabel } from "@/components/custom-field-input";
+import type { CustomFieldDef } from "@/lib/custom-fields";
+import { toast } from "@/components/toast";
 import { BOOST_PATH, DECOR_LIST_PATH, productPath, decorItemPath, decorCollectionPath } from "@/lib/puni-urls";
 import { FeedbackBlock } from "./activity-user";
 /* Mảnh panel mua DÙNG CHUNG với trang Premium web (đồng bộ
@@ -99,8 +102,18 @@ const IC = {
 
 /* ---------- Kiểu dữ liệu ---------- */
 
-type Variant = { id: string; productId: string; name: string; priceVnd: string; stockAvailable: number; customFields?: { label: string; required: boolean }[] };
-export type Product = { id: string; name: string; slug?: string; description: string | null; categoryId?: string | null; categoryName: string | null; variants: Variant[]; /** Loại bìa vẽ PubCover của sản phẩm (trang chi tiết truyền vào để hàng chọn gói có thumb; thiếu thì panel dùng "premium"). */ cover?: PubCoverKind; /** Ảnh bìa THẬT của sản phẩm từ catalog hợp nhất (images[0]/imageUrl) — có thì MỌI thẻ lưới + hero + liên quan dùng ảnh này như trang chi tiết, null mới vẽ bìa (đồng bộ ảnh mọi trang, Tín lệnh 2026-12-05). */ imageUrl?: string | null };
+type Variant = { id: string; productId: string; name: string; priceVnd: string; stockAvailable: number; /** Hết hàng ĐÃ TÍNH Ở SERVER theo luật từng kiểu giao (lib/shop-catalog) — đọc cờ này, KHÔNG tự suy từ stockAvailable. */ soldOut?: boolean; /** Trần số lượng theo kho (null = không trần theo kho). */ stockCap?: number | null; customFields?: CustomFieldDef[] };
+
+/** Gói catalog còn đặt được không — đọc ĐÚNG MỘT chỗ: ưu tiên
+ *  cờ soldOut server đã tính theo kiểu giao (giao tay/API
+ *  không hết chỉ vì kho item trống); payload cũ thiếu cờ thì
+ *  lùi về stockAvailable <= 0 như luật cũ. */
+export function variantOut(v: { soldOut?: boolean; stockAvailable?: number } | null | undefined): boolean {
+  if (!v) return false;
+  if (typeof v.soldOut === "boolean") return v.soldOut;
+  return typeof v.stockAvailable === "number" && v.stockAvailable <= 0;
+}
+export type Product = { id: string; name: string; slug?: string; description: string | null; categoryId?: string | null; categoryName: string | null; /** Kiểu giao THẬT server tính từ fulfillment (API catalog trả) — pill giao hàng đọc cờ này; mirror bot không mang thì undefined = tự động như cũ. */ delivery?: "manual" | "auto"; variants: Variant[]; /** Loại bìa vẽ PubCover của sản phẩm (trang chi tiết truyền vào để hàng chọn gói có thumb; thiếu thì panel dùng "premium"). */ cover?: PubCoverKind; /** Ảnh bìa THẬT của sản phẩm từ catalog hợp nhất (images[0]/imageUrl) — có thì MỌI thẻ lưới + hero + liên quan dùng ảnh này như trang chi tiết, null mới vẽ bìa (đồng bộ ảnh mọi trang, Tín lệnh 2026-12-05). */ imageUrl?: string | null };
 type Category = { id: string; name: string; slug?: string };
 export type BoostPkg = { id: number; name: string; boosts: number; months: number; priceVnd: number; outOfStock?: boolean; stockState?: StockState };
 /** BA TRẠNG THÁI BÁN hiển thị phía khách (Tín lệnh 2026-12-03
@@ -108,7 +121,7 @@ export type BoostPkg = { id: number; name: string; boosts: number; months: numbe
  *  lib boost-stock (Boost) và tồn kho StockItem (catalog). */
 export type StockState = "in" | "out" | "paused";
 export type PayCfg = { sepayReady: boolean; bntpayReady: boolean; paymegateReady?: boolean; bntpayNetworks: string[]; sessionMinutes: number };
-type Catalog = { products: Product[]; categories: Category[]; boostPackages: BoostPkg[]; decor: { collectionCount: number; productCount: number; minPrice?: number | null; maxPrice?: number | null }; pay: PayCfg; supportEmail?: string; inviteUrl?: string; fx?: { currency: CurrencyCode; lang: Lang; rates: Record<string, number> | null }; /** Thống kê THẬT cho thân thẻ công khai (sao TB + đã bán) — chỉ API catalog web trả; Mini App không có thì thẻ giữ thân cũ. */ stats?: { products: Record<string, { avg: number | null; rated: number; sold: number }>; boost: { avg: number | null; rated: number; sold: number }; decor: { avg: number | null; rated: number; sold: number } } | null };
+type Catalog = { products: Product[]; categories: Category[]; boostPackages: BoostPkg[]; decor: { collectionCount: number; productCount: number; minPrice?: number | null; maxPrice?: number | null; allOutOfStock?: boolean }; pay: PayCfg; supportEmail?: string; inviteUrl?: string; fx?: { currency: CurrencyCode; lang: Lang; rates: Record<string, number> | null }; /** Thống kê THẬT cho thân thẻ công khai (sao TB + đã bán) — chỉ API catalog web trả; Mini App không có thì thẻ giữ thân cũ. */ stats?: { products: Record<string, { avg: number | null; rated: number; sold: number }>; boost: { avg: number | null; rated: number; sold: number }; decor: { avg: number | null; rated: number; sold: number } } | null };
 
 type SepayView = { bankCode?: string; bankName?: string; bankAccount?: string; accountNumber?: string; bankHolder?: string; holder?: string; content: string; qrUrl?: string | null; qr?: string | null; vndAmount?: number | string };
 type BntView = { checkoutUrl: string | null; paymentAddress: string | null; cryptoAmount: string | null; network: string | null; qrPayload?: string | null };
@@ -326,7 +339,7 @@ function PaymentPanel({ api, pay, onClose }: { api: Api; pay: PayView; onClose: 
 
   const st = statusText(cur, t);
   const copy = async (label: string, text: string) => {
-    try { await navigator.clipboard.writeText(text); setCopied(label); setTimeout(() => setCopied(""), 1600); } catch { /* chép tay */ }
+    try { await navigator.clipboard.writeText(text); setCopied(label); toast.success(t("Đã sao chép", "Copied")); setTimeout(() => setCopied(""), 1600); } catch { /* chép tay */ }
   };
   const Field = ({ label, value, copyable }: { label: string; value: string; copyable?: boolean }) => (
     <div>
@@ -958,7 +971,7 @@ function ReviewsBlock({ api, scope, productId }: { api: Api; scope: "product" | 
 export type BuyTarget =
   | { type: "catalog"; product: Product }
   | { type: "boost"; pkg: BoostPkg }
-  | { type: "decor"; name: string; variants: { id: number; name: string; price: number }[]; productId?: number };
+  | { type: "decor"; name: string; variants: { id: number; name: string; price: number; outOfStock?: boolean }[]; productId?: number };
 
 export type BuyActions = ReturnType<typeof useBuyActions>;
 
@@ -1021,7 +1034,7 @@ export function useBuyActions(api: Api, target: BuyTarget, pay: PayCfg, onPay: (
   /* TRƯỜNG TUỲ CHỈNH của gói catalog (Tín lệnh 2026-12-03
    * 19:38): khách điền NGAY trên form mua TRƯỚC khi tạo đơn —
    * đổi gói là làm sạch ô điền (trường thuộc về từng gói). */
-  const customFields: { label: string; required: boolean }[] = target.type === "catalog" ? (selVariant?.customFields || []) : [];
+  const customFields: CustomFieldDef[] = target.type === "catalog" ? (selVariant?.customFields || []) : [];
   const [custom, setCustom] = useState<Record<string, string>>({});
   useEffect(() => { setCustom({}); }, [variantId]);
   const missingCustom = customFields.filter((f) => f.required && !(custom[f.label] || "").trim());
@@ -1034,9 +1047,11 @@ export function useBuyActions(api: Api, target: BuyTarget, pay: PayCfg, onPay: (
    * số lượng đi"): số lượng khoá cứng 1 — số boost khách muốn
    * đã chọn bằng cỡ gói/thanh kéo, không nhân thêm bằng số
    * lượng; stepper không render cho boost (qtyBlock = null). */
-  const stockCap = target.type === "catalog" && typeof selVariant?.stockAvailable === "number" && selVariant.stockAvailable > 0
-    ? selVariant.stockAvailable
-    : 10;
+  const stockCap = target.type === "catalog" && typeof selVariant?.stockCap === "number"
+    ? selVariant.stockCap
+    : target.type === "catalog" && typeof selVariant?.stockAvailable === "number" && selVariant.stockAvailable > 0
+      ? selVariant.stockAvailable
+      : 10;
   const maxQty = Math.max(1, Math.min(10, stockCap));
   const qty = target.type === "boost" ? 1 : Math.min(Math.max(1, qtyRaw), maxQty);
 
@@ -1082,9 +1097,12 @@ export function useBuyActions(api: Api, target: BuyTarget, pay: PayCfg, onPay: (
     try {
       const p = await previewCoupon(code, subtotalNow);
       setCoupon(p);
+      toast.success(t(`Đã áp mã ${p.code} — giảm ${vndExact(p.discountVnd)}`, `Code ${p.code} applied — you save ${vndExact(p.discountVnd)}`));
     } catch (e: any) {
       setCoupon(null);
-      setCouponErr(String(e?.data?.message || e?.message || t("Mã giảm giá không dùng được.", "This discount code can't be used.")));
+      const msg = String(e?.data?.message || e?.message || t("Mã giảm giá không dùng được.", "This discount code can't be used."));
+      setCouponErr(msg);
+      toast.error(msg);
     } finally { couponBusyRef.current = false; }
   }
   function removeCoupon() { setCoupon(null); setCouponErr(""); }
@@ -1099,7 +1117,9 @@ export function useBuyActions(api: Api, target: BuyTarget, pay: PayCfg, onPay: (
         .catch(() => {
           if (couponRef.current?.code === cur.code) {
             setCoupon(null);
-            setCouponErr(t("Mã giảm giá không còn áp dụng được cho lựa chọn hiện tại — đã gỡ mã.", "The discount code no longer applies to the current selection — it has been removed."));
+            const msg = t("Mã giảm giá không còn áp dụng được cho lựa chọn hiện tại — đã gỡ mã.", "The discount code no longer applies to the current selection — it has been removed.");
+            setCouponErr(msg);
+            toast.warning(msg);
           }
         });
     }, 450);
@@ -1123,6 +1143,7 @@ export function useBuyActions(api: Api, target: BuyTarget, pay: PayCfg, onPay: (
       cart.addItem({ kind: "boost", name: target.pkg.name, packageId: target.pkg.id, priceVnd: target.pkg.priceVnd, qty });
     } else {
       if (!selVariant) return;
+      if (target.type === "decor" && selVariant.outOfStock) { setErr(t("Món trang trí này đang tạm hết hàng — quay lại sau ít phút nhé.", "This decor item is temporarily out of stock — check back shortly.")); return; }
       if (target.type === "catalog") {
         cart.addItem({ kind: "catalog", name: `${target.product.name} · ${selVariant.name}`, variantId: selVariant.id, priceVnd: price, qty, customFields: customFields.length ? customFields : undefined, custom: customFields.length ? custom : undefined });
       } else {
@@ -1141,6 +1162,7 @@ export function useBuyActions(api: Api, target: BuyTarget, pay: PayCfg, onPay: (
       return;
     }
     if (target.type === "boost" && target.pkg.outOfStock) { setErr(t("Gói boost này đang tạm hết hàng — quay lại sau ít phút nhé.", "This boost package is temporarily out of stock — check back shortly.")); return; }
+    if (target.type === "decor" && selVariant?.outOfStock) { setErr(t("Món trang trí này đang tạm hết hàng — quay lại sau ít phút nhé.", "This decor item is temporarily out of stock — check back shortly.")); return; }
     if (target.type === "boost") {
       const v = invite.trim();
       if (!v) { setErr(t("Hãy nhập link invite server Discord.", "Enter your Discord server invite link.")); return; }
@@ -1161,12 +1183,15 @@ export function useBuyActions(api: Api, target: BuyTarget, pay: PayCfg, onPay: (
       // thanh toán CHƯA chọn cổng; màn thanh toán chọn sau.
       if (target.type === "catalog") {
         d = await api("/api/activity/user/shop/buy", { method: "POST", body: JSON.stringify({ variantId, quantity: qty, custom: customFields.length ? custom : undefined, couponCode: coupon ? coupon.code : undefined }) });
+        toast.flash("success", t("Đặt hàng thành công", "Order placed successfully"));
         onPay(payViewFromOrder(d.order, "catalog"));
       } else if (target.type === "boost") {
         d = await api("/api/activity/user/shop/boost-buy", { method: "POST", body: JSON.stringify({ packageId: target.pkg.id, invite: invite.trim(), quantity: qty, couponCode: coupon ? coupon.code : undefined }) });
+        toast.flash("success", t("Đặt hàng thành công", "Order placed successfully"));
         onPay(payViewFromOrder(d.order, "boost"));
       } else {
         d = await api("/api/activity/user/shop/decor/buy", { method: "POST", body: JSON.stringify({ variantId: Number(variantId), qty, couponCode: coupon ? coupon.code : undefined }) });
+        toast.flash("success", t("Đặt hàng thành công", "Order placed successfully"));
         onPay(payViewFromOrder(d.order, "decor"));
       }
     } catch (e: any) {
@@ -1175,7 +1200,7 @@ export function useBuyActions(api: Api, target: BuyTarget, pay: PayCfg, onPay: (
   }
 
   return {
-    t, variants, variantId, setVariantId, anyReady,
+    t, lang: cart.lang, variants, variantId, setVariantId, anyReady,
     invite, setInvite, inv, invRef, checkInvite,
     qtyRaw, setQtyRaw, qty, busy, err, title, selVariant, price, maxQty,
     added, addToCart, submit,
@@ -1197,7 +1222,7 @@ function BuyNowPanelOwn(props: BuyNowPanelProps) {
 }
 
 function BuyNowPanelInner({ api, target, pay, onPay, onClose, pageMode, noReviews, hubMode, pubMode, a }: BuyNowPanelProps & { a: BuyActions }) {
-  const { t, variants, variantId, setVariantId, anyReady, invite, setInvite, inv, invRef, checkInvite, qty, setQtyRaw, busy, err, title, selVariant, price, maxQty, added, addToCart, submit, customFields, custom, setCustom, coupon, couponErr, applyCoupon, removeCoupon } = a;
+  const { t, lang, variants, variantId, setVariantId, anyReady, invite, setInvite, inv, invRef, checkInvite, qty, setQtyRaw, busy, err, title, selVariant, price, maxQty, added, addToCart, submit, customFields, custom, setCustom, coupon, couponErr, applyCoupon, removeCoupon } = a;
   /* UI cục bộ của hàng MÃ GIẢM GIÁ (thu/mở + ô nhập) — trạng
    *  thái mã đã áp nằm ở hook dùng chung (a.coupon). */
   const [couponOpen, setCouponOpen] = useState(false);
@@ -1274,14 +1299,13 @@ function BuyNowPanelInner({ api, target, pay, onPay, onClose, pageMode, noReview
       <div className="grid gap-2.5">
       {customFields.map((f) => (
         <div key={f.label}>
-          <label style={{ fontSize: 12, fontWeight: 700, color: MUTED, display: "block", marginBottom: 6 }}>
-            {f.label}{f.required ? <span style={{ color: "#B3261E" }}> *</span> : <span style={{ fontWeight: 600 }}> ({t("không bắt buộc", "optional")})</span>}
-          </label>
-          <input
+          <CustomFieldLabel def={f} muted={MUTED} en={lang === "en"} fontSize={12} />
+          <CustomFieldInput
+            def={f}
             value={custom[f.label] || ""}
-            onChange={(e) => setCustom({ ...custom, [f.label]: e.target.value })}
-            className="w-full outline-none"
-            style={{ border: `1px solid ${LINE}`, borderRadius: 12, padding: "11px 13px", fontSize: 14 }}
+            onChange={(val) => setCustom({ ...custom, [f.label]: val })}
+            line={LINE}
+            en={lang === "en"}
           />
         </div>
       ))}
@@ -1309,15 +1333,21 @@ function BuyNowPanelInner({ api, target, pay, onPay, onClose, pageMode, noReview
    * mã giảm thu/mở -> hộp Tạm tính/Tổng cộng -> thanh kho ->
    * hàng nút [Đặt hàng ngay | nút vuông thêm giỏ]. ---- */
   /* Trạng thái bán của lựa chọn hiện tại (3 trạng thái Phần
-   * 1): catalog theo tồn kho thật của gói đang chọn; boost
-   * theo phân loại nguồn cung server đã tính (stockState,
-   * thiếu thì suy từ outOfStock); decor không có tín hiệu
-   * kho/ngưng bán trong dữ liệu -> còn hàng. */
+   * 1): catalog theo cờ soldOut server đã tính theo kiểu
+   * giao ở lib/shop-catalog (catalog); boost theo phân loại
+   * nguồn cung server đã tính (stockState, thiếu thì suy từ
+   * outOfStock); decor theo cổng số dư SubSavr của gói đang
+   * chọn (lib/subsavr-gate — server gắn outOfStock vào từng
+   * gói, tầng tạo đơn chặn cùng điều kiện; trước đây decor
+   * không có tín hiệu này nên nguồn hết tiền mà panel vẫn
+   * báo còn hàng). */
   const panelState: StockState = target.type === "boost"
     ? (target.pkg.stockState ?? (target.pkg.outOfStock ? "out" : "in"))
     : target.type === "catalog"
-      ? (typeof selVariant?.stockAvailable === "number" && selVariant.stockAvailable <= 0 ? "out" : "in")
-      : "in";
+      ? (variantOut(selVariant) ? "out" : "in")
+      : target.type === "decor"
+        ? (selVariant?.outOfStock ? "out" : "in")
+        : "in";
   const subtotal = price * qty;
   const couponDiscount = coupon ? Math.min(coupon.discountVnd, subtotal) : 0;
   const grandTotal = subtotal - couponDiscount;
@@ -1438,7 +1468,7 @@ function BuyNowPanelInner({ api, target, pay, onPay, onClose, pageMode, noReview
           <KkPlanGrid label={t("Loại gói:", "Plan type:")}>
             {variants.map((v: any) => {
               const on = String(v.id) === String(variantId);
-              const out = typeof v.stockAvailable === "number" && v.stockAvailable <= 0;
+              const out = variantOut(v);
               return (
                 <KkPlanCell
                   key={String(v.id)}
@@ -1461,7 +1491,7 @@ function BuyNowPanelInner({ api, target, pay, onPay, onClose, pageMode, noReview
         <div className="mt-3 flex flex-col gap-2">
           {variants.map((v: any) => {
             const on = String(v.id) === String(variantId);
-            const out = typeof v.stockAvailable === "number" && v.stockAvailable <= 0;
+            const out = variantOut(v);
             return (
               <button key={String(v.id)} type="button" disabled={out} onClick={() => setVariantId(v.id)} className="flex w-full items-center gap-3 text-left disabled:opacity-50" style={{ padding: "10px 12px", borderRadius: 14, border: "none", background: on ? "#F2F9FD" : "#fff", boxShadow: `inset 0 0 0 ${on ? "1.5px #0B8BD4" : `1px ${LINE}`}`, cursor: out ? "not-allowed" : "pointer", fontFamily: "inherit" }}>
                 <span className="pap-cover relative block shrink-0 overflow-hidden" style={{ width: 52, height: 52, borderRadius: 12 }}>
@@ -1495,9 +1525,10 @@ function BuyNowPanelInner({ api, target, pay, onPay, onClose, pageMode, noReview
         <div className="mt-3 flex flex-wrap gap-2">
           {variants.map((v: any) => {
             const on = String(v.id) === String(variantId);
+            const out = !!v.outOfStock;
             return (
-              <button key={String(v.id)} type="button" onClick={() => setVariantId(v.id)} style={{ padding: "9px 14px", borderRadius: 999, fontSize: 13, fontWeight: 700, border: "none", background: on ? "#E6F7F4" : "#fff", color: on ? "#078A77" : INK, boxShadow: `inset 0 0 0 ${on ? "1.5px #0B8BD4" : `1px ${LINE}`}`, cursor: "pointer", fontFamily: "inherit" }}>
-                {v.name} · {vnd(v.priceVnd ?? v.price)}
+              <button key={String(v.id)} type="button" disabled={out} onClick={() => setVariantId(v.id)} style={{ padding: "9px 14px", borderRadius: 999, fontSize: 13, fontWeight: 700, border: "none", background: on ? "#E6F7F4" : "#fff", color: out ? "#B3261E" : on ? "#078A77" : INK, boxShadow: `inset 0 0 0 ${on ? "1.5px #0B8BD4" : `1px ${LINE}`}`, cursor: out ? "not-allowed" : "pointer", fontFamily: "inherit", opacity: out ? 0.55 : 1 }}>
+                {v.name} · {out ? t("Tạm hết hàng", "Temporarily out of stock") : vnd(v.priceVnd ?? v.price)}
               </button>
             );
           })}
@@ -1524,7 +1555,7 @@ function BuyNowPanelInner({ api, target, pay, onPay, onClose, pageMode, noReview
           thanh toán (...) ở bước tiếp theo" ĐÃ GỠ hẳn (Tín lệnh
           2026-12-03 18:22) — luồng tạo đơn -> checkout giữ
           nguyên, chỉ bỏ dòng chữ. */}
-      {target.type === "boost" && target.pkg.outOfStock ? (
+      {(target.type === "boost" && target.pkg.outOfStock) || (target.type === "decor" && panelState === "out") ? (
         <div className="mt-4 w-full" style={{ textAlign: "center", padding: "12px 0", borderRadius: 14, fontSize: 14.5, fontWeight: 800, color: panelState === "paused" ? "#B54708" : "#B3261E", background: panelState === "paused" ? "#FEF3E2" : "#FDECEA" }}>{panelState === "paused" ? t("Tạm ngưng", "Paused") : t("Tạm hết hàng", "Temporarily out of stock")}</div>
       ) : (
       <>
@@ -1631,7 +1662,7 @@ function CardFoot({ price, label, variant, onClick }: { price: ReactNode; label:
  * (redesign 2026-12-04 — CHỈ dùng khi headerSearch, tức bề mặt
  * web công khai; Mini App giữ thân cũ): ĐÚNG 3 dòng — Tên (giữ
  * slot 2 dòng min-height 36px để mọi thẻ ngay hàng) -> "Giá
- * từ" + giá thấp nhất thật (chưa có gói -> "Giá từ · Liên hệ")
+ * từ" + giá thấp nhất thật (chưa có gói -> chỉ "Liên hệ")
  * -> dòng sao: "★ <sao TB> | Đã bán <N>" hoặc "★ Chưa có đánh
  * giá | Đã bán <N>" với số THẬT từ API catalog (thiếu dữ kiện
  * thì hiện 0 trung thực). Bấm cả thân = vào chi tiết như bìa. */
@@ -1648,12 +1679,16 @@ function PubCardBody({ name, priceNode, subNode, stat, onClick }: {
       <h4 style={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.35, color: INK, minHeight: 36, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{name}</h4>
       {subNode ? (
         <div style={{ marginTop: 5, fontSize: 12.5, fontWeight: 600, color: MUTED }}>{subNode}</div>
-      ) : (
+      ) : priceNode != null ? (
         <div style={{ display: "flex", alignItems: "baseline", gap: 5, marginTop: 5 }}>
           <span style={{ fontSize: 11.5, color: MUTED, fontWeight: 600 }}>{t("Giá từ", "From")}</span>
-          {priceNode != null
-            ? <b style={{ fontSize: 15, fontWeight: 800, color: INK }}>{priceNode}</b>
-            : <b style={{ fontSize: 13.5, fontWeight: 700, color: MUTED }}>· {t("Liên hệ", "Contact")}</b>}
+          <b style={{ fontSize: 15, fontWeight: 800, color: INK }}>{priceNode}</b>
+        </div>
+      ) : (
+        /* Chưa có gói: chỉ "Liên hệ", bỏ "Giá từ ·" (Tín lệnh
+         * 2026-12-05 11:01). */
+        <div style={{ display: "flex", alignItems: "baseline", gap: 5, marginTop: 5 }}>
+          <b style={{ fontSize: 13.5, fontWeight: 700, color: MUTED }}>{t("Liên hệ", "Contact")}</b>
         </div>
       )}
       <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 6, fontSize: 9.5, color: MUTED, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden" }}>
@@ -1675,9 +1710,11 @@ function PubCardBody({ name, priceNode, subNode, stat, onClick }: {
  * nổi trên mọi nền bìa. Chỉ gắn khi có TÍN HIỆU HẾT HÀNG THẬT:
  * gói Boost -> outOfStock từ boost-stock (2 nguồn API, cùng hàm
  * trang chi tiết dùng); sản phẩm catalog -> MỌI variant đều
- * stockAvailable <= 0 (server tạo đơn cũng chặn đúng điều kiện
- * này). Món decor KHÔNG có tín hiệu tồn kho trong dữ liệu (giao
- * qua API SubSavr lúc có đơn) nên không gắn — không bịa. */
+ * soldOut theo luật server ở lib/shop-catalog (hàng TỰ ĐỘNG
+ * theo kho item; hàng GIAO TAY/API chỉ khi admin chặn hoặc
+ * stockQty theo dõi cạn — KHÔNG gắn tag chỉ vì kho item
+ * trống). Món decor KHÔNG có tín hiệu tồn kho trong dữ liệu
+ * (giao qua API SubSavr lúc có đơn) nên không gắn — không bịa. */
 function OutOfStockTag() {
   const { t } = useCart();
   return (
@@ -1687,33 +1724,43 @@ function OutOfStockTag() {
   );
 }
 
-/** 2 TAG GIAO HÀNG trên bìa card lưới trang chủ (Tín lệnh
- *  2026-12-03 21:51, chốt ánh xạ 21:52): tag KIỂU GIAO + tag
- *  THỜI GIAN, icon là SVG của hệ thống (không emoji). Quy tắc
+/** TAG GIAO HÀNG trên bìa card lưới trang chủ (Tín lệnh
+ *  2026-12-03 21:51, chốt ánh xạ 21:52; GỘP 1 PILL 2026-12-05):
+ *  1 pill duy nhất "KIỂU GIAO · THỜI GIAN", icon là SVG của hệ
+ *  thống (không emoji). Quy tắc
  *  phân loại theo ĐƯỜNG FULFIL THẬT, không theo cảm tính:
  *  - Đấu API (fulfil qua API sau thanh toán) -> "Giao tự
  *    động" (icon sét) + "2-5p" (icon đồng hồ).
  *  - Admin giao tay -> "Giao thủ công" (icon hộp) + "Tối đa
  *    24h".
- *  Ánh xạ hiện hành trên lưới trang chủ: Boost = API
- *  (Veyra/SubSavr), Trang trí = API nguồn (SubSavr), catalog
- *  Premium = bot tự chiếm StockItem + giao ngay khi đơn PAID
- *  (mọi gói đều backed bằng kho, không có gói admin giao tay
- *  trong dữ liệu puni_store) -> cả 3 họ đều TỰ ĐỘNG. Nhánh
- *  thủ công đã dựng sẵn trong component, chỉ bật khi có sản
- *  phẩm giao tay thật. Vị trí: góc DƯỚI–TRÁI của bìa (góc
- *  trên đã có TẠM HẾT HÀNG trái + GHIM phải, không đè nhau). */
+ *  Ánh xạ: Boost = API (Veyra/SubSavr), Trang trí = API
+ *  nguồn (SubSavr) -> tự động. Catalog Premium đọc cờ
+ *  delivery THẬT server tính từ fulfillment của TỪNG sản
+ *  phẩm (lib/shop-catalog): MANUAL (và API chưa gắn
+ *  provider) = thủ công, AUTO_STOCK = tự động. TUYỆT ĐỐI
+ *  không suy kiểu giao theo tên/bìa sản phẩm (bản cũ chỉ
+ *  khớp tên "capcut" là thủ công, còn lại mặc định tự
+ *  động -> Youtube Premium giao tay bị gắn "Giao tự động",
+ *  Tín bắt lỗi 2026-12-05 15:27). Vị trí: góc DƯỚI–TRÁI
+ *  của bìa (góc trên đã có TẠM HẾT HÀNG trái + GHIM phải,
+ *  không đè nhau). */
 function DeliveryTags({ manual = false }: { manual?: boolean }) {
   const { t } = useCart();
+  /* GỘP 1 PILL DUY NHẤT (sửa 2026-12-05 — Tín bắt lỗi ảnh thật:
+   * bản 2 pill "Giao thủ công" + "Tối đa 24h" tổng ngang 182px >
+   * bề ngang bìa thẻ lưới mobile (172px @390 / 159px @360) nên
+   * pill thời gian bị flex-wrap đẩy xuống hàng 2, trong khi bản
+   * tự động ngắn hơn vừa 1 hàng -> mỗi thẻ một kiểu. Nay đúng
+   * khuôn pill đơn của .kk-dlv bên pub: [icon] Kiểu giao · Thời
+   * gian, white-space:nowrap, KHÔNG wrap trong mọi trường hợp;
+   * cỡ chữ/padding của pill thu theo bề ngang màn (xem .dlv-pill
+   * ở PAPER_CSS) để pill dài nhất (thủ công) vẫn vừa 1 hàng ở
+   * thẻ hẹp nhất 360px. */
   return (
-    <span className="absolute flex flex-wrap items-center" style={{ bottom: 8, left: 8, gap: 4, zIndex: 4, maxWidth: "calc(100% - 16px)" }} aria-hidden="true">
+    <span className="absolute flex items-center" style={{ bottom: 8, left: 8, zIndex: 4, maxWidth: "calc(100% - 16px)" }} aria-hidden="true">
       <span className="dlv-pill">
         <Svg d={manual ? IC.box : IC.bolt} size={11} fill={!manual} />
-        {manual ? t("Giao thủ công", "Manual delivery") : t("Giao tự động", "Auto delivery")}
-      </span>
-      <span className="dlv-pill">
-        <Svg d={IC.clock} size={11} />
-        {manual ? t("Tối đa 24h", "Up to 24h") : "2-5p"}
+        {`${manual ? t("Giao thủ công", "Manual delivery") : t("Giao tự động", "Auto delivery")} · ${manual ? t("Tối đa 24h", "Up to 24h") : "2-5p"}`}
       </span>
     </span>
   );
@@ -1781,7 +1828,12 @@ const PAPER_CSS = `
    hàng tuyệt đối bất kể nội dung dài ngắn. */
 .pap-grid{align-items:stretch}
 .dlv-pill{display:inline-flex;align-items:center;gap:4px;background:rgba(18,18,22,.88);color:#fff;font-size:10px;font-weight:700;letter-spacing:.01em;padding:4px 8px;border-radius:999px;white-space:nowrap;box-shadow:0 4px 10px -3px rgba(16,16,20,.5)}
-@media (max-width:400px){.dlv-pill{font-size:9px;padding:3px 6px;gap:3px}}
+/* Pill đơn gộp (2026-12-05): pill dài nhất "Giao thủ công · Tối
+   đa 24h" phải vừa ĐÚNG 1 HÀNG ở thẻ lưới mobile hẹp nhất —
+   thu cỡ chữ/padding theo bề ngang màn hình (đo thật bằng
+   Chromium: @390 thẻ 172px, @360 thẻ 159px). */
+@media (max-width:400px){.dlv-pill{font-size:8.5px;padding:3px 6px;gap:3px;letter-spacing:0}}
+@media (max-width:370px){.dlv-pill{font-size:8px;padding:3px 5px;gap:2px}.dlv-pill svg{width:10px;height:10px}}
 .pap-card{position:relative;display:flex;flex-direction:column;min-width:0;background:#FFFFFF;border:1px solid #E7EDF2;border-radius:14px;box-shadow:0 1px 2px rgba(19,26,34,.04);padding:0;text-align:left;overflow:hidden}
 .pap-cover{position:relative;border-radius:0;overflow:hidden;flex:none;background:#EDF1F5}
 .pap-cover svg.scene{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -1841,7 +1893,7 @@ const PAPER_CSS = `
 
 type DecorCollection = { id: number; name: string; slug: string; bannerUrl: string | null; productCount: number };
 type DecorFx = { layers: { src: string; x: number; y: number; zIndex: number; loop: boolean }[]; reducedMotionSrc: string | null };
-type DecorProduct = { id: number; name: string; tagline: string | null; imageUrl: string | null; animUrl: string | null; fx: DecorFx | null; color: string; kind: string | null; variants: { id: number; name: string; price: number }[]; collectionId?: number; collectionName?: string };
+type DecorProduct = { id: number; name: string; tagline: string | null; imageUrl: string | null; animUrl: string | null; fx: DecorFx | null; color: string; kind: string | null; outOfStock?: boolean; variants: { id: number; name: string; price: number; outOfStock?: boolean }[]; collectionId?: number; collectionName?: string };
 
 function DecorViews({ api, pay, colId, itemId, onOpenCol, onOpenItem, onBackToList, onBackToCol, goTryOn }: { api: Api; pay: PayCfg; colId: number | null; itemId: number | null; onOpenCol: (id: number) => void; onOpenItem: (id: number) => void; onBackToList: () => void; onBackToCol: () => void; goTryOn: (itemId?: number) => void }) {
   const cart = useCart();
@@ -1997,6 +2049,10 @@ function DecorViews({ api, pay, colId, itemId, onOpenCol, onOpenItem, onBackToLi
                     {(p.animUrl || p.imageUrl || p.fx) ? (
                       <DecorCoverPreview kind={p.kind} imageUrl={p.imageUrl} animUrl={p.animUrl} fx={p.fx} name={p.name} />
                     ) : <Cover name={p.name} catName="Trang trí Discord" h="100%" badge={false} />}
+                    {/* Cổng số dư SubSavr đóng cho món này ->
+                        nhãn TẠM HẾT HÀNG trên bìa (API decor đã
+                        gắn outOfStock theo lib/subsavr-gate). */}
+                    {p.outOfStock ? <OutOfStockTag /> : null}
                   </button>
                   <div className="flex flex-1 flex-col" style={{ padding: "10px 11px 12px" }}>
                     <h4 style={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.32, color: INK, minHeight: 36 }}>{p.name}</h4>
@@ -2715,7 +2771,7 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
    * trên tên món + tên bộ) — CHỈ gọi khi khách bắt đầu gõ
    * (từ 2 ký tự, debounce 300ms) để trang chủ không tải thêm
    * gì lúc mở. */
-  const [decorHits, setDecorHits] = useState<{ items: { id: number; name: string; price: number; imageUrl: string | null; animUrl: string | null; kind: string | null; collectionId: number; collectionName: string; collectionSlug: string }[]; collections: { id: number; name: string; slug: string; bannerUrl: string | null; productCount: number }[] } | null>(null);
+  const [decorHits, setDecorHits] = useState<{ items: { id: number; name: string; price: number; imageUrl: string | null; animUrl: string | null; kind: string | null; collectionId: number; collectionName: string; collectionSlug: string; outOfStock?: boolean }[]; collections: { id: number; name: string; slug: string; bannerUrl: string | null; productCount: number }[] } | null>(null);
   const [searchBusy, setSearchBusy] = useState(false);
   useEffect(() => {
     const q = search.trim();
@@ -2896,7 +2952,21 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
     ];
   }, [catalog, t]);
 
-  const minPrice = (p: Product) => Math.min(...p.variants.map((v) => Number(v.priceVnd) || 0));
+  /* Giá rẻ nhất của sản phẩm; CHƯA CÓ GÓI -> null (thẻ hiện
+   * "Liên hệ" — Tín chốt 2026-12-05; trước đây
+   * Math.min(...[]) = Infinity làm giá ảo). Lọc theo khoảng
+   * giá: sản phẩm chưa có giá KHÔNG khớp khoảng nào (loại ra
+   * khi khách đặt Mức giá); sắp xếp theo giá: chưa có giá
+   * luôn xếp cuối cả 2 chiều. */
+  const minPrice = (p: Product): number | null => (p.variants.length ? Math.min(...p.variants.map((v) => Number(v.priceVnd) || 0)) : null);
+  const byPrice = (dir: 1 | -1) => (a: Product, b: Product) => {
+    const pa = minPrice(a);
+    const pb = minPrice(b);
+    if (pa == null && pb == null) return 0;
+    if (pa == null) return 1;
+    if (pb == null) return -1;
+    return (pa - pb) * dir;
+  };
   /* CHẾ ĐỘ NỔI BẬT (trang chủ — Tín lệnh 2026-12-04 14:18):
    * khi featuredPins được truyền và khách KHÔNG đang tìm kiếm,
    * lưới CHỈ hiện sản phẩm đã ghim ở /tinklh/sanpham (đúng thứ
@@ -2924,11 +2994,11 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
        * kia hiện bằng card riêng, lọc ở shownBoost/showDecorPin);
        * Mức giá áp trên giá gói rẻ nhất của sản phẩm. */
       if (typeFilter === "boost" || typeFilter === "decor") list = [];
-      if (priceFrom != null) list = list.filter((p) => minPrice(p) >= priceFrom);
-      if (priceTo != null) list = list.filter((p) => minPrice(p) <= priceTo);
+      if (priceFrom != null) list = list.filter((p) => { const mp = minPrice(p); return mp != null && mp >= priceFrom; });
+      if (priceTo != null) list = list.filter((p) => { const mp = minPrice(p); return mp != null && mp <= priceTo; });
     }
-    if (sort === "asc") list = [...list].sort((a, b) => minPrice(a) - minPrice(b));
-    if (sort === "desc") list = [...list].sort((a, b) => minPrice(b) - minPrice(a));
+    if (sort === "asc") list = [...list].sort(byPrice(1));
+    if (sort === "desc") list = [...list].sort(byPrice(-1));
     return list;
   }, [catalog, pill, search, sort, discordCat, featuredActive, featuredPins, allMode, typeFilter, priceFrom, priceTo]);
 
@@ -3199,6 +3269,10 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
                     <span style={{ color: "#E3A008", display: "inline-flex" }}><Svg d={IC.pushpin} size={10} fill /></span>
                     <span className="pin-tag-txt">{t("GHIM", "PINNED")}</span>
                   </span>
+                  {/* Mọi món decor bị cổng số dư SubSavr đóng ->
+                      nhãn TẠM HẾT HÀNG trên bìa như các thẻ khác
+                      (API catalog tính allOutOfStock). */}
+                  {catalog.decor.allOutOfStock ? <OutOfStockTag /> : null}
                   <DeliveryTags />
                 </button>
                 {headerSearch ? (
@@ -3280,13 +3354,19 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
             })()}
 
             {shownProducts.map((p) => {
-              const v0 = p.variants.reduce((a, b) => (Number(a.priceVnd) <= Number(b.priceVnd) ? a : b), p.variants[0]);
+              /* CHƯA CÓ GÓI (variants rỗng): v0 = null -> thẻ
+               * hiện "Liên hệ" thay giá (Tín chốt 2026-12-05,
+               * bỏ "Giá từ ·" 11:01 cùng ngày); reduce trên
+               * mảng rỗng từng trả undefined làm sập render
+               * ở v0.priceVnd. */
+              const v0 = p.variants.length ? p.variants.reduce((a, b) => (Number(a.priceVnd) <= Number(b.priceVnd) ? a : b), p.variants[0]) : null;
+              const noPlans = !v0;
               /* Hết hàng THẬT của sản phẩm catalog: MỌI variant
                * đều cạn StockItem AVAILABLE (stockAvailable là số
                * đếm thật từ DB; server tạo đơn cũng claim đúng kho
                * này và trả OUT_OF_STOCK khi thiếu). Chỉ 1 variant
                * còn hàng là sản phẩm còn mua được -> không gắn. */
-              const allOut = p.variants.length > 0 && p.variants.every((v) => v.stockAvailable <= 0);
+              const allOut = p.variants.length > 0 && p.variants.every((v) => variantOut(v));
               return (
                 <article key={p.id} className="pap-card flex flex-col">
                   {/* Bìa là NÚT vào TRANG CHI TIẾT RIÊNG
@@ -3300,24 +3380,33 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
                       <Cover name={p.name} catName={p.categoryName} h="100%" badge={false} />
                     )}
                     {allOut && <OutOfStockTag />}
-                    {/* Bề mặt công khai: Capcut giao THỦ CÔNG (đúng
-                        phân tích mẫu đã duyệt) — còn lại tự động. */}
-                    <DeliveryTags manual={headerSearch ? /capcut/i.test(`${p.name} ${p.slug ?? ""}`) : undefined} />
+                    {/* Kiểu giao đọc cờ delivery THẬT của sản
+                        phẩm (server tính từ fulfillment) — bản
+                        cũ khớp tên "capcut" mới cho thủ công,
+                        còn lại mặc định tự động là SAI bản chất
+                        (YTB giao tay bị gắn tự động, Tín bắt lỗi
+                        2026-12-05 15:27).
+                        CHƯA CÓ GÓI (noPlans): chưa có kiểu giao ->
+                        KHÔNG gắn pill giao hàng (Tín lệnh
+                        2026-12-05 11:02). */}
+                    {!noPlans && <DeliveryTags manual={p.delivery === "manual"} />}
                   </button>
                   {headerSearch ? (
-                    <PubCardBody name={p.name} priceNode={vnd(v0.priceVnd)} stat={catalog.stats?.products[p.id] ?? null} onClick={() => router.push(p.slug ? productPath({ slug: p.slug, categoryId: p.categoryId }, catalog.categories) : `/user/shop/sp-${p.id}`)} />
+                    <PubCardBody name={p.name} priceNode={v0 ? vnd(v0.priceVnd) : null} stat={catalog.stats?.products[p.id] ?? null} onClick={() => router.push(p.slug ? productPath({ slug: p.slug, categoryId: p.categoryId }, catalog.categories) : `/user/shop/sp-${p.id}`)} />
                   ) : (
                   <div className="flex flex-1 flex-col" style={{ padding: "10px 11px 12px" }}>
                     <h4 style={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.32, color: INK, minHeight: 36 }}>{p.name}</h4>
                     {p.variants.length > 1 ? (
                       <p style={{ fontSize: 11.5, color: MUTED, fontWeight: 500, marginTop: 3 }}>{p.variants.length} {t("gói", "packages")}</p>
-                    ) : v0.name && v0.name !== p.name ? (
+                    ) : v0 && v0.name && v0.name !== p.name ? (
                       <p style={{ fontSize: 11.5, color: MUTED, fontWeight: 500, marginTop: 3 }}>{v0.name}</p>
                     ) : null}
                     <CardFoot
-                      price={<>{p.variants.length > 1 ? <span style={{ fontSize: 11.5, fontWeight: 600, color: MUTED }}>{t("Từ", "From")} </span> : ""}{vnd(v0.priceVnd)}</>}
-                      label={allOut ? t("Hết hàng", "Sold out") : t("Mua ngay", "Buy now")}
-                      variant={allOut ? "off" : "primary"}
+                      price={noPlans
+                        ? <span style={{ fontSize: 12.5, fontWeight: 700, color: MUTED }}>{t("Liên hệ", "Contact")}</span>
+                        : <>{p.variants.length > 1 ? <span style={{ fontSize: 11.5, fontWeight: 600, color: MUTED }}>{t("Từ", "From")} </span> : ""}{vnd(v0!.priceVnd)}</>}
+                      label={allOut ? t("Hết hàng", "Sold out") : noPlans ? t("Chi tiết", "Details") : t("Mua ngay", "Buy now")}
+                      variant={allOut ? "off" : noPlans ? "ghost" : "primary"}
                       onClick={() => router.push(p.slug ? productPath({ slug: p.slug, categoryId: p.categoryId }, catalog.categories) : `/user/shop/sp-${p.id}`)}
                     />
                   </div>
@@ -3381,6 +3470,7 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
                           {(p.animUrl || p.imageUrl) ? (
                             <DecorCoverPreview kind={p.kind} imageUrl={p.imageUrl} animUrl={p.animUrl} name={p.name} />
                           ) : <Cover name={p.name} catName="Trang trí Discord" h="100%" badge={false} />}
+                          {p.outOfStock ? <OutOfStockTag /> : null}
                         </button>
                         {headerSearch ? (
                           <PubCardBody name={p.name} priceNode={vnd(p.price)} stat={catalog.stats?.decor ?? null} onClick={() => router.push(decorItemPath(p.collectionSlug, p))} />
@@ -3536,9 +3626,13 @@ function ShopDetailPage({ api, detailKey }: { api: Api; detailKey: string }) {
   const catLabel = isBoost ? "Boost" : (product?.categoryName || "");
   const catColor = isBoost ? "#1D6FF2" : MUTED;
   const name = isBoost ? pkg!.name : product!.name;
-  const minVariant = product ? product.variants.reduce((a, b) => (Number(a.priceVnd) <= Number(b.priceVnd) ? a : b), product.variants[0]) : null;
-  const priceText = isBoost ? vnd(pkg!.priceVnd) : `${product!.variants.length > 1 ? `${t("Giá từ", "From")} ` : ""}${vnd(minVariant!.priceVnd)}`;
-  const allOut = product ? product.variants.length > 0 && product.variants.every((v) => v.stockAvailable <= 0) : false;
+  /* CHƯA CÓ GÓI: giá hiện "Liên hệ" + khối liên hệ thay
+   * panel mua (Tín chốt 2026-12-05) — minVariant từng là
+   * undefined trên mảng rỗng làm sập trang ở priceVnd. */
+  const noPlans = !!product && product.variants.length === 0;
+  const minVariant = product && product.variants.length ? product.variants.reduce((a, b) => (Number(a.priceVnd) <= Number(b.priceVnd) ? a : b), product.variants[0]) : null;
+  const priceText = isBoost ? vnd(pkg!.priceVnd) : noPlans ? t("Liên hệ", "Contact") : `${product!.variants.length > 1 ? `${t("Giá từ", "From")} ` : ""}${vnd(minVariant!.priceVnd)}`;
+  const allOut = product ? product.variants.length > 0 && product.variants.every((v) => variantOut(v)) : false;
   /* Mô tả: sản phẩm catalog lấy NGUYÊN VĂN trường description
    * sẵn có (trống thì không hiện mục này — không bịa); gói Boost
    * dùng câu mô tả CHUẨN của trang chi tiết boost công khai
@@ -3598,9 +3692,28 @@ function ShopDetailPage({ api, detailKey }: { api: Api; detailKey: string }) {
 
       {/* FORM MUA HÀNG (+ ĐÁNH GIÁ nối tiếp trong BuyNowPanel);
           tạo đơn xong ĐI THẲNG trang checkout của đơn — panel
-          thanh toán tại chỗ đã gỡ (chuẩn hoá 2026-12-02 23:27). */}
+          thanh toán tại chỗ đã gỡ (chuẩn hoá 2026-12-02 23:27).
+          Sản phẩm CHƯA CÓ GÓI: thay panel mua bằng khối LIÊN
+          HỆ dùng ĐÚNG kênh shop đang công khai ở chân trang —
+          server Discord (khách mở ticket Mua hàng trong đó) +
+          email hỗ trợ; không bịa kênh mới. */}
       <div className="mt-5">
-        <BuyNowPanel api={api} target={target} pay={catalog.pay} pageMode onPay={(p) => router.push(`/checkout/${p.code}`)} onClose={goBackToShop} />
+        {noPlans ? (
+          <section className="rounded-[22px] bg-white p-5" style={{ border: `1px solid ${LINE}` }}>
+            <p style={{ fontSize: 15, fontWeight: 800 }}>{t("Sản phẩm chưa có gói bán", "No plans on sale yet")}</p>
+            <p className="mt-1.5" style={{ fontSize: 13.5, color: MUTED, lineHeight: 1.6 }}>{t("Liên hệ shop để được tư vấn và đặt mua ngay:", "Contact the shop for advice and to order right away:")}</p>
+            <div className="mt-3.5 flex flex-wrap gap-2.5">
+              {catalog.inviteUrl ? (
+                <a href={catalog.inviteUrl} target="_blank" rel="noreferrer noopener" style={{ background: "#2563EB", color: "#fff", borderRadius: 12, padding: "11px 18px", fontWeight: 800, fontSize: 14, textDecoration: "none" }}>{t("Mở ticket mua hàng trên Discord", "Open a purchase ticket on Discord")}</a>
+              ) : null}
+              {catalog.supportEmail ? (
+                <a href={`mailto:${catalog.supportEmail}`} style={{ background: "#fff", color: INK, borderRadius: 12, padding: "11px 18px", fontWeight: 800, fontSize: 14, textDecoration: "none", boxShadow: `inset 0 0 0 1.5px ${LINE}` }}>{catalog.supportEmail}</a>
+              ) : null}
+            </div>
+          </section>
+        ) : (
+          <BuyNowPanel api={api} target={target} pay={catalog.pay} pageMode onPay={(p) => router.push(`/checkout/${p.code}`)} onClose={goBackToShop} />
+        )}
       </div>
 
       {/* SẢN PHẨM LIÊN QUAN — 1 HÀNG KÉO NGANG (Tín lệnh
@@ -3612,8 +3725,9 @@ function ShopDetailPage({ api, detailKey }: { api: Api; detailKey: string }) {
           <p style={{ fontSize: 16.5, fontWeight: 800 }}>{t("Sản phẩm liên quan", "Related products")}</p>
           <div data-santa-platform="cards" className="pap-hscroll mt-2">
             {relatedProducts.map((p) => {
-              const v0 = p.variants.reduce((a, b) => (Number(a.priceVnd) <= Number(b.priceVnd) ? a : b), p.variants[0]);
-              const pOut = p.variants.length > 0 && p.variants.every((v) => v.stockAvailable <= 0);
+              const v0 = p.variants.length ? p.variants.reduce((a, b) => (Number(a.priceVnd) <= Number(b.priceVnd) ? a : b), p.variants[0]) : null;
+              const pNoPlans = !v0;
+              const pOut = p.variants.length > 0 && p.variants.every((v) => variantOut(v));
               return (
                 <article key={`rel-sp-${p.id}`} className="pap-card flex flex-col">
                   <button type="button" onClick={() => router.push(p.slug ? productPath({ slug: p.slug, categoryId: p.categoryId }, catalog.categories) : `/user/shop/sp-${p.id}`)} className="pap-cover block w-full" style={{ aspectRatio: "16/8.6" }}>
@@ -3629,9 +3743,11 @@ function ShopDetailPage({ api, detailKey }: { api: Api; detailKey: string }) {
                     <h4 style={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.32, color: INK, minHeight: 36 }}>{p.name}</h4>
                     {p.variants.length > 1 && <p style={{ fontSize: 11.5, color: MUTED, fontWeight: 500, marginTop: 3 }}>{p.variants.length} {t("gói", "packages")}</p>}
                     <CardFoot
-                      price={<>{p.variants.length > 1 ? <span style={{ fontSize: 11.5, fontWeight: 600, color: MUTED }}>{t("Từ", "From")} </span> : ""}{vnd(v0.priceVnd)}</>}
-                      label={pOut ? t("Hết hàng", "Sold out") : t("Mua ngay", "Buy now")}
-                      variant={pOut ? "off" : "primary"}
+                      price={pNoPlans
+                        ? <span style={{ fontSize: 12.5, fontWeight: 700, color: MUTED }}>{t("Liên hệ", "Contact")}</span>
+                        : <>{p.variants.length > 1 ? <span style={{ fontSize: 11.5, fontWeight: 600, color: MUTED }}>{t("Từ", "From")} </span> : ""}{vnd(v0!.priceVnd)}</>}
+                      label={pOut ? t("Hết hàng", "Sold out") : pNoPlans ? t("Chi tiết", "Details") : t("Mua ngay", "Buy now")}
+                      variant={pOut ? "off" : pNoPlans ? "ghost" : "primary"}
                       onClick={() => router.push(p.slug ? productPath({ slug: p.slug, categoryId: p.categoryId }, catalog.categories) : `/user/shop/sp-${p.id}`)}
                     />
                   </div>

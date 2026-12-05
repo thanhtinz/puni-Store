@@ -77,6 +77,20 @@ export async function renderPremiumDetail(slug: string, searchParams: { msg?: st
     where: { slug },
     select: { id: true, name: true, imageUrl: true, images: true, active: true, variants: { where: { active: true }, orderBy: { price: "asc" }, select: { price: true }, take: 1 } },
   }).catch(() => null);
+  /* Tag bìa cho thẻ ĐÃ XEM (Tín lệnh 2026-12-05 15:28 — thẻ
+   * đã xem phải gắn đủ tag như thẻ chuẩn): kiểu giao + hết
+   * hàng tính từ ĐÚNG catalog hợp nhất — kiểu giao là cờ
+   * delivery THẬT từ fulfillment, chỉ gắn khi có gói có giá
+   * (chưa gói -> không pill); hết hàng = mọi gói soldOut
+   * (gói thủ công không bao giờ soldOut oan). Catalog lỗi
+   * thì thẻ ghi như cũ, không gắn tag đoán. */
+  const viewedCatalog = await listShopCatalog().catch(() => null);
+  const viewedProduct = viewedCatalog?.products.find((x) => x.slug === slug && x.active) ?? null;
+  const viewedVars = viewedProduct
+    ? viewedCatalog!.variants.filter((v) => v.productId === viewedProduct.id && v.active && Number(v.priceVnd) > 0)
+    : [];
+  const viewedDelivery = viewedVars.length ? viewedProduct!.delivery : undefined;
+  const viewedOutOfStock = viewedVars.length > 0 && viewedVars.every((v) => v.soldOut);
   return (
     <DetailShell shopName={shopName} viewer={viewer} googleConfigured={!!googleCfg?.configured}>
       {viewed && viewed.active ? (
@@ -87,6 +101,8 @@ export async function renderPremiumDetail(slug: string, searchParams: { msg?: st
           priceFrom={viewed.variants[0]?.price ?? null}
           cover="premium"
           image={productImages(viewed.images, viewed.imageUrl)[0] ?? null}
+          delivery={viewedDelivery}
+          outOfStock={viewedOutOfStock}
         />
       ) : null}
       <PremiumWebDetailView slug={slug} searchParams={searchParams} />

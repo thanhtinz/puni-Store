@@ -213,6 +213,9 @@ function FlashBandCountdown({ targetIso }: { targetIso: string }) {
 type KkCardData = {
   title: string; href: string; priceFrom: number | null; cover: string;
   image?: string | null; rating?: number | null; reviewCount?: number; sold?: number; outOfStock?: boolean;
+  /* Kiểu giao cho pill trên bìa — cùng luật thẻ chuẩn: có gói
+   * mới có kiểu giao; chưa gói (Liên hệ) thì KHÔNG gắn pill. */
+  delivery?: "auto" | "manual" | null;
 };
 function KkCard({ c, kk, fmt }: { c: KkCardData; kk: (k: keyof PubDict) => string; fmt: (n: number) => string }) {
   return (
@@ -224,11 +227,26 @@ function KkCard({ c, kk, fmt }: { c: KkCardData; kk: (k: keyof PubDict) => strin
         ) : (
           <PubCover kind={c.cover as never} title={c.title} uid={`home-${c.href}`} />
         )}
-        {c.outOfStock ? <span className="badge" style={{ background: "#141414" }}>HẾT HÀNG</span> : null}
+        {/* Tag bìa ĐÚNG KHUÔN THẺ CHUẨN (như thẻ liên quan /
+            thẻ bộ sưu tập): TẠM HẾT HÀNG trên-trái (.kk-oos) +
+            pill giao hàng dưới-trái (.kk-dlv) — trước đây thẻ
+            kk ở các mục trang chủ thiếu hẳn pill giao hàng và
+            dùng badge HẾT HÀNG khác khuôn (Tín bắt lỗi ở mục
+            Đã xem 2026-12-05 15:28: mọi thẻ phải gắn đủ tag). */}
+        {c.outOfStock ? <span className="kk-oos">{kk("tempOutOfStock") || "TẠM HẾT HÀNG"}</span> : null}
+        {c.delivery ? (
+          <span className="kk-dlv">
+            {c.delivery === "manual" ? (
+              <><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5zM4 7.5 12 12l8-4.5M12 12v9" /></svg>{kk("kkDlvManual")}</>
+            ) : (
+              <><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z" /></svg>{kk("kkDlvAuto")}</>
+            )}
+          </span>
+        ) : null}
       </div>
       <div className="kk-cbody">
         <div className="kk-name">{c.title}</div>
-        <div className="kk-price">{c.priceFrom != null ? <>{kk("kkPriceFrom")} <b>{fmt(c.priceFrom)}</b></> : <>{kk("kkPriceFrom")} · {kk("kkContact")}</>}</div>
+        <div className="kk-price">{c.priceFrom != null ? <>{kk("kkPriceFrom")} <b>{fmt(c.priceFrom)}</b></> : <b style={{ color: "#64748B" }}>{kk("kkContact")}</b>}</div>
         <div className="kk-rate">
           <svg width="11" height="11" viewBox="0 0 24 24" fill="#F5A301" aria-hidden="true"><path d="M12 2.5l2.95 5.98 6.6.96-4.78 4.66 1.13 6.58L12 17.57l-5.9 3.1 1.13-6.57L2.45 9.44l6.6-.96z" /></svg>
           {c.reviewCount && c.rating != null ? <b style={{ color: "#1C2B4A" }}>{c.rating.toFixed(1)}</b> : <span>{kk("kkNoRating")}</span>}
@@ -242,15 +260,50 @@ function KkCard({ c, kk, fmt }: { c: KkCardData; kk: (k: keyof PubDict) => strin
 
 /** MỤC "SẢN PHẨM ĐÃ XEM": đọc localStorage phía khách (các
  *  trang chi tiết ghi qua RecordView); chưa có dữ kiện thì
- *  KHÔNG render gì (mục ẩn hẳn như Tín lệnh). */
+ *  KHÔNG render gì (mục ẩn hẳn như Tín lệnh). Hiển thị dạng
+ *  HÀNG KÉO NGANG (Tín lệnh 2026-12-05 15:28): 1 hàng thẻ
+ *  cuộn ngang — vuốt trên mobile, kéo chuột/cuộn ngang trên
+ *  desktop; thẻ giữ đúng khuôn + kích thước thẻ lưới chính. */
 function ViewedSection({ kk, fmt }: { kk: (k: keyof PubDict) => string; fmt: (n: number) => string }) {
   const [items, setItems] = useState<ViewedItem[]>([]);
   useEffect(() => { setItems(readViewed()); }, []);
+  const scRef = useRef<HTMLDivElement | null>(null);
+  const drag = useRef({ down: false, startX: 0, startL: 0, moved: false });
   if (!items.length) return null;
   return (
     <>
       <div className="kk-sec-head"><h2>{kk("kkSecViewed")}</h2><span className="line" /></div>
-      <div className="kk-grid" style={{ marginBottom: 26 }}>
+      <div
+        ref={scRef}
+        className="kk-hscroll"
+        style={{ marginBottom: 26 }}
+        onPointerDown={(e) => {
+          if (e.pointerType === "touch") return; /* mobile: vuốt gốc của trình duyệt */
+          const el = scRef.current;
+          if (!el) return;
+          drag.current = { down: true, startX: e.clientX, startL: el.scrollLeft, moved: false };
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          const el = scRef.current;
+          if (!d.down || !el) return;
+          const dx = e.clientX - d.startX;
+          if (Math.abs(dx) > 5) d.moved = true;
+          if (d.moved) el.scrollLeft = d.startL - dx;
+        }}
+        onPointerUp={() => { drag.current.down = false; }}
+        onPointerLeave={() => { drag.current.down = false; }}
+        onClickCapture={(e) => {
+          /* Vừa kéo ngang xong thì cú click nhả chuột KHÔNG
+           * được mở trang chi tiết của thẻ bị kéo qua. */
+          if (drag.current.moved) {
+            e.preventDefault();
+            e.stopPropagation();
+            drag.current.moved = false;
+          }
+        }}
+        onDragStart={(e) => e.preventDefault()}
+      >
         {items.map((v) => <KkCard key={v.vkey} c={v} kk={kk} fmt={fmt} />)}
       </div>
     </>

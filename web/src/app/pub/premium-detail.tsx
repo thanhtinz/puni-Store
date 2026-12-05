@@ -22,6 +22,7 @@ import { PUB_DICT, type Lang, type PubDict } from "./i18n";
 import { getSocialConfig } from "@/lib/social-login";
 import type { PuniFeedbackList } from "@/lib/puni-store-db";
 import { RecordRecentView } from "@/components/recent";
+import { resolvePremiumReviewIdentity } from "@/lib/premium-review";
 import { RichText } from "@/components/rich-text";
 import { getActiveFlashSale, flashAppliesToProduct, applyFlashAmount } from "@/lib/flash";
 import { resolveDeliveryType, variantSoldOut, isQtyTracked } from "@/lib/variant-stock";
@@ -70,6 +71,17 @@ export async function PremiumWebDetailView({ slug, searchParams }: {
    * web -> /checkout/<mã>); không phiên nào -> khách vãng lai. */
   const webViewer = await getPubViewer().catch(() => null);
   const buyMode: "dash" | "web" | "guest" = session ? "dash" : webViewer ? "web" : "guest";
+
+  /* DANH TÍNH cho FORM ĐÁNH GIÁ ở cuối trang: CÙNG nguồn sự
+   * thật với header + panel mua (resolvePremiumReviewIdentity
+   * ở lib/premium-review — phiên dashboard HOẶC phiên cửa
+   * web). Trước đây form chỉ nhìn `session` (dashboard) ->
+   * khách chỉ đăng nhập cửa web bị form coi là chưa đăng
+   * nhập (cảnh báo/nút Đăng nhập sai, đơn đã mua cũng không
+   * nhận) — phát hiện phụ của lượt sửa card login, cùng gốc
+   * rễ, sửa 2026-12-05. */
+  const reviewIdentity = await resolvePremiumReviewIdentity();
+  const reviewUserId = reviewIdentity.userId;
 
   /* Các truy vấn dưới đây CHÉP NGUYÊN từ PremiumDetailView cũ
      (kho, đã bán, trần số lượng, mã giảm xem trước, flash) —
@@ -127,18 +139,22 @@ export async function PremiumWebDetailView({ slug, searchParams }: {
    * chứa đúng sản phẩm, trạng thái không CANCELED/REFUNDED;
    * 1 khách 1 đánh giá) — chỉ GIAO DIỆN + hành vi form là
    * về một khuôn. ProductReviews từ đây chỉ còn phục vụ các
-   * trang dashboard (khuôn riêng của khu đó). */
+   * trang dashboard (khuôn riêng của khu đó).
+   * DANH TÍNH tính trạng thái form: resolvePremiumReviewIdentity
+   * (phiên dashboard hoặc phiên cửa web — xem ghi chú ở
+   * reviewIdentity phía trên); trước 2026-12-05 chỉ tính
+   * theo phiên dashboard nên khách cửa web bị tính sai. */
   /* Mọi gói (kể cả đã tắt bán) — khớp đúng tập gói mà luật
    * nộp ở lib/premium-review xét khi kiểm đơn đã mua. */
   const variantIdsAll = (await prisma.premiumVariant.findMany({ where: { productId: product.id }, select: { id: true } })).map((v) => v.id);
   const [reviewDist, reviewList, myPurchase, myReview, googleCfg] = await Promise.all([
     prisma.premiumReview.groupBy({ by: ["rating"], where: { productId: product.id }, _count: true }),
     prisma.premiumReview.findMany({ where: { productId: product.id }, orderBy: { createdAt: "desc" }, take: 10, include: { user: { select: { username: true } } } }),
-    session
-      ? prisma.premiumOrder.findFirst({ where: { userId: session.id, variantId: { in: variantIdsAll }, status: { notIn: ["CANCELED", "REFUNDED"] } }, select: { id: true } })
+    reviewUserId != null
+      ? prisma.premiumOrder.findFirst({ where: { userId: reviewUserId, variantId: { in: variantIdsAll }, status: { notIn: ["CANCELED", "REFUNDED"] } }, select: { id: true } })
       : null,
-    session
-      ? prisma.premiumReview.findUnique({ where: { productId_userId: { productId: product.id, userId: session.id } }, select: { rating: true, content: true, imageUrl: true } })
+    reviewUserId != null
+      ? prisma.premiumReview.findUnique({ where: { productId_userId: { productId: product.id, userId: reviewUserId } }, select: { rating: true, content: true, imageUrl: true } })
       : null,
     getSocialConfig("google").catch(() => null),
   ]);
@@ -172,7 +188,7 @@ export async function PremiumWebDetailView({ slug, searchParams }: {
   const premiumReviewForm = {
     mode: "premium" as const,
     slug: product.slug,
-    loggedIn: !!session,
+    loggedIn: reviewIdentity.loggedIn,
     state: myReview ? ("already_reviewed" as const) : myPurchase ? ("can_review" as const) : ("no_order" as const),
     ownReview: myReview ? { rating: myReview.rating, content: myReview.content, imageUrl: myReview.imageUrl ?? null } : null,
   };
@@ -196,7 +212,9 @@ export async function PremiumWebDetailView({ slug, searchParams }: {
         "@type": "Offer",
         ...(sb ? { url: `${sb}/premium/${product.slug}` } : {}),
         priceCurrency: "USD",
-        price,
+        /* Chưa có gói -> KHÔNG khai giá (trước đây khai 0 —
+         * sai dữ kiện; trang thật hiện "Liên hệ"). */
+        ...(product.variants.length ? { price } : {}),
         availability: anyInStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
       },
       ...(reviewAgg._count > 0 ? { aggregateRating: { "@type": "AggregateRating", ratingValue: Math.round(avgRating * 10) / 10, reviewCount: reviewAgg._count } } : {}),
@@ -251,12 +269,14 @@ export async function PremiumWebDetailView({ slug, searchParams }: {
     customFields: parseCustomFieldDefs(v.customFields),
   }));
   const stockState: "in" | "out" = variants.some((v) => !v.soldOut) ? "in" : "out";
-  // Nút vuông thêm-giỏ phải hiện cho CẢ khách vãng lai: giỏ
-  // Premium lưu localStorage phía khách (components/cart.tsx —
-  // "khách vãng lai cũng dùng được"), chỉ thanh toán mới cần
-  // đăng nhập. Gate theo session như trước làm khách chưa đăng
-  // nhập mất hẳn nút giỏ trong form mua (Tín báo 2026-12-04
-  // 20:07) — bỏ gate, luôn truyền cartProduct.
+  // Nút vuông thêm-giỏ phải hiện cho CẢ khách vãng lai: giỏ mặt
+  // công khai là GIỎ CHUNG phía khách (app/w/cart-store — khách
+  // vãng lai cũng dùng được), chỉ thanh toán mới cần đăng nhập.
+  // Gate theo session như trước làm khách chưa đăng nhập mất hẳn
+  // nút giỏ trong form mua (Tín báo 2026-12-04 20:07) — bỏ gate,
+  // luôn truyền cartProduct. (Trước 2026-12-05 nút ghi vào giỏ
+  // localStorage của mặt dashboard nên bấm mà giỏ công khai vẫn
+  // 0 — đã sửa ở premium-buy-client, xem addCurrentToCart.)
   const cartProduct = {
     id: product.id,
     name: dName,
@@ -308,6 +328,9 @@ export async function PremiumWebDetailView({ slug, searchParams }: {
         desc={dDescription ? plain(dDescription) : null}
         cartProduct={cartProduct}
         productImage={coverImage}
+        noPlans={product.variants.length === 0}
+        supportEmail={settings.support_email || ""}
+        inviteUrl={settings.discord_invite_url || "https://discord.gg/punistore"}
       />
 
       {dWarranty ? (

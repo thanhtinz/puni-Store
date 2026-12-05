@@ -90,7 +90,10 @@ export function PubRelatedRow({ title, items }: { title: string; items: PubRelat
                 <span className="cover-empty" aria-hidden="true"><span>{(it.title || "?").trim().charAt(0).toUpperCase()}</span></span>
               )}
               {it.outOfStock ? <span className="kk-oos">{d.tempOutOfStock ?? "TẠM HẾT HÀNG"}</span> : null}
-              {it.delivery ? (
+              {/* Sản phẩm Premium CHƯA CÓ GÓI (priceVnd null): chưa
+                  có kiểu giao -> KHÔNG gắn pill giao hàng (Tín lệnh
+                  2026-12-05 11:02); dòng giá của nó chỉ hiện "Liên hệ". */}
+              {it.delivery && !(it.cat === "premium" && it.priceVnd == null) ? (
                 <span className="kk-dlv">
                   {it.delivery === "manual" ? (
                     <><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5zM4 7.5 12 12l8-4.5M12 12v9" /></svg>{kk("kkDlvManual")}</>
@@ -103,8 +106,7 @@ export function PubRelatedRow({ title, items }: { title: string; items: PubRelat
             <div className="kk-cbody">
               <div className="kk-name">{it.title}</div>
               <div className="kk-price">
-                <span className="from">{kk("kkFrom")}</span>
-                {it.priceVnd != null ? <b>{fmt(it.priceVnd)}</b> : <b style={{ fontSize: 13.5, color: "#64748B" }}>· {lang === "en" ? "Contact" : "Liên hệ"}</b>}
+                {it.priceVnd != null ? <><span className="from">{kk("kkFrom")}</span><b>{fmt(it.priceVnd)}</b></> : <b style={{ fontSize: 13.5, color: "#64748B" }}>{kk("kkContact")}</b>}
               </div>
               <div className="kk-rate">
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="#F5A301" aria-hidden="true"><path d="M12 2.5l2.95 5.98 6.6.96-4.78 4.66 1.13 6.58L12 17.57l-5.9 3.1 1.13-6.57L2.45 9.44l6.6-.96z" /></svg>

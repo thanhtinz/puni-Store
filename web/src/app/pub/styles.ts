@@ -697,6 +697,30 @@ ${LOCALE_CSS}
  * đụng pill ở kk-hright. Globe thống nhất xanh #2563EB. */
 .pub10 .kk-macts .locpill{display:inline-flex;align-items:center;height:38px;padding:0 12px;font-size:13px;gap:6px;margin-right:2px;background:var(--kk-tint);box-shadow:inset 0 0 0 1px #D7E4FD;color:var(--kk-navy)}
 .pub10 .kk-macts .locpill svg{color:#2563EB}
+/* BADGE số lượng trên nút GIỎ header mobile (Tín lệnh
+ * 2026-12-05 03:26 thêm giỏ vào cụm macts): cùng kiểu badge
+ * đỏ với desktop/tabbar; kk-iconbtn đã position:relative. */
+.pub10 .kk-macts .cbadge{position:absolute;top:-3px;right:-3px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:var(--kk-red);color:#fff;font-size:10px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px #fff}
+/* Nén cụm header mobile khi thêm nút giỏ (đo thật trên
+ * máy 390/360: cụm phải tràn hộp nội dung 14px ở 390 và
+ * khỏi màn hình 10px ở 360): ≤480px thu gap + pill + icon
+ * 36px + logo 34px; ≤370px thu thêm 1 nấc (gap 4, logo
+ * 30px, icon 34px) — cụm phải chốt đúng mép hộp nội dung
+ * (viewport − 16px) ở cả 2 khổ. */
+@media(max-width:480px){
+  .pub10 .kk-hrow{gap:6px}
+  .pub10 .kk-burger{width:38px;height:38px}
+  .pub10 .kk-macts{gap:0}
+  .pub10 .kk-macts .locpill{padding:0 8px;margin-right:0;gap:4px}
+  .pub10 .kk-macts .kk-iconbtn{width:36px;height:36px}
+  .pub10 .kk-hrow .logoimg{height:34px}
+}
+@media(max-width:370px){
+  .pub10 .kk-hrow{gap:4px}
+  .pub10 .kk-hrow .logoimg{height:30px}
+  .pub10 .kk-macts .locpill{font-size:12px;padding:0 7px}
+  .pub10 .kk-macts .kk-iconbtn{width:34px;height:34px}
+}
 .pub10 .kk-avatar{width:36px;height:36px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--kk-grad);color:#fff;font-size:14px;font-weight:800;flex:none}
 .pub10 .kk-avatar img{width:100%;height:100%;object-fit:cover}
 /* Dropdown USER trên header (2026-12-04): trigger trần (chỉ
@@ -891,6 +915,17 @@ ${LOCALE_CSS}
    stretch cho mọi thẻ cùng hàng bằng chiều cao. --- */
 .pub10 .kk-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:stretch}
 @media(min-width:1024px){.pub10 .kk-grid{grid-template-columns:repeat(4,1fr);gap:18px}}
+/* Hàng KÉO NGANG của mục ĐÃ XEM (Tín lệnh 2026-12-05 15:28):
+   1 hàng thẻ cuộn ngang — thẻ khoá cứng bề ngang ĐÚNG bằng
+   cột lưới .kk-grid ở từng breakpoint (mobile 2 cột gap 12,
+   desktop 4 cột gap 18) để thẻ 2 mục khớp kích thước tuyệt
+   đối; ẩn thanh cuộn, snap nhẹ theo thẻ, kéo chuột trên
+   desktop qua handler ở ViewedSection (mobile vuốt gốc). */
+.pub10 .kk-hscroll{display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;padding:2px 2px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch;cursor:grab}
+.pub10 .kk-hscroll::-webkit-scrollbar{display:none}
+.pub10 .kk-hscroll:active{cursor:grabbing}
+.pub10 .kk-hscroll .kk-card{flex:0 0 calc((100% - 12px)/2);scroll-snap-align:start}
+@media(min-width:1024px){.pub10 .kk-hscroll{gap:18px}.pub10 .kk-hscroll .kk-card{flex-basis:calc((100% - 54px)/4)}}
 .pub10 .kk-grid.c3{grid-template-columns:1fr 1fr}
 @media(min-width:1024px){.pub10 .kk-grid.c3{grid-template-columns:repeat(3,1fr)}}
 .pub10 .kk-card{position:relative;display:flex;flex-direction:column;height:100%;min-width:0;background:#fff;border:1px solid #E7EDF2;border-radius:14px;box-shadow:0 1px 2px rgba(19,26,34,.04);overflow:hidden;text-align:left;color:inherit;cursor:pointer}
@@ -901,6 +936,13 @@ ${LOCALE_CSS}
 .pub10 .kk-oos{position:absolute;top:8px;left:8px;z-index:4;background:rgba(18,18,22,.88);color:#fff;font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:4px 8px;border-radius:999px;white-space:nowrap}
 .pub10 .kk-pin{position:absolute;top:8px;right:8px;z-index:4;background:#fff;color:#8A6D1F;font-size:10px;font-weight:800;letter-spacing:.07em;padding:4px 8px;border-radius:999px;box-shadow:0 3px 8px rgba(19,26,34,.18);display:inline-flex;align-items:center;gap:4px}
 .pub10 .kk-dlv{position:absolute;bottom:8px;left:8px;z-index:4;display:inline-flex;align-items:center;gap:4px;background:rgba(18,18,22,.88);color:#fff;font-size:10px;font-weight:700;padding:4px 8px;border-radius:999px;white-space:nowrap;max-width:calc(100% - 16px)}
+/* Tag giao hàng pill đơn phải vừa ĐÚNG 1 HÀNG ở thẻ kk mobile
+   hẹp nhất (sửa cùng đợt gộp pill web-shop-v10 2026-12-05):
+   bản chữ dài "Giao thủ công · Tối đa 24 giờ" rộng tự nhiên
+   175px > 156px khả dụng trên bìa 172px nên bị bìa overflow
+   cắt mất chữ — thu cỡ chữ/padding theo bề ngang màn hình. */
+@media(max-width:640px){.pub10 .kk-dlv{font-size:8.5px;padding:3px 6px;gap:3px}}
+@media(max-width:370px){.pub10 .kk-dlv{font-size:8px;padding:3px 5px;gap:2px}.pub10 .kk-dlv svg{width:10px;height:10px}}
 .pub10 .kk-pill svg{width:19px;height:19px;flex:none}
 .pub10 .kk-cbody{padding:10px 10px 12px;display:flex;flex-direction:column;flex:1}
 .pub10 .kk-name{font-size:13.5px;font-weight:700;line-height:1.32;color:#131A22;min-height:36px}
@@ -939,7 +981,9 @@ ${LOCALE_CSS}
    .kk-dcol-right (Tín lệnh 2026-12-04 21:34): MOBILE 2
    wrapper là display:contents, các khối con thành flex
    item của section và xếp bằng order: bìa -> khối tên ->
-   giới thiệu -> panel mua -> lưu ý (giữ chốt 14:50);
+   giới thiệu -> thông tin gói (khi có) -> panel mua ->
+   lưu ý (giữ chốt 14:50; card thông tin gói thêm
+   2026-12-05 nằm giữa giới thiệu và panel mua);
    DESKTOP 2 wrapper thành 2 cột thật chảy dọc độc lập
    (block @media 1024 bên dưới) nên panel mua SÁT ngay
    dưới khối tên, không còn bị đỉnh hàng lưới (đáy bìa)
@@ -949,8 +993,9 @@ ${LOCALE_CSS}
 .pub10 .kk-framed .kk-dcol-cover{order:1}
 .pub10 .kk-framed .kk-dcol-head{order:2}
 .pub10 .kk-framed .kk-dcol-desc{order:3}
-.pub10 .kk-framed .kk-dcol-buy{order:4}
-.pub10 .kk-framed .kk-notes{order:5;margin-top:0}
+.pub10 .kk-framed .kk-dcol-plan{order:4}
+.pub10 .kk-framed .kk-dcol-buy{order:5}
+.pub10 .kk-framed .kk-notes{order:6;margin-top:0}
 @media(min-width:1024px){.pub10 .kk-detail{grid-template-columns:460px minmax(0,1fr);gap:28px;align-items:start}
 /* CHỈ khung kk-framed (KkDetailFrame + boost hub tự
    render): section là lưới 2 cột (460px + 1fr) chứa ĐÚNG
@@ -986,6 +1031,7 @@ ${LOCALE_CSS}
 .pub10 .kk-drate .pillst.in{background:#E7F8F1;color:#0B7A55}
 .pub10 .kk-drate .pillst.out{background:#FDECEA;color:#B3261E}
 .pub10 .kk-drate .pillst.paused{background:#FEF3E2;color:#B54708}
+.pub10 .kk-drate .pillst.contact{background:#EAF1FE;color:#2563EB}
 .pub10 .kk-pricerow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px}
 .pub10 .kk-pricerow .p{font-size:32px;font-weight:900;color:var(--kk-red);line-height:1.1}
 .pub10 .kk-pricerow .save{border:1.5px solid var(--kk-green);color:#0B7A55;font-weight:700;font-size:12.5px;padding:5px 11px;border-radius:999px}

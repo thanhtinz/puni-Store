@@ -24,7 +24,17 @@ const MUTED = "#8A97AC";
 
 const vnd = (s: string | number) => `${new Intl.NumberFormat("vi-VN").format(Math.round(Number(s) || 0))}đ`;
 
-type Variant = { id: string; productId: string; name: string; priceVnd: string; stockAvailable: number };
+type Variant = { id: string; productId: string; name: string; priceVnd: string; stockAvailable: number; /** Hết hàng do SERVER tính theo luật từng kiểu giao (lib/shop-catalog): hàng GIAO THỦ CÔNG không hết chỉ vì kho item trống. */ soldOut?: boolean; /** Trần số lượng theo kho từ server (null = không trần theo kho). */ stockCap?: number | null };
+
+/** Gói còn đặt được không: ưu tiên cờ soldOut server; dữ kiện
+ *  thiếu cờ mới lùi về stockAvailable như luật cũ. */
+const vOut = (v: Variant | null | undefined): boolean =>
+  !v ? true : (typeof v.soldOut === "boolean" ? v.soldOut : v.stockAvailable <= 0);
+/** Trần số lượng thật của gói: stockCap server cấp; gói
+ *  không trần theo kho (vd giao tay không theo dõi số lượng)
+ *  -> vô hạn ở client, server vẫn chốt trần chung 10. */
+const vCap = (v: Variant): number =>
+  typeof v.stockCap === "number" ? v.stockCap : (typeof v.soldOut === "boolean" ? Number.POSITIVE_INFINITY : v.stockAvailable);
 type Product = { id: string; name: string; description: string | null; categoryName: string | null; variants: Variant[] };
 type Catalog = {
   products: Product[];
@@ -258,12 +268,12 @@ export default function WebShopView({ api }: { api: Api }) {
                 {product.variants.map((v) => (
                   <button
                     key={v.id}
-                    disabled={v.stockAvailable <= 0}
+                    disabled={vOut(v)}
                     onClick={() => setVariantId(v.id)}
                     className="rounded-full px-3 py-2 text-[13px] font-bold ring-1 disabled:opacity-40"
                     style={{ background: v.id === variantId ? BRAND : "#fff", color: v.id === variantId ? "#fff" : INK, ["--tw-ring-color" as string]: v.id === variantId ? BRAND : "#E7ECF3" }}
                   >
-                    {v.name} · {vnd(v.priceVnd)}{v.stockAvailable <= 0 ? " · Hết hàng" : ""}
+                    {v.name} · {vnd(v.priceVnd)}{vOut(v) ? " · Hết hàng" : ""}
                   </button>
                 ))}
               </div>
@@ -339,14 +349,14 @@ export default function WebShopView({ api }: { api: Api }) {
 
           <button
             onClick={buy}
-            disabled={!variant || buying || !!noGateway || (variant?.stockAvailable ?? 0) < qty}
+            disabled={!variant || buying || !!noGateway || vOut(variant) || vCap(variant) < qty}
             className="w-full rounded-xl px-4 py-3 text-sm font-bold text-white disabled:opacity-40"
             style={{ background: BRAND }}
           >
             {buying ? "Đang tạo đơn…" : `Tạo đơn · ${vnd(total)}`}
           </button>
-          {variant && variant.stockAvailable < qty && variant.stockAvailable > 0 && (
-            <p className="text-[12px] font-semibold text-amber-600">Kho chỉ còn {variant.stockAvailable} — giảm số lượng để mua.</p>
+          {variant && Number.isFinite(vCap(variant)) && vCap(variant) < qty && vCap(variant) > 0 && (
+            <p className="text-[12px] font-semibold text-amber-600">Kho chỉ còn {vCap(variant)} — giảm số lượng để mua.</p>
           )}
         </div>
       </section>
