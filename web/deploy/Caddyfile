@@ -1,0 +1,22 @@
+{
+	on_demand_tls {
+		ask http://127.0.0.1:3000/api/tls-ask
+	}
+}
+
+__DOMAIN__ {
+	reverse_proxy 127.0.0.1:3000 {
+		header_up X-Real-Ip {remote_host}
+		header_up X-Forwarded-For {remote_host}
+	}
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	reverse_proxy 127.0.0.1:3000 {
+		header_up X-Real-Ip {remote_host}
+		header_up X-Forwarded-For {remote_host}
+	}
+}
