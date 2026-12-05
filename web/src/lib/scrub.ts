@@ -1,5 +1,5 @@
 /** Lọc tên nguồn khỏi văn bản NCC đưa lên bề mặt khách (luật Tín:
- *  phía khách KHÔNG BAO GIỜ hiện tên/loại nguồn — Eris/FZR/CheapCord/
+ *  phía khách KHÔNG BAO GIỜ hiện tên/loại nguồn — Eris/FZR/nguồn decor đời đầu/
  *  ThaTim...; mở rộng 2026-11-19 cho cả mô tả sản phẩm đồng bộ về).
  *  Mô tả catalog của NCC đôi khi chứa sẵn câu quảng cáo của họ (vd
  *  "Official FazerCards gift code ... reseller.fazercards.com") —
