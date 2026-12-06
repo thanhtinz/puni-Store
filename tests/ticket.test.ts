@@ -297,16 +297,29 @@ async function main(): Promise<void> {
   };
   const prioDbCast = prioDb as unknown as Parameters<typeof ticket.listOpenTicketsByPriority>[0];
   const loadTiers = async () => TIERS_JSON;
+  // Nguồn chi tiêu GIẢ theo đúng hợp đồng mới: tổng từ PremiumOrder
+  // của DB web (ở đây giả lập bằng fakeOrders), chỉ tính trạng thái
+  // thuộc RANK_SPEND_STATUSES (khớp DISCORD_SPEND_STATUSES của web).
+  const fakeSpend: Map<string, number> = (() => {
+    const sums = new Map<string, number>();
+    for (const o of fakeOrders) {
+      if (!(prio.RANK_SPEND_STATUSES as readonly string[]).includes(o.status)) continue;
+      sums.set(o.userId, (sums.get(o.userId) ?? 0) + Number(o.totalVnd));
+    }
+    return sums;
+  })();
+  const loadSpend = async (ids: string[]) =>
+    new Map(ids.filter((id) => fakeSpend.has(id)).map((id) => [id, fakeSpend.get(id)!]));
 
-  const rankOfKc = await ticket.getOpenerRankInfo(prioDbCast, "u-kc", loadTiers);
+  const rankOfKc = await ticket.getOpenerRankInfo("u-kc", loadTiers, loadSpend);
   assert.ok(rankOfKc.tierName === "Kim Cương" && rankOfKc.spendVnd === 15_000_000, "chỉ tính đơn đã chốt");
   const rankFailOpen = await ticket.getOpenerRankInfo(
-    { order: { aggregate: async () => { throw new Error("DB sập"); } } } as never,
     "u-kc",
     loadTiers,
+    async () => { throw new Error("DB web sập"); },
   );
   assert.strictEqual(rankFailOpen.tierIndex, -1, "lỗi tra rank -> bậc thường, không ném lỗi (fail-open)");
-  console.log("PASS ticket-priority: tra rank từ DB giả đúng + fail-open khi DB lỗi");
+  console.log("PASS ticket-priority: tra rank từ nguồn chi tiêu web (giả) đúng + fail-open khi lỗi đọc");
 
   const CAT = cfg!.parentCategoryId;
   const positions = new Map<string, number>([
@@ -336,7 +349,7 @@ async function main(): Promise<void> {
   };
   const fakeGuildCast = fakeGuild as unknown as Parameters<typeof ticket.reorderTicketChannelsOnce>[1];
 
-  const changed1 = await ticket.reorderTicketChannelsOnce(prioDbCast, fakeGuildCast, cfg!, loadTiers);
+  const changed1 = await ticket.reorderTicketChannelsOnce(prioDbCast, fakeGuildCast, cfg!, loadTiers, loadSpend);
   assert.strictEqual(changed1, true, "thứ tự sai -> phải sắp lại");
   assert.strictEqual(setPositionsCalls.length, 1, "đúng 1 lượt gọi API gộp");
   assert.deepStrictEqual(
@@ -346,13 +359,13 @@ async function main(): Promise<void> {
   );
   assert.deepStrictEqual(setPositionsCalls[0].map((p) => p.position), [10, 11, 12, 13], "giữ dải vị trí của category");
 
-  const changed2 = await ticket.reorderTicketChannelsOnce(prioDbCast, fakeGuildCast, cfg!, loadTiers);
+  const changed2 = await ticket.reorderTicketChannelsOnce(prioDbCast, fakeGuildCast, cfg!, loadTiers, loadSpend);
   assert.strictEqual(changed2, false, "thứ tự đã đúng -> không gọi API nữa");
   assert.strictEqual(setPositionsCalls.length, 1);
 
   // Đóng ticket đầu hàng (Kim Cương) -> kênh đã đóng xuống sau hàng mở.
   tRows.find((r) => r.id === "p2")!.status = "CLOSED";
-  const changed3 = await ticket.reorderTicketChannelsOnce(prioDbCast, fakeGuildCast, cfg!, loadTiers);
+  const changed3 = await ticket.reorderTicketChannelsOnce(prioDbCast, fakeGuildCast, cfg!, loadTiers, loadSpend);
   assert.strictEqual(changed3, true);
   assert.deepStrictEqual(
     setPositionsCalls[1].map((p) => p.channel),

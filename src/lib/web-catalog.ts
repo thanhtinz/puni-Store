@@ -1,0 +1,198 @@
+// CATALOG HỢP NHẤT phía BOT (Tín chốt 2026-12-04 21:15):
+// danh mục + sản phẩm + gói của shop sống ở MỘT nhà duy nhất
+// là DB web (bảng Premium*). Module này ĐỌC (chỉ đọc) catalog
+// đó bằng pg Pool riêng (env WEB_CATALOG_DATABASE_URL) và trả
+// ĐÚNG shape CatalogProduct của lib/shop để các bề mặt bot
+// (/taodon, /feedback, AI chat) dùng chung một nguồn với web.
+// id Int của web xuất thành chuỗi; giá Int -> BigInt; số kho
+// còn = PremiumStock AVAILABLE của gói thuộc sản phẩm
+// AUTO_STOCK (họ còn lại để 0 — giao tay/API không theo kho
+// dòng). Chưa cấu hình URL hoặc lỗi đọc -> null, caller lùi
+// về catalog riêng của DB bot (fail-soft, không sập bot).
+import { Pool } from "pg";
+import { getConfig } from "./env";
+import { warn } from "./logger";
+import { listCatalog, type CatalogProduct } from "./shop";
+import type { PrismaClient } from "@prisma/client";
+
+let pool: Pool | null = null;
+
+function getWebPool(): Pool | null {
+  const url = getConfig().webCatalogDatabaseUrl;
+  if (!url) return null;
+  if (!pool) {
+    pool = new Pool({ connectionString: url, max: 3, idleTimeoutMillis: 30_000 });
+    pool.on("error", (e) => warn("web-catalog", `Pool DB web lỗi: ${e.message}`));
+  }
+  return pool;
+}
+
+export function webCatalogConfigured(): boolean {
+  return !!getConfig().webCatalogDatabaseUrl;
+}
+
+export async function listWebCatalog(): Promise<CatalogProduct[] | null> {
+  const p = getWebPool();
+  if (!p) return null;
+  try {
+    const [prods, vars, stock] = await Promise.all([
+      p.query(
+        `SELECT pr.id, pr.name, pr.description, c.name AS "categoryName"
+         FROM "PremiumProduct" pr
+         LEFT JOIN "PremiumCategory" c ON c.id = pr."categoryId"
+         WHERE pr.active = true AND pr."providerId" IS NULL
+         ORDER BY pr.sort ASC, pr.id ASC`,
+      ),
+      p.query(
+        `SELECT v.id, v."productId", v.name, v.price
+         FROM "PremiumVariant" v
+         JOIN "PremiumProduct" pr ON pr.id = v."productId"
+         WHERE v.active = true AND pr.active = true AND pr."providerId" IS NULL
+         ORDER BY v.sort ASC, v.id ASC`,
+      ),
+      p.query(
+        `SELECT s."variantId" AS "variantId", COUNT(*)::int AS n
+         FROM "PremiumStock" s
+         JOIN "PremiumVariant" v ON v.id = s."variantId"
+         JOIN "PremiumProduct" pr ON pr.id = v."productId"
+         WHERE s.status = 'AVAILABLE' AND pr.fulfillment = 'AUTO_STOCK'
+         GROUP BY s."variantId"`,
+      ),
+    ]);
+    const avail = new Map<number, number>();
+    for (const r of stock.rows as { variantId: number; n: number }[]) avail.set(r.variantId, r.n);
+    const byProduct = new Map<number, CatalogProduct["variants"]>();
+    for (const v of vars.rows as { id: number; productId: number; name: string; price: number }[]) {
+      const arr = byProduct.get(v.productId) ?? [];
+      arr.push({ id: String(v.id), name: v.name, priceVnd: BigInt(v.price), available: avail.get(v.id) ?? 0 });
+      byProduct.set(v.productId, arr);
+    }
+    return (prods.rows as { id: number; name: string; description: string | null; categoryName: string | null }[]).map((pr) => ({
+      id: String(pr.id),
+      name: pr.name,
+      description: pr.description,
+      categoryName: pr.categoryName,
+      variants: byProduct.get(pr.id) ?? [],
+    }));
+  } catch (e) {
+    warn("web-catalog", `Đọc catalog hợp nhất lỗi: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }
+}
+
+/** Catalog GỘP cho các bề mặt bot: sản phẩm thuộc hệ hợp nhất
+ *  (DB web) + sản phẩm legacy còn trong DB bot (id cuid — hai
+ *  namespace không bao giờ trùng nhau: id hợp nhất là chuỗi
+ *  số). unifiedIds cho caller biết sản phẩm nào phải tạo đơn
+ *  qua cầu nối web thay vì lõi đơn của bot. */
+export async function listMergedCatalog(db: PrismaClient): Promise<{ products: CatalogProduct[]; unifiedIds: Set<string> }> {
+  const [web, legacy] = await Promise.all([
+    listWebCatalog().catch(() => null),
+    listCatalog(db).catch(() => [] as CatalogProduct[]),
+  ]);
+  const unified = web ?? [];
+  const unifiedIds = new Set(unified.map((p) => p.id));
+  return { products: [...unified, ...legacy.filter((p) => !unifiedIds.has(p.id))], unifiedIds };
+}
+
+/** Sản phẩm thuộc hệ hợp nhất hay không — id của hệ hợp nhất
+ *  là chuỗi số nguyên của DB web; id legacy của bot là cuid. */
+export function isUnifiedCatalogId(id: string): boolean {
+  return /^\d+$/.test(id);
+}
+
+// ---------- CHI TIÊU DISCORD + BXH TỪ DB WEB (PremiumOrder) ----------
+// Từ khi hợp nhất catalog (2026-12-04), MỌI đơn thật — kể cả đơn
+// khách Discord tạo qua bot (cầu nối createCatalogOrder) — đều
+// nằm ở PremiumOrder của DB web; bảng Order của DB bot không còn
+// đơn mới. Mọi tổng hợp chi tiêu/BXH/rank phía bot vì vậy PHẢI
+// đọc từ đây, theo ĐÚNG định nghĩa của web (src/lib/discord-rank.ts
+// phía web: getDiscordSpendVnd + getDiscordLeaderboard):
+//   - Chỉ đơn nguồn DISCORD có discordUserId; cộng SUM(total).
+//   - Trạng thái được tính = DISCORD_SPEND_STATUSES của web
+//     (đơn Discord đã trả tiền: PAID/PENDING/PARTIAL/DELIVERED/
+//     COMPLETED/WARRANTY; AWAITING_PAYMENT là chưa trả -> loại).
+//   - Tên hiển thị = discordName của đơn MỚI NHẤT của khách đó.
+// Chưa cấu hình URL hoặc lỗi đọc -> null (caller tự quyết fail-soft
+// hay bỏ vòng, KHÔNG lùi về bảng Order của DB bot nữa).
+
+/** Trạng thái PremiumOrder được tính vào chi tiêu Discord — port
+ *  nguyên DISCORD_SPEND_STATUSES của web (src/lib/discord-rank.ts). */
+export const WEB_DISCORD_SPEND_STATUSES = [
+  "PAID",
+  "PENDING",
+  "PARTIAL",
+  "DELIVERED",
+  "COMPLETED",
+  "WARRANTY",
+] as const;
+
+export interface WebDiscordLeaderboardRow {
+  rank: number;
+  discordId: string;
+  /** discordName của đơn mới nhất; null/rỗng khi đơn không ghi tên. */
+  name: string | null;
+  spentVnd: string;
+}
+
+/** Top 10 BXH chi tiêu Discord từ PremiumOrder (DB web) — SQL
+ *  gương của getDiscordLeaderboard phía web: gộp theo
+ *  discordUserId, RANK() trên tổng chi tiêu, hạng <= 10. */
+export async function fetchWebDiscordLeaderboard(): Promise<WebDiscordLeaderboardRow[] | null> {
+  const p = getWebPool();
+  if (!p) return null;
+  try {
+    const res = await p.query(
+      `WITH agg AS (
+         SELECT o."discordUserId" AS id, SUM(o.total) AS spent
+         FROM "PremiumOrder" o
+         WHERE o.source = 'DISCORD' AND o."discordUserId" IS NOT NULL
+           AND o.status::text = ANY($1::text[])
+         GROUP BY o."discordUserId"
+       ), ranked AS (
+         SELECT a.id, a.spent, RANK() OVER (ORDER BY a.spent DESC)::int AS rnk FROM agg a
+       )
+       SELECT r.rnk AS rank, r.id AS "discordId", r.spent::text AS "spentVnd",
+              (SELECT o2."discordName" FROM "PremiumOrder" o2
+               WHERE o2.source = 'DISCORD' AND o2."discordUserId" = r.id
+               ORDER BY o2.id DESC LIMIT 1) AS "discordName"
+       FROM ranked r
+       WHERE r.rnk <= 10
+       ORDER BY r.spent DESC, r.id ASC
+       LIMIT 10`,
+      [[...WEB_DISCORD_SPEND_STATUSES]],
+    );
+    return (res.rows as Array<{ rank: number; discordId: string; spentVnd: string; discordName: string | null }>).map(
+      (r) => ({ rank: r.rank, discordId: r.discordId, name: r.discordName, spentVnd: r.spentVnd }),
+    );
+  } catch (e) {
+    warn("web-catalog", `Đọc BXH Discord từ DB web lỗi: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }
+}
+
+/** Tổng chi tiêu Discord đã trả của từng Discord ID (VNĐ) từ
+ *  PremiumOrder — gương của getDiscordSpendVnd phía web. ID không
+ *  có đơn được tính thì KHÔNG có trong map (coi như 0). */
+export async function fetchWebDiscordSpend(discordIds: string[]): Promise<Map<string, number> | null> {
+  const ids = [...new Set(discordIds.map((x) => x.trim()).filter(Boolean))];
+  if (!ids.length) return new Map();
+  const p = getWebPool();
+  if (!p) return null;
+  try {
+    const res = await p.query(
+      `SELECT o."discordUserId" AS id, SUM(o.total)::text AS spent
+       FROM "PremiumOrder" o
+       WHERE o.source = 'DISCORD' AND o."discordUserId" = ANY($1::text[])
+         AND o.status::text = ANY($2::text[])
+       GROUP BY o."discordUserId"`,
+      [ids, [...WEB_DISCORD_SPEND_STATUSES]],
+    );
+    const out = new Map<string, number>();
+    for (const r of res.rows as Array<{ id: string; spent: string }>) out.set(r.id, Number(r.spent) || 0);
+    return out;
+  } catch (e) {
+    warn("web-catalog", `Đọc chi tiêu Discord từ DB web lỗi: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }
+}

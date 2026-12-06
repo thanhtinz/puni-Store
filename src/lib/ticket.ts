@@ -24,8 +24,8 @@ import {
   type MessageCreateOptions,
   type MessageEditOptions,
 } from "discord.js";
-import type { OrderStatus } from "@prisma/client";
 import { requirePrisma } from "./db";
+import { fetchWebDiscordSpend } from "./web-catalog";
 import { error, log } from "./logger";
 import { replyEphemeralSafe } from "./interaction";
 import { getSetting, setSetting } from "./settings";
@@ -50,7 +50,6 @@ import {
   type TicketGuildConfig,
 } from "./ticket-core";
 import {
-  RANK_SPEND_STATUSES,
   RANK_TIERS_SETTING_KEY,
   buildRankFieldValue,
   channelOrdersEqual,
@@ -101,7 +100,7 @@ export async function createTicketRecord(
   db: Db,
   data: {
     guildId: string;
-    /** Kênh Discord của ticket; null khi record tạo trước kênh (job Stock Sale đợt 5 gắn kênh sau). */
+    /** Kênh Discord của ticket; null khi record tạo trước kênh (job tạo ticket gắn kênh sau). */
     channelId: string | null;
     openerId: string;
     category: string;
@@ -144,29 +143,41 @@ export async function markTicketDeleted(db: Db, ticketId: string, deletedById: s
 // Ticket của khách rank CAO nằm TRÊN ticket rank thấp trong category
 // Khu hỗ trợ; cùng rank thì ticket mở trước nằm trước. Rank lấy từ
 // nguồn dùng chung với web (Setting discord_rank_tiers + tổng chi
-// tiêu đã chốt trong DB) — xem src/lib/ticket-priority.ts.
+// tiêu Discord từ PremiumOrder của DB WEB — định nghĩa
+// getDiscordSpendVnd của web, đọc qua lib/web-catalog) — xem
+// src/lib/ticket-priority.ts.
 
 /** Nguồn đọc JSON bộ bậc rank — mặc định là Setting dùng chung;
  *  test tiêm nguồn giả (đúng pattern deps của recruitment). */
 export type LoadRankTiersRaw = () => Promise<string | null>;
 const defaultLoadRankTiersRaw: LoadRankTiersRaw = () => getSetting(RANK_TIERS_SETTING_KEY);
 
-/** Rank của người mở ticket. Mọi lỗi tra cứu (Setting hỏng, DB lỗi)
- *  -> rank thường: FAIL-OPEN cho việc mở ticket, không bao giờ chặn
- *  ticket vì lỗi tra rank. */
+/** Nguồn tổng chi tiêu Discord của khách — mặc định đọc
+ *  PremiumOrder của DB WEB qua WEB_CATALOG_DATABASE_URL (định
+ *  nghĩa getDiscordSpendVnd của web; xem lib/web-catalog). Bảng
+ *  Order của DB bot không còn đơn mới từ khi hợp nhất catalog
+ *  nên KHÔNG đọc nữa. Trả null = chưa cấu hình/lỗi đọc -> caller
+ *  coi chi tiêu 0 (fail-soft như trước). Test tiêm nguồn giả. */
+export type LoadDiscordSpend = (discordIds: string[]) => Promise<Map<string, number> | null>;
+const defaultLoadDiscordSpend: LoadDiscordSpend = (ids) => fetchWebDiscordSpend(ids);
+
+/** Rank của người mở ticket. Mọi lỗi tra cứu (Setting hỏng, lỗi
+ *  đọc chi tiêu) -> rank thường: FAIL-OPEN cho việc mở ticket,
+ *  không bao giờ chặn ticket vì lỗi tra rank. */
 export async function getOpenerRankInfo(
-  db: Db,
   openerId: string,
   loadTiersRaw: LoadRankTiersRaw = defaultLoadRankTiersRaw,
+  loadSpend: LoadDiscordSpend = defaultLoadDiscordSpend,
 ): Promise<OpenerRankInfo> {
   try {
     const tiers = parseRankTiers(await loadTiersRaw().catch(() => null));
     if (!tiers.length) return computeOpenerRank(tiers, 0);
-    const agg = await db.order.aggregate({
-      where: { userId: openerId, status: { in: [...RANK_SPEND_STATUSES] as OrderStatus[] } },
-      _sum: { totalVnd: true },
-    });
-    return computeOpenerRank(tiers, Number(agg._sum.totalVnd ?? 0n));
+    const spend = await loadSpend([openerId]);
+    // Không đọc được nguồn chi tiêu (chưa cấu hình/lỗi) -> coi như
+    // lỗi tra cứu: rơi xuống catch -> không rank (fail-open như
+    // bản cũ), KHÔNG tự gán chi tiêu 0 rồi phong bậc oan.
+    if (!spend) throw new Error("Không đọc được chi tiêu Discord từ DB web");
+    return computeOpenerRank(tiers, spend.get(openerId) ?? 0);
   } catch (e) {
     error(SCOPE, `Tra rank của ${openerId} lỗi — coi như bậc thường, ticket vẫn mở`, e);
     return computeOpenerRank([], 0);
@@ -174,12 +185,13 @@ export async function getOpenerRankInfo(
 }
 
 /** Mọi ticket ĐANG MỞ của guild kèm chỉ số rank của người mở — đọc
- *  bộ bậc 1 lần + groupBy tổng chi tiêu 1 lần cho mọi người mở
+ *  bộ bậc 1 lần + tổng chi tiêu từ DB web 1 lần cho mọi người mở
  *  (không N+1). Ticket mất kênh (channelId null) bị loại. */
 export async function listOpenTicketsByPriority(
   db: Db,
   guildId: string,
   loadTiersRaw: LoadRankTiersRaw = defaultLoadRankTiersRaw,
+  loadSpend: LoadDiscordSpend = defaultLoadDiscordSpend,
 ): Promise<PriorityTicketRow[]> {
   const rows = await db.discordTicket.findMany({
     where: { guildId, status: "OPEN", channelId: { not: null } },
@@ -190,14 +202,8 @@ export async function listOpenTicketsByPriority(
   const spendByUser = new Map<string, number>();
   if (tiers.length) {
     const openerIds = [...new Set(rows.map((r) => r.openerId))];
-    const grouped = await db.order
-      .groupBy({
-        by: ["userId"],
-        where: { userId: { in: openerIds }, status: { in: [...RANK_SPEND_STATUSES] as OrderStatus[] } },
-        _sum: { totalVnd: true },
-      })
-      .catch(() => []);
-    for (const g of grouped) spendByUser.set(g.userId, Number(g._sum.totalVnd ?? 0n));
+    const spend = await loadSpend(openerIds).catch(() => null);
+    if (spend) for (const [id, vnd] of spend) spendByUser.set(id, vnd);
   }
   return rows.flatMap((r) =>
     r.channelId
@@ -238,6 +244,7 @@ export async function reorderTicketChannelsOnce(
   guild: ReorderGuildLike,
   cfg: TicketGuildConfig,
   loadTiersRaw: LoadRankTiersRaw = defaultLoadRankTiersRaw,
+  loadSpend: LoadDiscordSpend = defaultLoadDiscordSpend,
 ): Promise<boolean> {
   const fetched = await guild.channels.fetch(cfg.parentCategoryId).catch(() => null);
   const category = fetched as ReorderCategoryLike | null;
@@ -246,7 +253,7 @@ export async function reorderTicketChannelsOnce(
     .map((ch) => ({ channelId: ch.id, position: ch.position }))
     .sort((a, b) => a.position - b.position);
   if (current.length < 2) return false;
-  const openRows = await listOpenTicketsByPriority(db, cfg.guildId, loadTiersRaw);
+  const openRows = await listOpenTicketsByPriority(db, cfg.guildId, loadTiersRaw, loadSpend);
   if (!openRows.length) return false;
   const closedRows = await db.discordTicket.findMany({
     where: { guildId: cfg.guildId, status: "CLOSED", channelId: { not: null } },
@@ -336,7 +343,7 @@ export async function runTicketReorder(guild: Guild, cfg: TicketGuildConfig): Pr
 let prioritySweeperStarted = false;
 
 /** Quét định kỳ: sắp lại category của MỌI guild có cấu hình ticket —
- *  bắt cả ticket do bot bán hàng tạo (Stock Sale / Bảo hành / Tuyển
+ *  bắt cả ticket do bot bán hàng tạo (Bảo hành / Tuyển
  *  dụng mở kênh trong cùng category). Chỉ gọi API khi thứ tự thật
  *  sự thay đổi (trong reorderTicketChannelsOnce). */
 export function startTicketPrioritySweeper(client: Client): void {
@@ -476,7 +483,7 @@ export async function handleTicketOpenButton(interaction: ButtonInteraction): Pr
 
     // Rank của khách hiện ngay trong tin mở để staff nhận biết mức
     // ưu tiên (tra cứu lỗi -> không hiện field, ticket vẫn mở).
-    const rankFieldValue = buildRankFieldValue(await getOpenerRankInfo(db, interaction.user.id));
+    const rankFieldValue = buildRankFieldValue(await getOpenerRankInfo(interaction.user.id));
     const embed = new EmbedBuilder()
       .setColor(TICKET_PANEL_ACCENT)
       .setTitle(`🎫 ${name} — ${parsed.category.label}`)

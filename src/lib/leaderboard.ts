@@ -7,10 +7,17 @@
 // (Unknown Message 10008) mới đăng 1 tin thay thế.
 // Nhịp: poller 30 PHÚT — và chỉ sửa tin khi vân tay dữ liệu hiển
 // thị THAY ĐỔI so với bản đã đăng (không sửa vô ích).
-// Dữ liệu: CÙNG định nghĩa với getPuniLeaderboard phía web — tổng
-// totalVnd các đơn PAID/DELIVERED/COMPLETED theo khách, RANK()
-// theo tổng chi tiêu, top 10; bậc rank từ bản gương rank_tiers
-// (web ghi gương của discord_rank_tiers vào Setting của bot).
+// Dữ liệu: PremiumOrder của DB WEB qua WEB_CATALOG_DATABASE_URL
+// — CÙNG định nghĩa với getDiscordLeaderboard phía web
+// (src/lib/discord-rank.ts): chỉ đơn nguồn DISCORD, SUM(total)
+// theo discordUserId, trạng thái DISCORD_SPEND_STATUSES của web,
+// RANK() theo tổng chi tiêu, top 10; tên = discordName của đơn
+// mới nhất (DB bot chỉ còn vai trò dự phòng tên qua DiscordUser).
+// Bảng Order của DB bot KHÔNG còn đơn mới từ khi hợp nhất
+// catalog (2026-12-04) nên tuyệt đối không đọc cho BXH nữa —
+// đọc là bảng đông cứng vĩnh viễn. Bậc rank từ bản gương
+// rank_tiers (web ghi gương của discord_rank_tiers vào Setting
+// của bot).
 import { EmbedBuilder, type Client, type TextChannel } from "discord.js";
 import { requirePrisma, type DbClient } from "./db";
 import {
@@ -27,43 +34,42 @@ import {
 } from "./leaderboard-core";
 import { error as logError, log, warn } from "./logger";
 import { getSetting, setSetting } from "./settings";
+import { fetchWebDiscordLeaderboard } from "./web-catalog";
 
 const SCOPE = "leaderboard";
 
 /** Nhịp poller BXH: 30 phút. */
 export const LEADERBOARD_POLL_MS = 30 * 60_000;
 
-interface RawLeaderboardRow {
-  rank: number;
-  discordId: string;
-  username: string;
-  globalName: string | null;
-  spentVnd: string;
-}
-
-/** Top 10 chi tiêu đã chốt từ DB — SQL gương của getPuniLeaderboard
- *  (web): gộp theo khách, RANK() trên tổng, hạng <= 10. */
+/** Top 10 chi tiêu Discord từ PremiumOrder của DB WEB (qua
+ *  WEB_CATALOG_DATABASE_URL) — định nghĩa khớp getDiscordLeaderboard
+ *  phía web. `db` (DB bot) CHỈ còn dùng để dự phòng TÊN hiển thị
+ *  qua DiscordUser khi đơn web không ghi discordName.
+ *  Đọc DB web thất bại/chưa cấu hình -> NÉM LỖI để tầng đồng bộ
+ *  BỎ QUA vòng này và GIỮ NGUYÊN tin đã đăng — tuyệt đối không
+ *  để một lỗi đọc tạm thời ghi đè bảng thật bằng bảng trống. */
 export async function fetchLeaderboardEntries(db: DbClient): Promise<LeaderboardEntry[]> {
-  const rows = await db.$queryRaw<RawLeaderboardRow[]>`
-    WITH agg AS (
-      SELECT o."userId" AS id, SUM(o."totalVnd") AS spent
-      FROM "Order" o
-      WHERE o.status::text IN ('PAID', 'DELIVERED', 'COMPLETED')
-      GROUP BY o."userId"
-    ), ranked AS (
-      SELECT a.id, a.spent, RANK() OVER (ORDER BY a.spent DESC)::int AS rnk FROM agg a
-    )
-    SELECT r.rnk AS rank, r.id AS "discordId", u.username, u."globalName", r.spent::text AS "spentVnd"
-    FROM ranked r JOIN "DiscordUser" u ON u.id = r.id
-    WHERE r.rnk <= 10
-    ORDER BY r.spent DESC, r.id ASC
-    LIMIT 10
-  `;
+  const rows = await fetchWebDiscordLeaderboard();
+  if (!rows) {
+    throw new Error(
+      "Không đọc được BXH từ DB web (WEB_CATALOG_DATABASE_URL chưa cấu hình hoặc lỗi đọc) — bỏ qua vòng này, giữ nguyên tin BXH đã đăng",
+    );
+  }
+  // Tên dự phòng từ DiscordUser của DB bot cho dòng nào phía web
+  // không có discordName (đơn cũ/không ghi tên).
+  const missingIds = rows.filter((r) => !r.name?.trim()).map((r) => r.discordId);
+  const fallbackName = new Map<string, string>();
+  if (missingIds.length) {
+    const users = await db.discordUser
+      .findMany({ where: { id: { in: missingIds } }, select: { id: true, username: true, globalName: true } })
+      .catch(() => []);
+    for (const u of users) fallbackName.set(u.id, u.globalName || u.username);
+  }
   const tiers = parseRankTiers(await getSetting(RANK_TIERS_SETTING_KEY).catch(() => null));
   return rows.map((r) => ({
     rank: r.rank,
     discordId: r.discordId,
-    name: r.globalName || r.username,
+    name: r.name?.trim() || fallbackName.get(r.discordId) || r.discordId,
     spentVnd: r.spentVnd,
     tierName: rankTierForSpend(tiers, Number(r.spentVnd) || 0)?.name ?? null,
   }));

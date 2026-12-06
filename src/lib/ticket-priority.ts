@@ -9,16 +9,23 @@
 //    của web (src/lib/discord-rank.ts): loại dòng bẩn ở tầng đọc,
 //    mốc 0 hợp lệ (bậc nền "Đồng 0đ"), trùng mốc thì dòng sau thắng,
 //    trả danh sách tăng dần theo mốc. Mảng rỗng = rank TẮT.
-//  - Tổng chi tiêu: tổng Order.totalVnd của khách trong DB
-//    puni_store, chỉ đơn ĐÃ CHỐT (PAID/DELIVERED/COMPLETED — cùng
-//    tập trạng thái của hồ sơ/BXH phía web, PUNI_PAID_STATUSES).
+//  - Tổng chi tiêu: SUM(PremiumOrder.total) của khách trong DB
+//    WEB (đơn nguồn DISCORD theo discordUserId), trạng thái được
+//    tính = DISCORD_SPEND_STATUSES của web — tầng đọc nằm ở
+//    lib/ticket.ts + lib/web-catalog (module này chỉ tính thuần).
 //  - Rank của khách = bậc CAO NHẤT có mốc <= tổng chi tiêu.
 
 /** Khoá Setting chứa bộ bậc rank (dùng chung với web). */
 export const RANK_TIERS_SETTING_KEY = "discord_rank_tiers";
 
-/** Trạng thái đơn được tính vào tổng chi tiêu rank (khớp web). */
-export const RANK_SPEND_STATUSES = ["PAID", "DELIVERED", "COMPLETED"] as const;
+/** Trạng thái PremiumOrder (DB web) được tính vào tổng chi tiêu
+ *  rank — port nguyên DISCORD_SPEND_STATUSES của web
+ *  (src/lib/discord-rank.ts): đơn Discord ĐÃ TRẢ TIỀN gồm cả
+ *  PENDING (đang xử lý qua nhà cung cấp) + WARRANTY (đang bảo
+ *  hành); AWAITING_PAYMENT chưa trả nên không tính. Tầng đọc DB
+ *  web dùng bản sao của danh sách này ở lib/web-catalog
+ *  (WEB_DISCORD_SPEND_STATUSES) — sửa thì sửa cả hai cho khớp. */
+export const RANK_SPEND_STATUSES = ["PAID", "PENDING", "PARTIAL", "DELIVERED", "COMPLETED", "WARRANTY"] as const;
 
 export interface RankTierDef {
   name: string;
