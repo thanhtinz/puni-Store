@@ -1081,6 +1081,8 @@ ${LOCALE_CSS}
 .pub10 .kk-salehead p{margin-top:10px;font-weight:600;font-size:14.5px;color:#3F3F46;line-height:1.55}
 .pub10 .kk-salehead p .hl{background:var(--kk-yellow);font-weight:900;padding:2px 9px;border-radius:7px;color:#141414}
 .pub10 .kk-count{display:flex;align-items:center;gap:8px;margin-top:16px;flex-wrap:wrap}
+.pub10 .kk-count .row{display:flex;align-items:center;gap:6px}
+.pub10 .kk-count .row .box{flex:none}
 .pub10 .kk-count .lbl{font-weight:800;font-size:13.5px;color:#141414;text-transform:uppercase;letter-spacing:.4px}
 .pub10 .kk-count .box{background:#141414;color:#fff;border-radius:10px;min-width:52px;text-align:center;padding:7px 4px 5px}
 .pub10 .kk-count .box b{font-size:20px;font-weight:900;display:block;line-height:1}
