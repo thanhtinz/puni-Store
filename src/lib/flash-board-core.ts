@@ -28,10 +28,9 @@
 // các sản phẩm khác nên board không gắn icon trước tên.)
 // 4 ICON TÍN GỬI TRỰC TIẾP (22:01 EST 2026-12-05 — chính là
 // "mấy icon cũ"): alert thay ⚡ ở dòng tiêu đề FLASH SALE,
-// butterfly + animeahhhhh trang trí cuối tiêu đề, Arrow2 ở
-// dòng chỉ hướng bấm nút mở ticket dưới cuối board (đúng
-// vai "➜" chỉ hướng mà panel ticket của hệ đang dùng) —
-// xem các hằng số FLASH_BOARD_*_EMOJI bên dưới.
+// butterfly + animeahhhhh trang trí cuối tiêu đề — xem các
+// hằng số FLASH_BOARD_*_EMOJI bên dưới. (Arrow2 ở dòng chỉ
+// hướng cuối board đã bị Tín gỡ ở lệnh 23:28 cùng ngày.)
 // CHỈNH TIẾP (Tín 23:20 EST 2026-12-05): Arrow2 THAY bullet
 // "•" ở đầu MỌI dòng giá của board; animeahhhhh RỜI cuối
 // tiêu đề xuống làm icon trên NÚT MUA của từng sản phẩm
@@ -115,11 +114,10 @@ export const FLASH_BOARD_BUTTON_EMOJI: { id: string; name: string; animated: boo
  *  điểm nhấn trang trí cuối tiêu đề; animeahhhhh là icon
  *  trên NÚT MUA của từng sản phẩm (xem FLASH_BOARD_BUTTON_
  *  EMOJI — cùng 1 emoji, dạng object cho nút); Arrow2 đứng
- *  đầu MỌI dòng giá thay bullet "•" + đứng trước chỉ dẫn
- *  "Bấm nút của sản phẩm để mở ticket" ở dòng cuối board —
- *  vai chỉ hướng như dấu ➜ panel ticket đang dùng (dòng ghi
- *  chú "xem đầy đủ tại trang flash-sale" đã bị bỏ cùng cơ
- *  chế cắt board từ luật tối đa 3 sản phẩm/board). */
+ *  đầu MỌI dòng giá thay bullet "•". (Arrow2 từng đứng
+ *  trước chỉ dẫn "Bấm nút của sản phẩm để mở ticket" ở
+ *  dòng cuối board — Tín lệnh 23:28 EST 2026-12-05 gỡ
+ *  icon khỏi dòng đó, dòng cuối nay chỉ còn chữ.) */
 export const FLASH_BOARD_ALERT_EMOJI = "<a:alert:1576736993482641551>";
 export const FLASH_BOARD_BUTTERFLY_EMOJI = "<a:butterfly:1576732181034836038>";
 export const FLASH_BOARD_ANIME_EMOJI = "<a:animeahhhhh:1543112081862172762>";
@@ -290,7 +288,7 @@ function buildSingleBoardView(
     products: chunk.map(productView),
     noteText: "",
     statusText: statusTextFor(data, "Đang diễn ra"),
-    footerText: `Flash Sale #${data.saleId} · ${FLASH_BOARD_ARROW_EMOJI} Bấm nút của sản phẩm để mở ticket mua hàng ngay`,
+    footerText: `Flash Sale #${data.saleId} · Bấm nút của sản phẩm để mở ticket mua hàng ngay`,
     buttonRows,
     ended: false,
   };

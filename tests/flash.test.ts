@@ -104,9 +104,10 @@ async function main(): Promise<void> {
   // Khuôn V2 của mẫu đăng giá: accent tím thương hiệu dùng chung hằng số
   const pricePostCore = await import("../src/lib/price-post-core");
   assert.strictEqual(boardView.accentColor, pricePostCore.PRICE_POST_ACCENT_COLOR, "accent container = tím thương hiệu của mẫu đăng giá");
-  // Icon Tín gửi trực tiếp 22:01 EST 2026-12-05 + chỉnh 23:20 cùng ngày:
-  // alert ở tiêu đề, butterfly trang trí cuối tiêu đề (animeahhhhh đã rời
-  // tiêu đề xuống NÚT MUA), Arrow2 ở dòng giá + dòng chỉ hướng cuối board,
+  // Icon Tín gửi trực tiếp 22:01 EST 2026-12-05 + chỉnh 23:20 + 23:28
+  // cùng ngày: alert ở tiêu đề, butterfly trang trí cuối tiêu đề
+  // (animeahhhhh đã rời tiêu đề xuống NÚT MUA), Arrow2 ở dòng giá —
+  // dòng chỉ hướng cuối board KHÔNG còn Arrow2 (Tín gỡ 23:28),
   // ⚡ bị gỡ hẳn khỏi toàn bộ board
   assert.strictEqual(
     boardView.headerText,
@@ -118,10 +119,14 @@ async function main(): Promise<void> {
   assert.ok(!boardView.headerText.includes(boardCore.FLASH_BOARD_ANIME_EMOJI), "tiêu đề KHÔNG còn animeahhhhh (đã chuyển xuống nút mua)");
   assert.ok(!JSON.stringify(boardView).includes("⚡"), "toàn bộ board KHÔNG còn ⚡ (Tín bỏ sấm sét)");
   assert.ok(
-    boardView.footerText.includes(boardCore.FLASH_BOARD_ARROW_EMOJI),
-    "dòng cuối board có Arrow2 chỉ hướng bấm nút mở ticket",
+    !boardView.footerText.includes(boardCore.FLASH_BOARD_ARROW_EMOJI),
+    "dòng cuối board KHÔNG còn Arrow2 (Tín gỡ icon khỏi dòng chỉ hướng bấm nút mở ticket, 23:28)",
   );
-  assert.ok(boardView.footerText.includes("<:Arrow2:1576737508845166638>"), "Arrow2 đúng id Tín gửi");
+  assert.strictEqual(
+    boardView.footerText,
+    "Flash Sale #7 · Bấm nút của sản phẩm để mở ticket mua hàng ngay",
+    "dòng cuối board chỉ còn chữ, giữ nguyên nội dung",
+  );
   assert.strictEqual(boardView.products.length, 2);
   const capcut = boardView.products[0];
   assert.ok(capcut.nameText.includes("CapCut Pro"));
