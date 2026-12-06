@@ -123,7 +123,17 @@ async function main(): Promise<void> {
     "mỗi sản phẩm 1 nút flash:buy:<id>",
   );
   assert.strictEqual(boardView.buttonRows.flat().find((b) => b.customId === "flash:buy:12")?.label, "CapCut Pro");
-  assert.strictEqual(boardView.buttonRows.flat()[0].emoji, pricePostCore.PRICE_POST_BUTTON_EMOJI, "nút mua mang icon giỏ hàng như mẫu đăng giá");
+  assert.deepStrictEqual(
+    boardView.buttonRows.flat()[0].emoji,
+    boardCore.FLASH_BOARD_BUTTON_EMOJI,
+    "nút mua mang đúng custom emoji của board",
+  );
+  assert.strictEqual(
+    boardView.buttonRows.flat()[0].emoji.id,
+    "1573586806744555582",
+    "icon nút mua = custom emoji 'muahang' của guild — bộ icon cũ của shop (nút Mua hàng panel ticket), KHÔNG phải emoji unicode 🛒 như tin đăng giá",
+  );
+  assert.strictEqual(boardView.buttonRows.flat()[0].emoji.name, "muahang");
   assert.ok(boardCore.flashBoardComponentCount(boardView) <= boardCore.FLASH_BOARD_V2_MAX_COMPONENTS, "tổng component trong trần V2");
   assert.strictEqual(boardCore.parseFlashBuyCustomId("flash:buy:12"), 12);
   assert.strictEqual(boardCore.parseFlashBuyCustomId("flash:buy:0"), null);

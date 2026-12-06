@@ -6,21 +6,32 @@
 // dòng giá ĐÚNG khuôn dòng giá của mẫu đăng giá: "• Giá :
 // `giá sale` · Flash −N% (gốc ~~giá gốc~~)"), khối trạng thái/
 // thời gian và các HÀNG NÚT NẰM TRONG container ở cuối — mỗi
-// sản phẩm 1 nút (icon giỏ hàng 🛒 như nút "Mua Hàng" của mẫu)
-// bấm là MỞ TICKET MUA HÀNG với sản phẩm chọn sẵn (luồng mua
-// Discord hiện hành). Board KHÔNG dùng ảnh/thumbnail sản phẩm
-// (Tín lệnh 21:00: bỏ cái ảnh đi). Bộ icon theo dòng lấy ĐÚNG
-// từ mẫu đăng giá đang chạy (lib/price-post-core): ⚡ cho dòng
-// flash/giảm (như dòng note "⚡ FLASH SALE … — giảm N%" của
-// mẫu), 🛒 trên nút mua (PRICE_POST_BUTTON_EMOJI), bullet "•"
-// + giá trong backtick cho dòng giá. Mọi câu chữ phía khách
-// KHÔNG còn từ "stock"/"pick" của board cũ.
+// sản phẩm 1 nút bấm là MỞ TICKET MUA HÀNG với sản phẩm chọn
+// sẵn (luồng mua Discord hiện hành). Board KHÔNG dùng ảnh/
+// thumbnail sản phẩm (Tín lệnh 21:00: bỏ cái ảnh đi).
+// ICON (truy lại theo lệnh Tín 21:11 EST 2026-12-05 "mấy icon
+// cũ đâu rồi"): mẫu TSM Tín gửi 11:11 EST 2026-12-04 mang trên
+// nút "Mua Hàng" một CUSTOM emoji giỏ hàng (line-art) — KHÔNG
+// phải emoji unicode 🛒; đợt đăng giá đã thay nó bằng 🛒
+// (PRICE_POST_BUTTON_EMOJI) nên icon gốc bị rơi từ đợt đó.
+// Board dùng lại đúng bộ icon của chính shop: custom emoji
+// "muahang" của guild — icon trên nút "Mua hàng" của panel
+// ticket (mẫu Discohook Tín gửi, đang live) — xem hằng số
+// FLASH_BOARD_BUTTON_EMOJI bên dưới. ⚡ cho dòng flash/giảm
+// lấy từ dòng note "⚡ FLASH SALE … — giảm N%" của tin đăng
+// giá đang chạy; bullet "•" + giá trong backtick cho dòng giá.
+// (Icon logo đứng trước tên sản phẩm trong mẫu TSM là custom
+// emoji logo RIÊNG từng sản phẩm của server đó; guild Puni
+// mới có emoji logo "Ytb" cho YouTube Premium, chưa có cho
+// các sản phẩm khác nên board không gắn icon trước tên.)
+// Mọi câu chữ phía khách KHÔNG còn từ "stock"/"pick" của
+// board cũ.
 // File này không chạm DB/Discord: dựng dữ liệu hiển thị + vân
 // tay + parse custom_id nút; phần đồng bộ/poller/handler nằm ở
 // lib/flash-board, phần đọc DB web nằm ở lib/web-catalog.
 import { createHash } from "crypto";
 import { formatVnd, formatVnDateTime } from "./format";
-import { PRICE_POST_ACCENT_COLOR, PRICE_POST_BUTTON_EMOJI } from "./price-post-core";
+import { PRICE_POST_ACCENT_COLOR } from "./price-post-core";
 import type { FlashBoardData, FlashBoardProductData } from "./web-catalog";
 
 /** Khoá Setting (DB bot) chứa ID kênh đăng board Flash Sale —
@@ -43,9 +54,18 @@ export function flashBoardHashKey(saleId: number): string {
 /** Màu dải nhấn (accent) của container V2 — CÙNG tím thương hiệu
  *  với tin đăng giá Components V2 (mẫu Tín gửi 2026-12-04). */
 export const FLASH_BOARD_ACCENT_COLOR = PRICE_POST_ACCENT_COLOR;
-/** Emoji trên nút mua của board — CÙNG icon giỏ hàng trên nút
- *  "Mua Hàng" của mẫu đăng giá. */
-export const FLASH_BOARD_BUTTON_EMOJI = PRICE_POST_BUTTON_EMOJI;
+/** Icon trên nút mua của board: CUSTOM emoji "muahang" của
+ *  guild Puni Store (id 1573586806744555582) — chính icon trên
+ *  nút "Mua hàng" của panel ticket đang live (bộ icon cũ của
+ *  shop, mẫu Discohook Tín gửi). KHÔNG dùng emoji unicode 🛒:
+ *  mẫu đăng giá Tín gửi dùng custom emoji giỏ hàng trên nút,
+ *  và 🛒 chỉ là bản thay thế ở tin đăng giá. */
+export const FLASH_BOARD_BUTTON_EMOJI_ID = "1573586806744555582";
+export const FLASH_BOARD_BUTTON_EMOJI_NAME = "muahang";
+export const FLASH_BOARD_BUTTON_EMOJI: { id: string; name: string } = {
+  id: FLASH_BOARD_BUTTON_EMOJI_ID,
+  name: FLASH_BOARD_BUTTON_EMOJI_NAME,
+};
 
 /** Số nút tối đa trên 1 hàng (giới hạn Discord). */
 export const FLASH_BOARD_BUTTONS_PER_ROW = 5;
@@ -61,7 +81,9 @@ export const FLASH_BOARD_V2_TEXT_BUDGET = 3900;
 export interface FlashBoardButton {
   customId: string;
   label: string;
-  emoji: string;
+  /** Custom emoji của guild (id + name) — xem
+   *  FLASH_BOARD_BUTTON_EMOJI. */
+  emoji: { id: string; name: string };
 }
 
 export interface FlashBoardProductView {
