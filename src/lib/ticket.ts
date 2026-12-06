@@ -25,6 +25,7 @@ import {
   type MessageEditOptions,
 } from "discord.js";
 import { requirePrisma } from "./db";
+import { getConfig } from "./env";
 import { fetchWebDiscordSpend } from "./web-catalog";
 import { error, log } from "./logger";
 import { replyEphemeralSafe } from "./interaction";
@@ -423,6 +424,10 @@ export async function openTicketForUser(args: {
   openerId: string;
   openerTag: string;
   botUserId: string;
+  /** Bot phụ được cấp quyền vào kênh mới mở (xem
+   *  buildChannelOverwrites) — board Flash Sale do bot bán
+   *  hàng mở ticket thì truyền bot ticket vào đây. */
+  extraBotUserIds?: readonly string[];
   category: TicketCategoryDef;
   onChannel?: (channel: TextChannel) => Promise<void>;
 }): Promise<OpenTicketResult> {
@@ -472,6 +477,7 @@ export async function openTicketForUser(args: {
           openerId: args.openerId,
           staffRoleIds: staffRoles,
           botUserId: args.botUserId,
+          extraBotUserIds: args.extraBotUserIds,
         }),
       });
     } catch (e) {
@@ -545,12 +551,17 @@ export async function handleTicketOpenButton(interaction: ButtonInteraction): Pr
     return true;
   }
 
+  // Bot BÁN HÀNG cũng được cấp quyền vào kênh: nó cần gửi thẻ
+  // sản phẩm vào ticket đang mở khi khách bấm nút mua trên
+  // board Flash Sale (board do bot bán hàng đăng/xử lý).
+  const shopBotId = getConfig().shopClientId;
   const result = await openTicketForUser({
     guild: interaction.guild,
     cfg,
     openerId: interaction.user.id,
     openerTag: interaction.user.tag,
     botUserId: interaction.client.user.id,
+    extraBotUserIds: shopBotId && shopBotId !== interaction.client.user.id ? [shopBotId] : [],
     category: parsed.category,
   });
   await respond(result.message);

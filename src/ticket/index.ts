@@ -15,7 +15,7 @@ import {
   startTicketPrioritySweeper,
 } from "../lib/ticket";
 import { startPaymentNoticePoller } from "../lib/payment-notice";
-import { handleFlashBoardButton, startFlashBoardPoller } from "../lib/flash-board";
+import { parseFlashBuyCustomId } from "../lib/flash-board-core";
 import { isTicketAiButtonId } from "../lib/ticket-core";
 import { buildAiFaqCommand, handleAiFaqCommand, handleTicketAiButton, handleTicketAiChannelMessage } from "../lib/ticket-ai";
 import { startWebHeartbeat } from "../lib/web-bridge";
@@ -52,10 +52,10 @@ async function main(): Promise<void> {
     // hàng đang mở của khách (chỉ bot ticket có quyền trong kênh
     // panel), không có ticket thì DM cho khách.
     startPaymentNoticePoller(c);
-    // Board Flash Sale: đăng/sửa tin board ở kênh cấu hình
-    // (Setting flash_board_channel_id) — nút sản phẩm mở ticket
-    // Mua hàng chọn sẵn sản phẩm.
-    startFlashBoardPoller(c);
+    // Board Flash Sale KHÔNG còn chạy ở bot ticket (Tín bắt lỗi
+    // 23:33 EST 2026-12-05: board bán hàng phải do bot BÁN HÀNG
+    // đăng) — poller + handler nút board đã chuyển sang tiến
+    // trình bot bán hàng (src/bot/client.ts).
   });
 
   attachClientDiagnostics(client, "ticket");
@@ -88,7 +88,10 @@ async function main(): Promise<void> {
       }
       if (interaction.isButton()) {
         log("ticket", `Nhận nút ${interaction.customId} từ ${interaction.user.tag}`);
-        if (await handleFlashBoardButton(interaction)) {
+        if (parseFlashBuyCustomId(interaction.customId) != null) {
+          // Nút trên board Flash Sale — do BOT BÁN HÀNG (bot đăng
+          // board) xử lý mở ticket; bot ticket bỏ qua lặng lẽ,
+          // tránh 2 tiến trình cùng giành mở ticket 1 lần bấm.
           return;
         }
         if (isTicketAiButtonId(interaction.customId)) {

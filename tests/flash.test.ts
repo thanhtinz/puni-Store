@@ -318,6 +318,64 @@ async function main(): Promise<void> {
   assert.strictEqual(await board.syncFlashBoard(depsNoChannel), "unconfigured", "chưa cấu hình kênh -> unconfigured");
   console.log("PASS flash-board: đồng bộ cả TẬP board (đăng thêm khi >3 sản phẩm, xoá board thừa khi rút, khép toàn bộ khi hết đợt), đọc lỗi không khép oan, chưa cấu hình thì bỏ qua");
 
+  // --- (5b) CHUYỂN CHỦ BOARD (Tín 23:33 EST 2026-12-05): board do bot TICKET đăng,
+  //          poller chuyển sang bot BÁN HÀNG -> state cũ bị bỏ mà KHÔNG sửa/xoá tin
+  //          của bot cũ (Discord cấm), board được bot mới đăng lại từ đầu ---
+  const storedC = new Map<string, string>();
+  const liveC = new Map<string, string>(); // messageId -> authorBotId
+  const sentC: string[] = [];
+  const editedC: string[] = [];
+  const deletedC: string[] = [];
+  let seqC = 0;
+  let ownerNow = "bot-ticket";
+  let dataC: any = boardData;
+  const depsC: any = {
+    getChannelId: async () => "chan-board",
+    getOwnerId: async () => ownerNow,
+    fetchData: async () => dataC,
+    fetchSaleById: async (id: number) => ({ id, name: "Cuối tuần", percent: 20, startsAt: boardData.startsAt, endsAt: boardData.endsAt }),
+    dataReadable: async () => true,
+    getStored: async (k: string) => storedC.get(k) ?? null,
+    setStored: async (k: string, v: string) => { storedC.set(k, v); },
+    fetchMessage: async (_c: string, mid: string) => (liveC.has(mid) ? { id: mid } : null),
+    editMessage: async (_c: string, mid: string) => {
+      // Discord: KHÔNG sửa được tin của bot khác
+      if (liveC.get(mid) !== ownerNow) throw new Error("50005 Cannot edit a message authored by another user");
+      editedC.push(mid);
+    },
+    sendMessage: async () => {
+      const id = `msg-own-${++seqC}`;
+      liveC.set(id, ownerNow);
+      sentC.push(id);
+      return { id };
+    },
+    deleteMessage: async (_c: string, mid: string) => {
+      if (liveC.get(mid) !== ownerNow) throw new Error("50013 Missing Permissions (tin của bot khác)");
+      liveC.delete(mid);
+      deletedC.push(mid);
+    },
+  };
+  assert.strictEqual(await board.syncFlashBoard(depsC), "posted", "bot ticket đăng board lần đầu");
+  assert.strictEqual(storedC.get(boardCore.FLASH_BOARD_OWNER_SETTING_KEY), "bot-ticket", "chủ board được lưu là bot ticket");
+  assert.strictEqual(await board.syncFlashBoard(depsC), "unchanged");
+  // Chuyển chủ sang bot bán hàng: vòng đầu KHÔNG được sửa/xoá tin cũ, phải đăng board MỚI
+  ownerNow = "bot-ban-hang";
+  assert.strictEqual(await board.syncFlashBoard(depsC), "posted", "đổi chủ -> bot mới đăng lại board từ đầu");
+  assert.strictEqual(editedC.length, 0, "bot mới KHÔNG sửa tin của bot cũ");
+  assert.strictEqual(deletedC.length, 0, "bot mới KHÔNG xoá tin của bot cũ");
+  assert.strictEqual(liveC.size, 2, "tin board cũ giữ nguyên trên kênh (mồ côi) + tin board mới của bot bán hàng");
+  assert.strictEqual(liveC.get(sentC[sentC.length - 1]), "bot-ban-hang", "board đang quản thuộc về bot bán hàng");
+  assert.strictEqual(storedC.get(boardCore.FLASH_BOARD_OWNER_SETTING_KEY), "bot-ban-hang", "chủ board đã chuyển sang bot bán hàng");
+  assert.strictEqual(await board.syncFlashBoard(depsC), "unchanged", "sau chuyển chủ, board của bot mới ổn định");
+  // Lượt đổi -> sửa đúng tin của bot bán hàng, vẫn không đụng tin cũ
+  dataC = { ...boardData, products: [{ ...boardData.products[0], remaining: 1 }, boardData.products[1]] };
+  assert.strictEqual(await board.syncFlashBoard(depsC), "edited");
+  assert.deepStrictEqual(editedC, [sentC[sentC.length - 1]], "chỉ sửa tin của chính bot bán hàng");
+  // Hết đợt -> khép board của bot bán hàng bình thường
+  dataC = null;
+  assert.strictEqual(await board.syncFlashBoard(depsC), "ended", "hết đợt vẫn khép được sau chuyển chủ");
+  console.log("PASS flash-board: chuyển chủ ticket -> bán hàng an toàn (bỏ state cũ, không sửa/xoá tin của bot khác, không nhân đôi board đang quản)");
+
   // --- (2) tin đăng giá gắn flash ---
   const core = await import("../src/lib/price-post-core");
   const payload = core.parsePricePostPayload(

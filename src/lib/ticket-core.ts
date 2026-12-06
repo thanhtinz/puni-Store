@@ -251,6 +251,11 @@ export function buildChannelOverwrites(args: {
   openerId: string;
   staffRoleIds: readonly string[];
   botUserId: string;
+  /** Bot phụ cũng phải thấy kênh (vd: ticket mở từ board do bot
+   *  BÁN HÀNG xử lý thì bot TICKET vẫn cần vào kênh để chạy nút
+   *  Đóng/AI/thông báo thanh toán — và ngược lại khi cần). Cấp
+   *  cùng quyền như bot mở kênh. */
+  extraBotUserIds?: readonly string[];
 }): OverwriteSpec[] {
   const memberPerms = [
     PermissionFlagsBits.ViewChannel,
@@ -259,19 +264,20 @@ export function buildChannelOverwrites(args: {
     PermissionFlagsBits.AttachFiles,
     PermissionFlagsBits.EmbedLinks,
   ];
+  const botPerms = [
+    ...memberPerms,
+    PermissionFlagsBits.ManageMessages,
+    PermissionFlagsBits.ManageChannels,
+  ];
   const out: OverwriteSpec[] = [
     { id: args.everyoneRoleId, deny: [PermissionFlagsBits.ViewChannel] },
     { id: args.openerId, allow: memberPerms },
   ];
   for (const roleId of args.staffRoleIds) out.push({ id: roleId, allow: memberPerms });
-  out.push({
-    id: args.botUserId,
-    allow: [
-      ...memberPerms,
-      PermissionFlagsBits.ManageMessages,
-      PermissionFlagsBits.ManageChannels,
-    ],
-  });
+  out.push({ id: args.botUserId, allow: botPerms });
+  for (const extraId of args.extraBotUserIds ?? []) {
+    if (extraId && extraId !== args.botUserId) out.push({ id: extraId, allow: botPerms });
+  }
   return out;
 }
 

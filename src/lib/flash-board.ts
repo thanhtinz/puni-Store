@@ -19,6 +19,14 @@
 // hết lượt thì sản phẩm biến khỏi board (giá đã về giá thường).
 // Đợt kết thúc/đổi đợt: board của đợt cũ được sửa thành trạng
 // thái "Đã kết thúc" (không nút) đúng 1 lần theo vân tay.
+// CHỦ BOARD (Tín bắt lỗi 23:33 EST 2026-12-05 "sao lại là puni
+// ticket đăng bài"): board BÁN HÀNG phải do BOT BÁN HÀNG đăng —
+// poller + handler nút chạy trong tiến trình bot bán hàng
+// (src/bot), KHÔNG còn chạy trong bot ticket. State board lưu
+// kèm chủ sở hữu (FLASH_BOARD_OWNER_SETTING_KEY): tin do bot
+// ticket đăng trước đây bot bán hàng không sửa/xoá được nên
+// khi chuyển chủ, state cũ bị bỏ (tin cũ giữ nguyên trên kênh)
+// và board mới được đăng lại từ đầu bởi bot bán hàng.
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -34,6 +42,7 @@ import {
 import {
   FLASH_BOARD_CHANNEL_SETTING_KEY,
   FLASH_BOARD_LAST_SALE_SETTING_KEY,
+  FLASH_BOARD_OWNER_SETTING_KEY,
   buildFlashBoardEndedView,
   buildFlashBoardViews,
   flashBoardCountKey,
@@ -45,6 +54,7 @@ import {
   parseFlashBuyCustomId,
   type FlashBoardView,
 } from "./flash-board-core";
+import { getConfig } from "./env";
 import { formatVnd } from "./format";
 import { replyEphemeralSafe } from "./interaction";
 import { error as logError, log, warn } from "./logger";
@@ -67,6 +77,12 @@ export const FLASH_BOARD_POLL_MS = 60_000;
 
 export interface FlashBoardDeps {
   getChannelId: () => Promise<string | null>;
+  /** User id của bot đang chạy poller (chủ board). Tuỳ chọn để
+   *  deps giả cũ vẫn chạy; adapter thật luôn truyền — khi chủ
+   *  lưu trong Setting khác với bot hiện tại (chuyển board từ
+   *  bot ticket sang bot bán hàng) thì state cũ bị bỏ an toàn
+   *  (không sửa/xoá tin của bot khác), board đăng lại từ đầu. */
+  getOwnerId?: () => Promise<string | null>;
   /** Dữ kiện đợt đang chạy; null = không có đợt (hoặc đọc lỗi —
    *  tầng đọc đã nuốt lỗi, board giữ nguyên, không khép oan). */
   fetchData: () => Promise<FlashBoardData | null>;
@@ -187,6 +203,41 @@ async function closeBoardsForSale(
 export async function syncFlashBoard(deps: FlashBoardDeps): Promise<FlashBoardSyncResult> {
   const channelId = (await deps.getChannelId())?.trim();
   if (!channelId) return "unconfigured";
+
+  // CHUYỂN CHỦ BOARD: state đã lưu thuộc về bot nào thì chỉ bot
+  // đó sửa/xoá được các tin board (Discord không cho sửa tin của
+  // bot khác). Poller chạy dưới bot KHÁC với chủ đã lưu (board
+  // chuyển từ bot ticket sang bot bán hàng theo lệnh Tín 23:33
+  // EST 2026-12-05) -> BỎ state cũ mà KHÔNG đụng tới các tin cũ
+  // trên kênh (chúng giữ nguyên, không nhân đôi xử lý), rồi
+  // vòng này tiếp tục như board chưa từng đăng: đợt đang chạy
+  // sẽ được bot mới đăng lại từ đầu.
+  const ownerId = deps.getOwnerId ? (await deps.getOwnerId().catch(() => null))?.trim() || null : null;
+  if (ownerId) {
+    const storedOwner = (await deps.getStored(FLASH_BOARD_OWNER_SETTING_KEY))?.trim() || null;
+    if (storedOwner !== ownerId) {
+      if (storedOwner) {
+        const prevSaleRaw = (await deps.getStored(FLASH_BOARD_LAST_SALE_SETTING_KEY))?.trim();
+        const prevSaleId = prevSaleRaw ? Number(prevSaleRaw) : null;
+        if (prevSaleId) {
+          const prevCount = await storedBoardCount(deps, prevSaleId);
+          for (let i = 0; i < prevCount; i++) {
+            await deps.setStored(flashBoardMessageKey(prevSaleId, i), "");
+            await deps.setStored(flashBoardHashKey(prevSaleId, i), "");
+          }
+          await deps.setStored(flashBoardLegacyMessageKey(prevSaleId), "");
+          await deps.setStored(flashBoardLegacyHashKey(prevSaleId), "");
+          await deps.setStored(flashBoardCountKey(prevSaleId), "0");
+        }
+        await deps.setStored(FLASH_BOARD_LAST_SALE_SETTING_KEY, "");
+        warn(
+          SCOPE,
+          `Board đổi chủ (${storedOwner} -> ${ownerId}): bỏ state board cũ — tin board do bot trước đăng giữ nguyên trên kênh, bot mới sẽ đăng lại board của đợt đang chạy`,
+        );
+      }
+      await deps.setStored(FLASH_BOARD_OWNER_SETTING_KEY, ownerId);
+    }
+  }
 
   const data = await deps.fetchData();
   const lastSaleRaw = (await deps.getStored(FLASH_BOARD_LAST_SALE_SETTING_KEY))?.trim();
@@ -310,6 +361,7 @@ function discordDeps(client: Client): FlashBoardDeps {
         return null;
       }
     },
+    getOwnerId: async () => client.user?.id ?? null,
     fetchData: async () => fetchFlashBoardData().catch(() => null),
     fetchSaleById: async (saleId) => fetchFlashSaleById(saleId).catch(() => null),
     dataReadable: async () => webCatalogReadable().catch(() => false),
@@ -465,12 +517,19 @@ export async function handleFlashBoardButton(interaction: ButtonInteraction): Pr
     return true;
   }
 
+  // Handler này chạy ở BOT BÁN HÀNG (bot đăng board) nhưng kênh
+  // ticket mở ra vẫn phải cho BOT TICKET thấy để nó chạy nút
+  // Đóng/AI/thông báo thanh toán trong kênh — cùng mẫu job bảo
+  // hành/tuyển dụng: cấp thêm overwrite cho bot ticket theo
+  // client id đã cấu hình.
+  const ticketBotId = getConfig().ticketClientId;
   const result = await openTicketForUser({
     guild: interaction.guild,
     cfg,
     openerId: interaction.user.id,
     openerTag: interaction.user.tag,
     botUserId: interaction.client.user.id,
+    extraBotUserIds: ticketBotId && ticketBotId !== interaction.client.user.id ? [ticketBotId] : [],
     category,
     onChannel: async (channel) => {
       await channel.send({ embeds: [card], allowedMentions: { parse: [] } });

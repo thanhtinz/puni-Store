@@ -56,6 +56,15 @@ export const FLASH_BOARD_CHANNEL_SETTING_KEY = "flash_board_channel_id";
  *  đợt kết thúc/đổi đợt thì board cũ được khép lại đúng 1 lần). */
 export const FLASH_BOARD_LAST_SALE_SETTING_KEY = "flash_board_last_sale_id";
 
+/** Khoá Setting lưu user id của BOT ĐANG LÀM CHỦ board (bot nào
+ *  đăng board thì state message/hash thuộc về bot đó). Từ lệnh
+ *  Tín 23:33 EST 2026-12-05 board do BOT BÁN HÀNG đăng (trước
+ *  đó bot ticket đăng — sai vai): khi poller chạy dưới bot khác
+ *  với chủ đã lưu, state cũ trỏ tới tin của bot khác mà bot mới
+ *  KHÔNG sửa/xoá được -> phải bỏ state cũ, đăng board mới từ
+ *  đầu (tin cũ giữ nguyên trên kênh, xem lib/flash-board). */
+export const FLASH_BOARD_OWNER_SETTING_KEY = "flash_board_owner";
+
 /** Khoá Setting lưu ID tin của board thứ `index` của 1 đợt
  *  (1 đợt có thể có NHIỀU board — tối đa 3 sản phẩm/board). */
 export function flashBoardMessageKey(saleId: number, index: number): string {
