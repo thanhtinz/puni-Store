@@ -14,6 +14,8 @@ import {
   handleTicketPanelCommand,
   startTicketPrioritySweeper,
 } from "../lib/ticket";
+import { startPaymentNoticePoller } from "../lib/payment-notice";
+import { handleFlashBoardButton, startFlashBoardPoller } from "../lib/flash-board";
 import { isTicketAiButtonId } from "../lib/ticket-core";
 import { buildAiFaqCommand, handleAiFaqCommand, handleTicketAiButton, handleTicketAiChannelMessage } from "../lib/ticket-ai";
 import { startWebHeartbeat } from "../lib/web-bridge";
@@ -45,6 +47,15 @@ async function main(): Promise<void> {
     // Hàng đợi ticket ưu tiên theo rank khách: quét sắp lại vị trí
     // kênh trong category mỗi 5 phút (chỉ gọi API khi thứ tự đổi).
     startTicketPrioritySweeper(c);
+    // Hàng đợi hướng dẫn thanh toán (PaymentNoticeJob): đơn
+    // staff/admin tạo xong -> đăng cách trả tiền vào ticket Mua
+    // hàng đang mở của khách (chỉ bot ticket có quyền trong kênh
+    // panel), không có ticket thì DM cho khách.
+    startPaymentNoticePoller(c);
+    // Board Flash Sale: đăng/sửa tin board ở kênh cấu hình
+    // (Setting flash_board_channel_id) — nút sản phẩm mở ticket
+    // Mua hàng chọn sẵn sản phẩm.
+    startFlashBoardPoller(c);
   });
 
   attachClientDiagnostics(client, "ticket");
@@ -77,6 +88,9 @@ async function main(): Promise<void> {
       }
       if (interaction.isButton()) {
         log("ticket", `Nhận nút ${interaction.customId} từ ${interaction.user.tag}`);
+        if (await handleFlashBoardButton(interaction)) {
+          return;
+        }
         if (isTicketAiButtonId(interaction.customId)) {
           await handleTicketAiButton(interaction);
           return;

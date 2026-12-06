@@ -10,6 +10,8 @@
 
 /** Một đợt flash đang chạy (đã qua cổng module + trần % của web). */
 export interface FlashSaleDeal {
+  /** Id đợt ở DB web (bảng FlashSale). */
+  id: number;
   name: string;
   /** % giảm ĐÃ kẹp trần flash_max_percent. */
   percent: number;
@@ -17,6 +19,65 @@ export interface FlashSaleDeal {
   /** JSON mảng id sản phẩm Premium của đợt (chuỗi thô từ DB web);
    *  null/rỗng/hỏng = áp toàn bộ sản phẩm — đúng idsInclude của web. */
   productIds: string | null;
+  /** JSON map { "<productId>": <giới hạn lượt> } (chuỗi thô từ DB
+   *  web, cột limitsJson); null/rỗng/hỏng = không giới hạn lượt —
+   *  đúng parseFlashLimits của web. */
+  limitsJson: string | null;
+}
+
+/** Port parseFlashLimits của web: JSON map productId -> giới hạn
+ *  lượt sale; mục không hợp lệ bị bỏ, null/hỏng -> map rỗng. */
+export function parseFlashLimits(limitsJson: string | null): Map<number, number> {
+  const out = new Map<number, number>();
+  if (!limitsJson || !limitsJson.trim()) return out;
+  try {
+    const obj = JSON.parse(limitsJson) as Record<string, unknown>;
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return out;
+    for (const [k, v] of Object.entries(obj)) {
+      const pid = Number(k);
+      const lim = Math.floor(Number(v));
+      if (Number.isInteger(pid) && pid > 0 && Number.isFinite(lim) && lim > 0) out.set(pid, lim);
+    }
+  } catch {
+    return new Map();
+  }
+  return out;
+}
+
+/** Giới hạn lượt của 1 sản phẩm trong đợt; null = không giới hạn. */
+export function flashLimitForProduct(deal: FlashSaleDeal, productId: number): number | null {
+  return parseFlashLimits(deal.limitsJson).get(productId) ?? null;
+}
+
+/** Số lượt CÒN LẠI của 1 sản phẩm theo map đã dùng (đọc từ bảng
+ *  FlashSaleUsage của DB web): null = không giới hạn; sản phẩm
+ *  ngoài phạm vi đợt -> 0. Port flashRemainingWithUsage của web. */
+export function flashRemainingWithUsage(
+  deal: FlashSaleDeal | null,
+  productId: number,
+  usage: Map<number, number>,
+): number | null {
+  if (!deal) return null;
+  if (!flashAppliesToProduct(deal.productIds, productId)) return 0;
+  const limit = flashLimitForProduct(deal, productId);
+  if (limit == null) return null;
+  const used = usage.get(productId) ?? 0;
+  return Math.max(0, limit - used);
+}
+
+/** % flash HIỆU LỰC cho 1 sản phẩm KÈM lượt còn lại: hết lượt -> 0
+ *  (sản phẩm quay về giá thường) — port flashPercentWithUsage của
+ *  web, dùng cho MỌI bề mặt hiển thị phía bot. */
+export function flashPercentWithUsage(
+  deal: FlashSaleDeal | null,
+  productId: number,
+  usage: Map<number, number>,
+): number {
+  if (!deal) return 0;
+  if (!flashAppliesToProduct(deal.productIds, productId)) return 0;
+  const remaining = flashRemainingWithUsage(deal, productId, usage);
+  if (remaining !== null && remaining <= 0) return 0;
+  return deal.percent;
 }
 
 /** Port flashAppliesToProduct/idsInclude của web: JSON
@@ -49,8 +110,12 @@ export function clampFlashPercent(percent: number, capRaw: string | null | undef
 }
 
 /** % flash áp cho 1 sản phẩm: 0 khi không có đợt hoặc đợt không
- *  bao phủ sản phẩm này. */
-export function flashPercentForProduct(deal: FlashSaleDeal | null, productId: number): number {
-  if (!deal) return 0;
-  return flashAppliesToProduct(deal.productIds, productId) ? deal.percent : 0;
+ *  bao phủ sản phẩm này. Có map `usage` (lượt đã dùng) thì hết
+ *  lượt cũng về 0 — bề mặt nào có dữ kiện lượt PHẢI truyền vào. */
+export function flashPercentForProduct(
+  deal: FlashSaleDeal | null,
+  productId: number,
+  usage?: Map<number, number>,
+): number {
+  return flashPercentWithUsage(deal, productId, usage ?? new Map());
 }

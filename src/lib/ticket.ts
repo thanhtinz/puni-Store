@@ -47,6 +47,7 @@ import {
   parseTicketConfig,
   serializeTicketConfig,
   ticketConfigKey,
+  type TicketCategoryDef,
   type TicketGuildConfig,
 } from "./ticket-core";
 import {
@@ -398,7 +399,133 @@ function withOpenerLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
-// ---------- Mở ticket (nút trên panel) ----------
+// ---------- Mở ticket (nút trên panel + board Flash Sale) ----------
+
+export interface OpenTicketResult {
+  status: "opened" | "existing" | "error";
+  /** Câu trả lời mặc định cho người bấm (giữ nguyên văn panel). */
+  message: string;
+  channelId?: string;
+  channelName?: string;
+}
+
+/** LÕI MỞ TICKET DÙNG CHUNG — tách từ handler nút panel để board
+ *  Flash Sale (lib/flash-board) mở ticket Mua hàng chọn sẵn sản
+ *  phẩm qua ĐÚNG một đường: trần 1 ticket/người (đã có ticket mở
+ *  thì trả về kênh cũ thay vì tạo mới), kiểm cấu hình fail-closed,
+ *  kênh riêng tư chỉ người mở + staff + bot thấy, tin chào + ping
+ *  staff, hẹn sắp xếp theo rank. `onChannel` (tuỳ chọn) được gọi
+ *  với kênh ticket ở CẢ hai trường hợp mở mới / đã có — lỗi trong
+ *  callback chỉ ghi log, không làm hỏng việc mở ticket. */
+export async function openTicketForUser(args: {
+  guild: Guild;
+  cfg: TicketGuildConfig;
+  openerId: string;
+  openerTag: string;
+  botUserId: string;
+  category: TicketCategoryDef;
+  onChannel?: (channel: TextChannel) => Promise<void>;
+}): Promise<OpenTicketResult> {
+  const { guild, cfg, category } = args;
+  const db = requirePrisma();
+  return withOpenerLock(`${cfg.guildId}:${args.openerId}`, async (): Promise<OpenTicketResult> => {
+    const existing = await findOpenTicket(db, cfg.guildId, args.openerId);
+    if (existing) {
+      if (existing.channelId && args.onChannel) {
+        const ch = await guild.channels.fetch(existing.channelId).catch(() => null);
+        if (ch && ch.type === ChannelType.GuildText) {
+          await args.onChannel(ch as TextChannel).catch((e) =>
+            error(SCOPE, "Callback vào ticket đang mở thất bại", e),
+          );
+        }
+      }
+      return {
+        status: "existing",
+        channelId: existing.channelId ?? undefined,
+        message: existing.channelId
+          ? `Bạn đang có 1 ticket đang mở: <#${existing.channelId}> — đóng ticket đó trước khi mở ticket mới nhé.`
+          : "Bạn đang có 1 ticket đang mở — đóng ticket đó trước khi mở ticket mới nhé.",
+      };
+    }
+
+    const parent = await guild.channels.fetch(cfg.parentCategoryId).catch(() => null);
+    if (!parent || parent.type !== ChannelType.GuildCategory) {
+      return { status: "error", message: "⚠️ Danh mục chứa ticket trong cấu hình không còn đúng — báo admin giúp nhé." };
+    }
+    const roles = await guild.roles.fetch().catch(() => null);
+    const staffRoles = cfg.staffRoleIds.filter((id) => roles?.has(id));
+    if (!roles?.has(cfg.pingRoleId) || staffRoles.length === 0) {
+      return { status: "error", message: "⚠️ Role nhân viên trong cấu hình không còn đúng — báo admin giúp nhé." };
+    }
+
+    const number = await claimTicketNumber(db, cfg.guildId);
+    const name = buildChannelName(number);
+    let channel: TextChannel;
+    try {
+      channel = await guild.channels.create({
+        name,
+        type: ChannelType.GuildText,
+        parent: parent.id,
+        topic: `Ticket ${category.label} — mở bởi ${args.openerTag}`,
+        permissionOverwrites: buildChannelOverwrites({
+          everyoneRoleId: guild.id,
+          openerId: args.openerId,
+          staffRoleIds: staffRoles,
+          botUserId: args.botUserId,
+        }),
+      });
+    } catch (e) {
+      error(SCOPE, "Tạo kênh ticket thất bại", e);
+      return { status: "error", message: "❌ Chưa tạo được kênh ticket — thử lại sau ít phút nhé." };
+    }
+
+    try {
+      await createTicketRecord(db, {
+        guildId: cfg.guildId,
+        channelId: channel.id,
+        openerId: args.openerId,
+        category: category.key,
+        number,
+        topic: category.label,
+      });
+    } catch (e) {
+      error(SCOPE, "Ghi record ticket thất bại — xoá kênh vừa tạo để không mồ côi", e);
+      await channel.delete("Ghi record ticket thất bại").catch(() => {});
+      return { status: "error", message: "❌ Có lỗi khi mở ticket — thử lại sau ít phút nhé." };
+    }
+
+    // Rank của khách hiện ngay trong tin mở để staff nhận biết mức
+    // ưu tiên (tra cứu lỗi -> không hiện field, ticket vẫn mở).
+    const rankFieldValue = buildRankFieldValue(await getOpenerRankInfo(args.openerId));
+    const embed = new EmbedBuilder()
+      .setColor(TICKET_PANEL_ACCENT)
+      .setTitle(`🎫 ${name} — ${category.label}`)
+      .setDescription(
+        `Xin chào <@${args.openerId}>! Đây là kênh hỗ trợ riêng của bạn cho mục **${category.label}**.\n` +
+          "Hãy mô tả nhu cầu của bạn — đội ngũ hỗ trợ sẽ vào xử lý ngay.\n\n" +
+          "Chỉ nhân viên mới đóng được ticket; khi xong việc, nhân viên sẽ bấm **Đóng ticket** ở tin này.",
+      );
+    if (rankFieldValue) embed.addFields({ name: "Rank của khách", value: rankFieldValue });
+    await channel
+      .send({ embeds: [embed], components: [buildCloseRow(), buildTicketAiRow()], allowedMentions: { parse: [] } })
+      .catch((e) => error(SCOPE, "Gửi tin chào ticket thất bại", e));
+    await channel
+      .send({
+        content: buildOpenPing(category, cfg.pingRoleId),
+        allowedMentions: { parse: [], roles: [cfg.pingRoleId], users: [] },
+      })
+      .catch((e) => error(SCOPE, "Gửi tin ping staff thất bại", e));
+
+    if (args.onChannel) {
+      await args.onChannel(channel).catch((e) => error(SCOPE, "Callback sau mở ticket thất bại", e));
+    }
+
+    // Ticket mới mở -> hẹn sắp lại hàng đợi theo ưu tiên rank.
+    scheduleTicketReorder(guild, cfg);
+    log(SCOPE, `Mở ticket ${name} (${category.key}) cho ${args.openerTag} — kênh ${channel.id}`);
+    return { status: "opened", channelId: channel.id, channelName: name, message: `Đã mở ticket ${name}: <#${channel.id}>` };
+  });
+}
 
 export async function handleTicketOpenButton(interaction: ButtonInteraction): Promise<boolean> {
   const parsed = parseOpenCustomId(interaction.customId);
@@ -417,97 +544,16 @@ export async function handleTicketOpenButton(interaction: ButtonInteraction): Pr
     await respond("⚠️ Ticket chưa được cấu hình cho server này — báo admin giúp nhé.");
     return true;
   }
-  const db = requirePrisma();
-  const guild = interaction.guild;
 
-  await withOpenerLock(`${interaction.guildId}:${interaction.user.id}`, async () => {
-    const existing = await findOpenTicket(db, cfg.guildId, interaction.user.id);
-    if (existing) {
-      await respond(
-        existing.channelId
-          ? `Bạn đang có 1 ticket đang mở: <#${existing.channelId}> — đóng ticket đó trước khi mở ticket mới nhé.`
-          : "Bạn đang có 1 ticket đang mở — đóng ticket đó trước khi mở ticket mới nhé.",
-      );
-      return;
-    }
-
-    const parent = await guild.channels.fetch(cfg.parentCategoryId).catch(() => null);
-    if (!parent || parent.type !== ChannelType.GuildCategory) {
-      await respond("⚠️ Danh mục chứa ticket trong cấu hình không còn đúng — báo admin giúp nhé.");
-      return;
-    }
-    const roles = await guild.roles.fetch().catch(() => null);
-    const staffRoles = cfg.staffRoleIds.filter((id) => roles?.has(id));
-    if (!roles?.has(cfg.pingRoleId) || staffRoles.length === 0) {
-      await respond("⚠️ Role nhân viên trong cấu hình không còn đúng — báo admin giúp nhé.");
-      return;
-    }
-
-    const number = await claimTicketNumber(db, cfg.guildId);
-    const name = buildChannelName(number);
-    let channel: TextChannel;
-    try {
-      channel = await guild.channels.create({
-        name,
-        type: ChannelType.GuildText,
-        parent: parent.id,
-        topic: `Ticket ${parsed.category.label} — mở bởi ${interaction.user.tag}`,
-        permissionOverwrites: buildChannelOverwrites({
-          everyoneRoleId: guild.id,
-          openerId: interaction.user.id,
-          staffRoleIds: staffRoles,
-          botUserId: interaction.client.user.id,
-        }),
-      });
-    } catch (e) {
-      error(SCOPE, "Tạo kênh ticket thất bại", e);
-      await respond("❌ Chưa tạo được kênh ticket — thử lại sau ít phút nhé.");
-      return;
-    }
-
-    try {
-      await createTicketRecord(db, {
-        guildId: cfg.guildId,
-        channelId: channel.id,
-        openerId: interaction.user.id,
-        category: parsed.category.key,
-        number,
-        topic: parsed.category.label,
-      });
-    } catch (e) {
-      error(SCOPE, "Ghi record ticket thất bại — xoá kênh vừa tạo để không mồ côi", e);
-      await channel.delete("Ghi record ticket thất bại").catch(() => {});
-      await respond("❌ Có lỗi khi mở ticket — thử lại sau ít phút nhé.");
-      return;
-    }
-
-    // Rank của khách hiện ngay trong tin mở để staff nhận biết mức
-    // ưu tiên (tra cứu lỗi -> không hiện field, ticket vẫn mở).
-    const rankFieldValue = buildRankFieldValue(await getOpenerRankInfo(interaction.user.id));
-    const embed = new EmbedBuilder()
-      .setColor(TICKET_PANEL_ACCENT)
-      .setTitle(`🎫 ${name} — ${parsed.category.label}`)
-      .setDescription(
-        `Xin chào <@${interaction.user.id}>! Đây là kênh hỗ trợ riêng của bạn cho mục **${parsed.category.label}**.\n` +
-          "Hãy mô tả nhu cầu của bạn — đội ngũ hỗ trợ sẽ vào xử lý ngay.\n\n" +
-          "Chỉ nhân viên mới đóng được ticket; khi xong việc, nhân viên sẽ bấm **Đóng ticket** ở tin này.",
-      );
-    if (rankFieldValue) embed.addFields({ name: "Rank của khách", value: rankFieldValue });
-    await channel
-      .send({ embeds: [embed], components: [buildCloseRow(), buildTicketAiRow()], allowedMentions: { parse: [] } })
-      .catch((e) => error(SCOPE, "Gửi tin chào ticket thất bại", e));
-    await channel
-      .send({
-        content: buildOpenPing(parsed.category, cfg.pingRoleId),
-        allowedMentions: { parse: [], roles: [cfg.pingRoleId], users: [] },
-      })
-      .catch((e) => error(SCOPE, "Gửi tin ping staff thất bại", e));
-
-    // Ticket mới mở -> hẹn sắp lại hàng đợi theo ưu tiên rank.
-    scheduleTicketReorder(guild, cfg);
-    log(SCOPE, `Mở ticket ${name} (${parsed.category.key}) cho ${interaction.user.tag} — kênh ${channel.id}`);
-    await respond(`Đã mở ticket ${name}: <#${channel.id}>`);
+  const result = await openTicketForUser({
+    guild: interaction.guild,
+    cfg,
+    openerId: interaction.user.id,
+    openerTag: interaction.user.tag,
+    botUserId: interaction.client.user.id,
+    category: parsed.category,
   });
+  await respond(result.message);
   return true;
 }
 

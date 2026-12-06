@@ -44,11 +44,131 @@ async function main(): Promise<void> {
   console.log("PASS flash-core: clampFlashPercent khớp getActiveFlashSale của web");
 
   // --- % theo sản phẩm từ 1 deal ---
-  const deal = { name: "Cuối tuần", percent: 20, endsAt: new Date("2026-12-06T16:00:00Z"), productIds: "[12]" };
+  const deal = { id: 7, name: "Cuối tuần", percent: 20, endsAt: new Date("2026-12-06T16:00:00Z"), productIds: "[12]", limitsJson: null };
   assert.strictEqual(flash.flashPercentForProduct(deal, 12), 20);
   assert.strictEqual(flash.flashPercentForProduct(deal, 13), 0);
   assert.strictEqual(flash.flashPercentForProduct(null, 12), 0);
   console.log("PASS flash-core: flashPercentForProduct");
+
+  // --- GIỚI HẠN LƯỢT SALE (Tín lệnh 2026-12-05): parse + remaining + % kèm lượt ---
+  const limits = flash.parseFlashLimits('{"12": 3, "9": 1}');
+  assert.strictEqual(limits.get(12), 3);
+  assert.strictEqual(limits.get(9), 1);
+  assert.strictEqual(limits.size, 2);
+  assert.strictEqual(flash.parseFlashLimits(null).size, 0, "null = không giới hạn");
+  assert.strictEqual(flash.parseFlashLimits("").size, 0);
+  assert.strictEqual(flash.parseFlashLimits("{hỏng").size, 0, "JSON hỏng = không giới hạn như web");
+  assert.strictEqual(flash.parseFlashLimits('{"12": 0, "13": -2, "x": 5}').size, 0, "giới hạn <= 0 / khoá bẩn bị bỏ");
+  assert.strictEqual(flash.parseFlashLimits('{"12": 2.9}').get(12), 2, "giới hạn thập phân bị làm tròn xuống như web");
+  console.log("PASS flash-core: parseFlashLimits khớp parse của web");
+
+  const dealLimited = { ...deal, limitsJson: '{"12": 2}' };
+  assert.strictEqual(flash.flashLimitForProduct(dealLimited, 12), 2);
+  assert.strictEqual(flash.flashLimitForProduct(dealLimited, 99), null, "không đặt = không giới hạn");
+  assert.strictEqual(flash.flashLimitForProduct(deal, 12), null, "limitsJson null = không giới hạn");
+  const usage0 = new Map<number, number>();
+  const usage1 = new Map<number, number>([[12, 1]]);
+  const usage2 = new Map<number, number>([[12, 2]]);
+  const usageOver = new Map<number, number>([[12, 5]]);
+  assert.strictEqual(flash.flashRemainingWithUsage(dealLimited, 12, usage0), 2);
+  assert.strictEqual(flash.flashRemainingWithUsage(dealLimited, 12, usage1), 1);
+  assert.strictEqual(flash.flashRemainingWithUsage(dealLimited, 12, usage2), 0);
+  assert.strictEqual(flash.flashRemainingWithUsage(dealLimited, 12, usageOver), 0, "dùng quá vẫn kẹp 0, không âm");
+  assert.strictEqual(flash.flashRemainingWithUsage(dealLimited, 99, usage0), 0, "ngoài phạm vi đợt = 0");
+  assert.strictEqual(flash.flashRemainingWithUsage(deal, 12, usage2), null, "không giới hạn -> null");
+  assert.strictEqual(flash.flashPercentWithUsage(dealLimited, 12, usage1), 20, "còn lượt -> vẫn 20%");
+  assert.strictEqual(flash.flashPercentWithUsage(dealLimited, 12, usage2), 0, "hết lượt -> 0% (về giá thường)");
+  assert.strictEqual(flash.flashPercentForProduct(dealLimited, 12, usage2), 0, "flashPercentForProduct có usage cũng về 0");
+  assert.strictEqual(flash.flashPercentForProduct(dealLimited, 12), 20, "không truyền usage -> giữ hành vi cũ (chưa trừ)");
+  console.log("PASS flash-core: giới hạn lượt — remaining + % hết lượt về 0");
+
+  // --- (4) BOARD FLASH SALE: payload theo bố cục board cũ, sạch chữ "stock" ---
+  const boardCore = await import("../src/lib/flash-board-core");
+  const boardData = {
+    saleId: 7,
+    name: "Cuối tuần",
+    percent: 20,
+    startsAt: new Date("2026-12-05T00:00:00Z"),
+    endsAt: new Date("2026-12-06T16:00:00Z"),
+    products: [
+      { productId: 12, name: "CapCut Pro", basePrice: 100_000, salePrice: 80_000, percent: 20, remaining: 3 },
+      { productId: 34, name: "YouTube Premium", basePrice: 30_000, salePrice: 24_000, percent: 20, remaining: null },
+    ],
+  };
+  const boardView = boardCore.buildFlashBoardView(boardData);
+  const viewText = JSON.stringify(boardView).toLowerCase();
+  assert.ok(!viewText.includes("stock"), "board KHÔNG được còn chữ 'stock' ở bất kỳ đâu");
+  assert.ok(!viewText.includes("pick"), "board KHÔNG được còn chữ 'pick'");
+  assert.strictEqual(boardView.title, "FLASH SALE — Cuối tuần");
+  assert.ok(boardView.description.includes("CapCut Pro") && boardView.description.includes("80.000đ"), "dòng giá sale có giá đã giảm");
+  assert.ok(boardView.description.includes("~~100.000đ~~"), "dòng giá giữ giá gốc gạch ngang như board cũ");
+  assert.ok(boardView.description.includes("Còn **3** lượt sale"), "sản phẩm có giới hạn hiện 'Còn X lượt'");
+  const ytLine = boardView.description.split("\n\n").find((l) => l.includes("YouTube")) || "";
+  assert.ok(!ytLine.includes("lượt"), "sản phẩm KHÔNG giới hạn không hiện dòng lượt");
+  assert.strictEqual(boardView.fields.find((f) => f.name === "Trạng thái")?.value, "Đang diễn ra");
+  assert.ok(boardView.fields.some((f) => f.name === "Thời gian"), "có field Thời gian như board cũ");
+  assert.deepStrictEqual(
+    boardView.buttonRows.flat().map((b) => b.customId),
+    ["flash:buy:12", "flash:buy:34"],
+    "mỗi sản phẩm 1 nút flash:buy:<id>",
+  );
+  assert.strictEqual(boardView.buttonRows.flat().find((b) => b.customId === "flash:buy:12")?.label, "CapCut Pro");
+  assert.strictEqual(boardCore.parseFlashBuyCustomId("flash:buy:12"), 12);
+  assert.strictEqual(boardCore.parseFlashBuyCustomId("flash:buy:0"), null);
+  assert.strictEqual(boardCore.parseFlashBuyCustomId("tkp:open:2:2"), null, "nút panel không bị nhận nhầm");
+  assert.strictEqual(boardCore.parseFlashBuyCustomId("stock:pick:1"), null);
+  const fp1 = boardCore.flashBoardFingerprint(boardView);
+  const fp2 = boardCore.flashBoardFingerprint(boardCore.buildFlashBoardView(boardData));
+  assert.strictEqual(fp1, fp2, "vân tay ổn định với cùng dữ kiện");
+  const fp3 = boardCore.flashBoardFingerprint(
+    boardCore.buildFlashBoardView({ ...boardData, products: [{ ...boardData.products[0], remaining: 2 }, boardData.products[1]] }),
+  );
+  assert.notStrictEqual(fp1, fp3, "lượt còn lại đổi -> vân tay đổi (board phải sửa)");
+  const ended = boardCore.buildFlashBoardEndedView({ id: 7, name: "Cuối tuần", percent: 20, startsAt: boardData.startsAt, endsAt: boardData.endsAt });
+  assert.strictEqual(ended.fields.find((f) => f.name === "Trạng thái")?.value, "Đã kết thúc");
+  assert.strictEqual(ended.buttonRows.length, 0, "board kết thúc không còn nút");
+  assert.ok(!JSON.stringify(ended).toLowerCase().includes("stock"), "board kết thúc cũng sạch chữ 'stock'");
+  console.log("PASS flash-board-core: bố cục board cũ, sạch chữ stock/pick, nút flash:buy, 'Còn X lượt' đúng luật, vân tay nhạy lượt");
+
+  // --- (5) đồng bộ board qua deps giả: đăng -> giữ nguyên -> sửa khi lượt đổi -> khép khi hết đợt ---
+  const board = await import("../src/lib/flash-board");
+  const storedB = new Map<string, string>();
+  const sentB: Array<{ channelId: string; view: any }> = [];
+  const editedB: Array<{ messageId: string; view: any }> = [];
+  let currentData: any = boardData;
+  let readable = true;
+  const depsB: any = {
+    getChannelId: async () => "chan-board",
+    fetchData: async () => currentData,
+    fetchSaleById: async (id: number) => ({ id, name: "Cuối tuần", percent: 20, startsAt: boardData.startsAt, endsAt: boardData.endsAt }),
+    dataReadable: async () => readable,
+    getStored: async (k: string) => storedB.get(k) ?? null,
+    setStored: async (k: string, v: string) => { storedB.set(k, v); },
+    fetchMessage: async (_c: string, mid: string) => (storedB.get("flash_board_message_id:7") === mid ? { id: mid } : null),
+    editMessage: async (_c: string, mid: string, v: any) => { editedB.push({ messageId: mid, view: v }); },
+    sendMessage: async (channelId: string, v: any) => { sentB.push({ channelId, view: v }); return { id: "msg-board-1" }; },
+  };
+  assert.strictEqual(await board.syncFlashBoard(depsB), "posted");
+  assert.strictEqual(sentB.length, 1);
+  assert.strictEqual(await board.syncFlashBoard(depsB), "unchanged", "dữ kiện không đổi -> không sửa tin");
+  currentData = { ...boardData, products: [{ ...boardData.products[0], remaining: 2 }, boardData.products[1]] };
+  assert.strictEqual(await board.syncFlashBoard(depsB), "edited", "lượt đổi -> sửa đúng tin cũ");
+  assert.strictEqual(editedB.length, 1);
+  currentData = null;
+  assert.strictEqual(await board.syncFlashBoard(depsB), "ended", "hết đợt -> khép board");
+  assert.strictEqual(editedB.length, 2);
+  assert.strictEqual(editedB[1].view.ended, true, "tin khép là trạng thái kết thúc, không nút");
+  assert.strictEqual(await board.syncFlashBoard(depsB), "idle", "đã khép + không đợt mới -> idle");
+  currentData = boardData;
+  assert.strictEqual(await board.syncFlashBoard(depsB), "edited", "đợt chạy lại: tin board cũ còn đó -> sửa lại thành board đang chạy (vẫn đúng 1 tin/đợt)");
+  currentData = null;
+  readable = false;
+  const editsBefore = editedB.length;
+  assert.strictEqual(await board.syncFlashBoard(depsB), "unreadable", "đọc lỗi DB web -> giữ nguyên board, không khép oan");
+  assert.strictEqual(editedB.length, editsBefore);
+  const depsNoChannel: any = { ...depsB, getChannelId: async () => null };
+  assert.strictEqual(await board.syncFlashBoard(depsNoChannel), "unconfigured", "chưa cấu hình kênh -> unconfigured");
+  console.log("PASS flash-board: đồng bộ đăng/giữ/sửa/khép đúng luật, đọc lỗi không khép oan, chưa cấu hình thì bỏ qua");
 
   // --- (2) tin đăng giá gắn flash ---
   const core = await import("../src/lib/price-post-core");
