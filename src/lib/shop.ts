@@ -47,8 +47,15 @@ export async function ensureUser(
 export interface CatalogVariant {
   id: string;
   name: string;
+  /** Giá hiển thị cho khách/staff. Với sản phẩm thuộc catalog hợp
+   *  nhất (DB web), đây là giá ĐÃ áp Flash Sale khi có đợt đang
+   *  chạy (lib/web-catalog tính) — khớp số tiền web tính trong
+   *  đơn; catalog legacy của DB bot không có flash (để trống). */
   priceVnd: bigint;
   available: number;
+  /** % Flash Sale đang áp cho gói này (chỉ catalog hợp nhất);
+   *  vắng/0 = không có flash. */
+  flashPercent?: number;
 }
 export interface CatalogProduct {
   id: string;
@@ -107,7 +114,7 @@ export interface PendingOrderResult {
 /** Xung đột serialize của Postgres có 2 mặt qua Prisma: P2034
  *  (transaction conflict) và P2010 bọc lỗi raw với meta.code 40001
  *  (serialization_failure — gặp ở $queryRaw FOR UPDATE khi đua
- *  pick Stock Sale). Cả hai đều an toàn để chạy lại transaction. */
+ *  ghi đồng thời). Cả hai đều an toàn để chạy lại transaction. */
 function isSerializationConflict(err: unknown): boolean {
   const e = err as { code?: string; meta?: { code?: string } };
   if (e?.code === "P2034") return true;
@@ -116,9 +123,9 @@ function isSerializationConflict(err: unknown): boolean {
 }
 
 /** Chạy lại transaction Serializable khi vướng xung đột ghi
- *  — dùng chung cho các engine khác (stock-sale đợt 5). Có
+ *  — dùng chung cho các engine giao dịch. Có
  *  backoff + jitter: nhiều transaction đua nhau trên cùng một
- *  dòng nóng (campaign/counter) mà chạy lại ngay lập tức thì lại
+ *  dòng nóng mà chạy lại ngay lập tức thì lại
  *  đâm nhau tiếp; giãn ra ngẫu nhiên mới lần lượt qua được. */
 export async function withSerializableRetry<T>(fn: () => Promise<T>): Promise<T> {
   let lastErr: unknown;
@@ -342,7 +349,7 @@ export async function deliverPaidOrder(db: PrismaClient, orderId: string): Promi
         // giảm của đơn vào savingsVnd của khách TRONG CÙNG
         // transaction này (idempotent theo orderId, xem savings.ts).
         // Đây là điểm chốt đơn DUY NHẤT của bot: poller giao mọi
-        // đơn PAID (kể cả đơn Stock Sale) đều qua hàm này.
+        // đơn PAID đều qua hàm này.
         const savingsCreditedVnd = await creditSavingsForOrder(tx, order);
         // MÃ GIẢM GIÁ: đơn chốt tại đây -> chốt luôn lượt dùng của
         // mã (redemption RESERVED -> USED) trong CÙNG transaction;

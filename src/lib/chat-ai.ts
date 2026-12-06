@@ -86,6 +86,27 @@ export async function loadCatalogLines(): Promise<string[]> {
       name: p.name,
       variants: p.variants.map((v) => ({ name: v.name, priceText: formatVnd(v.priceVnd) })),
     }));
+    /* Catalog HỢP NHẤT (DB web) — cùng nguồn /taodon + web. */
+    try {
+      const { listWebCatalog } = await import("./web-catalog");
+      const webProducts = await listWebCatalog().catch(() => null);
+      if (webProducts) {
+        for (const p of webProducts) {
+          rows.push({
+            name: p.name,
+            // Giá catalog hợp nhất đã là giá sau Flash Sale
+            // (lib/web-catalog) — ghi rõ đang giảm để AI báo
+            // đúng cho khách, không tưởng giá gốc.
+            variants: p.variants.map((v) => ({
+              name: v.name,
+              priceText: v.flashPercent
+                ? `${formatVnd(v.priceVnd)} (Flash Sale −${v.flashPercent}%)`
+                : formatVnd(v.priceVnd),
+            })),
+          });
+        }
+      }
+    } catch { /* lỗi đọc catalog web -> AI chỉ biết catalog bot */ }
     lines = buildAiCatalogLines(rows);
   } catch {
     lines = [];

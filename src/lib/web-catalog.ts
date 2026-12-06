@@ -7,13 +7,24 @@
 // id Int của web xuất thành chuỗi; giá Int -> BigInt; số kho
 // còn = PremiumStock AVAILABLE của gói thuộc sản phẩm
 // AUTO_STOCK (họ còn lại để 0 — giao tay/API không theo kho
-// dòng). Chưa cấu hình URL hoặc lỗi đọc -> null, caller lùi
-// về catalog riêng của DB bot (fail-soft, không sập bot).
+// dòng). Giá gói trả về là giá ĐÃ áp Flash Sale khi có đợt đang
+// chạy ở DB web (fetchActiveFlashSale bên dưới — cùng định nghĩa
+// với web) để hiển thị khớp số tiền đơn. Chưa cấu hình URL hoặc
+// lỗi đọc -> null, caller lùi về catalog riêng của DB bot
+// (fail-soft, không sập bot).
 import { Pool } from "pg";
 import { getConfig } from "./env";
 import { warn } from "./logger";
 import { listCatalog, type CatalogProduct } from "./shop";
+import {
+  applyFlashAmount,
+  clampFlashPercent,
+  flashPercentForProduct,
+  type FlashSaleDeal,
+} from "./flash-core";
 import type { PrismaClient } from "@prisma/client";
+
+export type { FlashSaleDeal };
 
 let pool: Pool | null = null;
 
@@ -31,11 +42,79 @@ export function webCatalogConfigured(): boolean {
   return !!getConfig().webCatalogDatabaseUrl;
 }
 
+/** Đợt FLASH SALE đang chạy — đọc từ DB web theo ĐÚNG định nghĩa
+ *  của web (getActiveFlashSale ở src/lib/flash.ts phía web):
+ *  module_flashsale tắt -> không có đợt; trong các đợt active còn
+ *  trong khung giờ mà phạm vi bao phủ (scope PREMIUM hoặc ALL) chỉ
+ *  lấy MỘT đợt % cao nhất; % kẹp trần flash_max_percent. Bot chỉ
+ *  đọc để HIỂN THỊ — tiền trong đơn do lõi web tính (áp flash cho
+ *  mọi kênh). Chưa cấu hình URL/lỗi đọc -> null (fail-soft: các
+ *  bề mặt lùi về giá gốc, không sập). */
+export async function fetchActiveFlashSale(): Promise<FlashSaleDeal | null> {
+  const p = getWebPool();
+  if (!p) return null;
+  try {
+    const [settings, sales] = await Promise.all([
+      p.query(
+        `SELECT key, value FROM "Setting" WHERE key IN ('module_flashsale', 'flash_max_percent')`,
+      ),
+      p.query(
+        `SELECT name, percent, "endsAt", "productIds"
+         FROM "FlashSale"
+         WHERE active = true AND "startsAt" <= NOW() AND "endsAt" >= NOW()
+           AND scope IN ('PREMIUM', 'ALL')
+         ORDER BY percent DESC
+         LIMIT 1`,
+      ),
+    ]);
+    const map = new Map<string, string>();
+    for (const r of settings.rows as { key: string; value: string }[]) map.set(r.key, r.value);
+    if (map.get("module_flashsale") === "0") return null;
+    const row = (
+      sales.rows as { name: string; percent: number; endsAt: Date | string; productIds: string | null }[]
+    )[0];
+    if (!row) return null;
+    const percent = clampFlashPercent(Number(row.percent) || 0, map.get("flash_max_percent"));
+    if (percent <= 0) return null;
+    return { name: row.name, percent, endsAt: new Date(row.endsAt), productIds: row.productIds };
+  } catch (e) {
+    warn("web-catalog", `Đọc Flash Sale từ DB web lỗi: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }
+}
+
+/** Giá GỐC các gói đang bán của 1 sản phẩm ở DB web (cho tin đăng
+ *  giá tự tính lại giá flash ở phía bot). Null khi chưa cấu hình
+ *  URL hoặc lỗi đọc. */
+export async function fetchWebProductVariantPrices(
+  productId: number,
+): Promise<{ name: string; price: number }[] | null> {
+  const p = getWebPool();
+  if (!p) return null;
+  try {
+    const r = await p.query(
+      `SELECT v.name, v.price
+       FROM "PremiumVariant" v
+       JOIN "PremiumProduct" pr ON pr.id = v."productId"
+       WHERE v."productId" = $1 AND v.active = true AND pr.active = true
+       ORDER BY v.sort ASC, v.id ASC`,
+      [productId],
+    );
+    return (r.rows as { name: string; price: number }[]).map((v) => ({
+      name: v.name,
+      price: Number(v.price) || 0,
+    }));
+  } catch (e) {
+    warn("web-catalog", `Đọc giá gói SP ${productId} từ DB web lỗi: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }
+}
+
 export async function listWebCatalog(): Promise<CatalogProduct[] | null> {
   const p = getWebPool();
   if (!p) return null;
   try {
-    const [prods, vars, stock] = await Promise.all([
+    const [prods, vars, stock, flashDeal] = await Promise.all([
       p.query(
         `SELECT pr.id, pr.name, pr.description, c.name AS "categoryName"
          FROM "PremiumProduct" pr
@@ -58,13 +137,25 @@ export async function listWebCatalog(): Promise<CatalogProduct[] | null> {
          WHERE s.status = 'AVAILABLE' AND pr.fulfillment = 'AUTO_STOCK'
          GROUP BY s."variantId"`,
       ),
+      fetchActiveFlashSale().catch(() => null),
     ]);
     const avail = new Map<number, number>();
     for (const r of stock.rows as { variantId: number; n: number }[]) avail.set(r.variantId, r.n);
     const byProduct = new Map<number, CatalogProduct["variants"]>();
     for (const v of vars.rows as { id: number; productId: number; name: string; price: number }[]) {
       const arr = byProduct.get(v.productId) ?? [];
-      arr.push({ id: String(v.id), name: v.name, priceVnd: BigInt(v.price), available: avail.get(v.id) ?? 0 });
+      // FLASH SALE: giá hiển thị = giá ĐÃ giảm theo đúng công thức
+      // của web (áp trên giá 1 đơn vị) để khớp số tiền đơn qua cầu
+      // nối sẽ tính; kèm flashPercent cho các bề mặt gắn nhãn.
+      const pct = flashPercentForProduct(flashDeal, v.productId);
+      const price = pct > 0 ? applyFlashAmount(Number(v.price) || 0, pct) : Number(v.price) || 0;
+      arr.push({
+        id: String(v.id),
+        name: v.name,
+        priceVnd: BigInt(price),
+        available: avail.get(v.id) ?? 0,
+        ...(pct > 0 ? { flashPercent: pct } : {}),
+      });
       byProduct.set(v.productId, arr);
     }
     return (prods.rows as { id: number; name: string; description: string | null; categoryName: string | null }[]).map((pr) => ({

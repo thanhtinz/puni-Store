@@ -46,6 +46,8 @@
     "test:warranty": "tsx tests/warranty.test.ts",
     "test:staff": "tsx tests/staff.test.ts",
     "test:payment-notice": "tsx tests/payment-notice.test.ts",
+    "test:flash": "tsx tests/flash.test.ts",
+    "test:price-post": "tsx tests/price-post.test.ts",
     "test:chatai": "tsx tests/chat-ai.test.ts",
     "test:ticketai": "tsx tests/ticket-ai.test.ts"
   },

@@ -49,7 +49,9 @@ import {
   type CatalogProduct,
   type PendingOrderResult,
 } from "./shop";
-import { cancelOrderAndReleaseStock, releaseStockForOrder } from "./stock-sale";
+import { discordInfoSender, listOrderIdsNeedingInfo, maybeRequestOrderInfo } from "./order-info";
+import { isUnifiedCatalogId, listMergedCatalog } from "./web-catalog";
+import { requestCreateCatalogOrder } from "./web-bridge";
 import { CouponError, applyCouponToOrder, normalizeCouponCode } from "./coupon";
 import { getPayConfig, vietqrUrl } from "./pay-config";
 import type { Client } from "discord.js";
@@ -125,16 +127,20 @@ export async function renderOrderInvoice(
  *  hướng dẫn thanh toán TỚI KHÁCH (args.user — chữ, KHÔNG kèm ảnh
  *  hoá đơn theo luật 2026-11-30) và trả embed tóm tắt (kèm QR
  *  VietQR) + cờ dmSent cho nơi gọi. Luồng /taodon (staff tạo hộ)
- *  dùng; nút trong ticket Stock tự trình bày theo cùng mẫu này. */
-export async function presentSepayPayment(args: {
-  user: User;
-  guildName?: string;
+ *  dùng. */
+/** Dựng NỘI DUNG hướng dẫn thanh toán SePay (các dòng chữ + URL
+ *  QR) — phần THUẦN, không gửi đi đâu. presentSepayPayment dùng
+ *  để DM khách lúc tạo đơn; poller PaymentNoticeJob của bot
+ *  ticket dùng lại ĐÚNG nội dung này để đăng vào ticket Mua
+ *  hàng của khách (Tín lệnh 2026-12-04 10:04) — một nguồn nội
+ *  dung duy nhất, không chép tay hai nơi.
+ *  Mã giảm giá đã áp cho đơn (nếu có): nội dung phải hiện tổng
+ *  gốc + số giảm + SỐ PHẢI TRẢ (tổng - giảm) và QR sinh theo số
+ *  phải trả — webhook SePay cũng khớp đúng số này. */
+export async function buildSepayPaymentLines(args: {
   result: PendingOrderResult;
-  // Mã giảm giá đã áp cho đơn (nếu có): DM hướng dẫn thanh toán
-  // phải hiện tổng gốc + số giảm + SỐ PHẢI TRẢ (tổng - giảm) và QR
-  // sinh theo số phải trả — webhook SePay cũng khớp đúng số này.
   discount?: { code: string; discountVnd: bigint } | null;
-}): Promise<{ embed: EmbedBuilder; dmSent: boolean }> {
+}): Promise<{ payLines: string; qr: string | null }> {
   const db = requirePrisma();
   const { result } = args;
   const cfg = await getPayConfig(db);
@@ -156,6 +162,17 @@ export async function presentSepayPayment(args: {
     `⏰ Hạn thanh toán: **${formatVnDateTime(result.expiresAt)}** — quá hạn đơn tự huỷ và kho được nhả lại.`,
     "Nhân viên sẽ giao hàng cho bạn ngay khi thanh toán được xác nhận.",
   ].join("\n");
+  return { payLines, qr };
+}
+
+export async function presentSepayPayment(args: {
+  user: User;
+  guildName?: string;
+  result: PendingOrderResult;
+  discount?: { code: string; discountVnd: bigint } | null;
+}): Promise<{ embed: EmbedBuilder; dmSent: boolean }> {
+  const { result } = args;
+  const { payLines, qr } = await buildSepayPaymentLines({ result, discount: args.discount });
 
   let dmSent = false;
   try {
@@ -205,7 +222,7 @@ async function renderStoredInvoice(
   );
 }
 
-/** Sửa tin hoá đơn ở KÊNH TICKET của đơn (đơn Stock Sale — đợt 5).
+/** Sửa tin hoá đơn ở KÊNH TICKET của đơn.
  *  Đơn không có ticket/tin thì bỏ qua. Lỗi chỉ log, không throw. */
 export async function updateTicketInvoiceMessage(
   client: Client,
@@ -306,15 +323,18 @@ async function handleTaodonAutocomplete(interaction: AutocompleteInteraction): P
     const db = requirePrisma();
     const focused = stripDiacritics(interaction.options.getFocused() || "");
     const words = focused.split(/\s+/).filter(Boolean);
-    const products = await listCatalog(db);
+    const { products } = await listMergedCatalog(db);
     const choices: { name: string; value: string }[] = [];
     for (const p of products) {
       if (!p.variants.length) continue;
       const hay = stripDiacritics(p.name);
       if (words.length && !words.every((w) => hay.includes(w))) continue;
       const minPrice = p.variants.reduce((m, v) => (v.priceVnd < m ? v.priceVnd : m), p.variants[0].priceVnd);
+      // Giá trong catalog hợp nhất đã là giá sau Flash Sale (lib/
+      // web-catalog) — gắn nhãn để staff biết giá đang giảm.
+      const flashPct = p.variants.reduce((m, v) => Math.max(m, v.flashPercent ?? 0), 0);
       choices.push({
-        name: `${p.name} — từ ${formatVnd(minPrice)}`.slice(0, 100),
+        name: `${p.name} — từ ${formatVnd(minPrice)}${flashPct > 0 ? ` · Flash −${flashPct}%` : ""}`.slice(0, 100),
         value: p.id,
       });
       if (choices.length >= 25) break;
@@ -378,7 +398,7 @@ export function buildTaodonVariantMenuRow(
     .addOptions(
       product.variants.slice(0, 25).map((v) => ({
         label: (v.available > 0
-          ? `${v.name} — ${formatVnd(v.priceVnd)} · còn ${v.available}`
+          ? `${v.name} — ${formatVnd(v.priceVnd)}${v.flashPercent ? ` · Flash −${v.flashPercent}%` : ""} · còn ${v.available}`
           : `${v.name} — Hết hàng`).slice(0, 100),
         value: v.id,
       })),
@@ -418,7 +438,7 @@ async function handleTaodonCommand(interaction: ChatInputCommandInteraction): Pr
     couponCode = norm;
   }
   const db = requirePrisma();
-  const products = await listCatalog(db);
+  const { products } = await listMergedCatalog(db);
   const product = products.find((p) => p.id === productId);
   if (!product || product.variants.length === 0) {
     await interaction.reply({ content: "❌ Sản phẩm không tồn tại hoặc đã ngưng bán.", ephemeral: true });
@@ -466,7 +486,8 @@ async function handleTaodonVariantMenu(interaction: StringSelectMenuInteraction)
     // customId). Gói của sản phẩm khác / sản phẩm đã ngưng bán ->
     // TỪ CHỐI, không tạo đơn nào. Menu cũ không mang productId ->
     // kiểm gói còn tồn tại trong catalog.
-    const catalog = await listCatalog(db);
+    const { products: catalog } = await listMergedCatalog(db);
+    let chosenProduct: CatalogProduct | null = null;
     if (productId) {
       const product = catalog.find((p) => p.id === productId);
       if (!product) {
@@ -480,8 +501,39 @@ async function handleTaodonVariantMenu(interaction: StringSelectMenuInteraction)
         });
         return;
       }
-    } else if (!catalog.some((p) => resolveTaodonVariant(p, variantId))) {
-      await interaction.editReply({ content: "❌ Gói bạn chọn không còn bán — chạy lại /taodon nhé.", components: [] });
+      chosenProduct = product;
+    } else {
+      chosenProduct = catalog.find((p) => resolveTaodonVariant(p, variantId)) ?? null;
+      if (!chosenProduct) {
+        await interaction.editReply({ content: "❌ Gói bạn chọn không còn bán — chạy lại /taodon nhé.", components: [] });
+        return;
+      }
+    }
+    /* Sản phẩm thuộc CATALOG HỢP NHẤT: đơn sinh ở DB WEB qua
+     * cầu nối (web tự gửi hướng dẫn thanh toán vào ticket/DM
+     * của khách kèm nút checkout) — KHÔNG tạo đơn ở DB bot
+     * (gói không tồn tại ở đó). Mã giảm đi cùng để web kiểm +
+     * áp (sai mã = không sinh đơn, báo rõ ở đây). */
+    if (isUnifiedCatalogId(chosenProduct.id)) {
+      const made = await requestCreateCatalogOrder({
+        customerDiscordId: buyer.id,
+        customerName: buyer.username,
+        variantId,
+        quantity: qty,
+        promoCode: couponCode,
+      });
+      if (!made.ok) {
+        await interaction.editReply({ content: `❌ Chưa tạo được đơn: ${made.message}`, components: [] });
+        return;
+      }
+      const variant = resolveTaodonVariant(chosenProduct, variantId);
+      await interaction.editReply({
+        content:
+          `✅ Đã tạo đơn **${made.code}** — ${chosenProduct.name} (${variant?.name ?? ""}) x${qty} — **${formatVnd(BigInt(made.total))}** cho <@${buyer.id}>.` +
+          (couponCode ? ` Mã **${couponCode}** đã được web kiểm tra và áp vào đơn (nếu hợp lệ, tổng trên đã trừ giảm).` : "") +
+          " Hướng dẫn thanh toán sẽ được gửi vào ticket Mua hàng đang mở của khách (không có ticket thì qua DM) kèm nút mở trang thanh toán.",
+        components: [],
+      });
       return;
     }
     const result = await createPendingOrder(db, {
@@ -572,12 +624,11 @@ export function decideHuydonAction(args: {
 }
 
 /** /huydon — khách huỷ đơn CỦA CHÍNH MÌNH đang chờ thanh toán:
- *  huỷ + nhả kho; đơn Stock Sale thì hoàn slot + lượt qua
- *  releaseStockForOrder (điểm lệch C-2: áp hành vi bot cũ — hoàn).
+ *  huỷ + nhả kho qua cancelPendingOrder (shop.ts).
  *  NHÁNH STAFF (Tín lệnh App Nhân viên 2026-11-30): staff (đúng
  *  cổng isTaodonStaff của /taodon) huỷ THAY cho khách được đơn
  *  AWAITING_PAYMENT của khách theo mã đơn — vẫn qua ĐÚNG
- *  cancelOrderAndReleaseStock, có ghi log audit + ghi chú ở tin
+ *  cancelPendingOrder, có ghi log audit + ghi chú ở tin
  *  hoá đơn ticket. Đơn đã trả tiền/giao -> từ chối như thường. */
 async function handleHuydonCommand(interaction: ChatInputCommandInteraction): Promise<void> {
   const code = (interaction.options.getString("order", true) || "").trim().toUpperCase();
@@ -612,7 +663,7 @@ async function handleHuydonCommand(interaction: ChatInputCommandInteraction): Pr
   }
 
   const target = decision.kind === "own_cancel" ? ownOrder! : codeOrder!;
-  const canceled = await cancelOrderAndReleaseStock(db, target.id);
+  const canceled = await cancelPendingOrder(db, target.id);
   if (!canceled) {
     await interaction.editReply({ content: `Đơn **${code}** vừa đổi trạng thái — không huỷ được nữa.` });
     return;
@@ -626,13 +677,13 @@ async function handleHuydonCommand(interaction: ChatInputCommandInteraction): Pr
     const note = `🚫 **Đơn ${target.code} đã huỷ** bởi nhân viên shop (huỷ thay cho khách) — kho đã được nhả lại.`;
     await updateTicketInvoiceMessage(interaction.client, target.id, "canceled", note);
     await interaction.editReply({
-      content: `Đã huỷ đơn **${code}** thay cho khách <@${decision.ownerId}> (nhân viên huỷ thay). Kho (và lượt pick nếu là đơn Stock Sale) đã được hoàn lại.`,
+      content: `Đã huỷ đơn **${code}** thay cho khách <@${decision.ownerId}> (nhân viên huỷ thay). Kho đã được nhả lại.`,
     });
     return;
   }
   const note = `🚫 **Đơn ${target.code} đã huỷ** theo yêu cầu của bạn — kho đã được nhả lại.`;
   await updateTicketInvoiceMessage(interaction.client, target.id, "canceled", note);
-  await interaction.editReply({ content: `Đã huỷ đơn **${code}**. Kho (và lượt pick nếu là đơn Stock Sale) đã được hoàn lại.` });
+  await interaction.editReply({ content: `Đã huỷ đơn **${code}**. Kho đã được nhả lại.` });
 }
 
 /** Điểm vào duy nhất cho interaction của bot shop (sau /ping). Trả true nếu đã xử lý. */
@@ -653,8 +704,7 @@ export async function handleShopInteraction(
       await handleTaodonVariantMenu(interaction);
       return true;
     }
-    // Nút/menu còn lại của bot shop: hiện không còn — các nút mua trong
-    // ticket Stock do handleStockInteraction (stock-commands) xử lý trước.
+    // Nút/menu còn lại của bot shop: hiện không còn.
     return false;
   } catch (err) {
     logError("shop", "Handler shop lỗi", err);
@@ -684,6 +734,19 @@ export function startOrderPoller(client: Client): void {
     try {
       const db = requirePrisma();
 
+      // Thu thập trường tuỳ chỉnh (Tín lệnh 2026-12-03 19:37):
+      // đơn đã thanh toán mà gói còn thiếu thông tin khách phải
+      // cung cấp -> bot ping hỏi đúng 1 lần (kênh ticket của đơn
+      // hoặc DM). Chạy TRƯỚC vòng giao để tin hỏi đi ngay khi
+      // poller thấy đơn PAID; hàm tự khoá trùng bằng
+      // infoRequestedAt nên quét lặp mỗi tick vẫn an toàn.
+      for (const id of await listOrderIdsNeedingInfo(db).catch(() => [] as string[])) {
+        await maybeRequestOrderInfo(db, id, discordInfoSender(client)).catch((err) => {
+          logError("order-info", `Ping hỏi thông tin đơn ${id} lỗi`, err);
+          return null;
+        });
+      }
+
       for (const id of await listPaidOrderIds(db)) {
         const delivered = await deliverPaidOrder(db, id).catch((err) => {
           logError("shop", `Giao đơn ${id} lỗi ở tầng lõi`, err);
@@ -704,7 +767,7 @@ export function startOrderPoller(client: Client): void {
         } catch (err) {
           logError("shop", `DM giao hàng ${delivered.orderCode} thất bại (đơn đã DELIVERED, xem nội dung ở Mini App)`, err);
         }
-        // Đơn có kênh ticket (Stock Sale): sửa tin hoá đơn trong
+        // Đơn có kênh ticket: sửa tin hoá đơn trong
         // ticket sang success — luật 1 đơn 1 tin/bề mặt.
         await updateTicketInvoiceMessage(
           client, id, "success",
@@ -715,14 +778,11 @@ export function startOrderPoller(client: Client): void {
       for (const id of await listExpiredOrderIds(db)) {
         const done = await expireOrder(db, id).catch(() => false);
         if (!done) continue;
-        // Đơn Stock Sale: hết hạn phiên CŨNG hoàn slot + lượt pick
-        // (releaseStockForOrder — hành vi engine bản cũ, điểm C-2/C5).
-        await releaseStockForOrder(db, id).catch(() => ({ released: false }));
         const order = await db.order.findUnique({ where: { id }, include: { items: true } });
         if (order) {
           await updateTicketInvoiceMessage(
             client, id, "failed",
-            `⌛ **Đơn ${order.code} đã hết hạn thanh toán** và tự huỷ — slot và lượt pick (nếu có) đã được hoàn lại.`,
+            `⌛ **Đơn ${order.code} đã hết hạn thanh toán** và tự huỷ — kho đã được nhả lại.`,
           );
         }
         // Không báo DM khi đơn hết hạn nữa (luật 2026-11-30: DM
