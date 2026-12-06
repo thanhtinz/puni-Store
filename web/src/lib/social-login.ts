@@ -4,8 +4,9 @@ import { hashPassword } from "./password";
 import { randomKey } from "./format";
 
 /**
- * ĐĂNG NHẬP MẠNG XÃ HỘI QUA OAuth: CHỈ Google và Facebook (lệnh Tín
- * 2026-11-20 — đăng nhập Discord và Telegram đã gỡ hẳn), mỗi hãng
+ * ĐĂNG NHẬP MẠNG XÃ HỘI QUA OAuth: CHỈ Facebook (lệnh Tín
+ * 2026-11-20 — đăng nhập Discord và Telegram đã gỡ hẳn; Google
+ * gỡ hẳn 2026-12-05), mỗi hãng
  * dùng OAuth của ứng dụng RIÊNG của hãng đó. Cấu hình gom MỘT CHỖ ở
  * Admin → Bảo mật (bộ social_<provider>_*), cùng nhà với các cấu
  * hình đăng nhập khác.
@@ -19,10 +20,9 @@ import { randomKey } from "./format";
  * luồng đăng nhập khác, tài khoản bị khoá vẫn bị chặn).
  */
 
-export type SocialProvider = "google" | "facebook";
-export const SOCIAL_PROVIDERS: SocialProvider[] = ["google", "facebook"];
+export type SocialProvider = "facebook";
+export const SOCIAL_PROVIDERS: SocialProvider[] = ["facebook"];
 export const SOCIAL_LABEL: Record<SocialProvider, string> = {
-  google: "Google",
   facebook: "Facebook",
 };
 
@@ -55,15 +55,6 @@ export function socialRedirectUri(siteUrl: string, provider: SocialProvider): st
 
 export function socialAuthorizeUrl(provider: SocialProvider, cfg: SocialConfig, redirectUri: string, state: string): string {
   const q = new URLSearchParams();
-  if (provider === "google") {
-    q.set("client_id", cfg.clientId);
-    q.set("redirect_uri", redirectUri);
-    q.set("response_type", "code");
-    q.set("scope", "openid email profile");
-    q.set("state", state);
-    q.set("prompt", "select_account");
-    return `https://accounts.google.com/o/oauth2/v2/auth?${q.toString()}`;
-  }
   // facebook
   q.set("client_id", cfg.clientId);
   q.set("redirect_uri", redirectUri);
@@ -89,19 +80,6 @@ async function fetchJson(url: string, init: RequestInit): Promise<any> {
 /** Đổi code lấy hồ sơ người dùng từ nhà cung cấp. Ném lỗi khi nhà
  *  cung cấp từ chối (code sai/hết hạn) — route dịch thành thông báo. */
 export async function fetchSocialProfile(provider: SocialProvider, cfg: SocialConfig, code: string, redirectUri: string): Promise<SocialProfile> {
-  if (provider === "google") {
-    const tok = await fetchJson("https://oauth2.googleapis.com/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ client_id: cfg.clientId, client_secret: cfg.clientSecret, grant_type: "authorization_code", code, redirect_uri: redirectUri }).toString(),
-    });
-    if (!tok.access_token) throw new Error("provider_token");
-    const me = await fetchJson("https://openidconnect.googleapis.com/v1/userinfo", {
-      headers: { Authorization: `Bearer ${tok.access_token}` },
-    });
-    if (!me.sub) throw new Error("provider_profile");
-    return { providerUserId: String(me.sub), email: me.email ? String(me.email).toLowerCase() : null, emailVerified: me.email_verified === true, name: String(me.name || "") };
-  }
   if (provider === "facebook") {
     const q = new URLSearchParams({ client_id: cfg.clientId, client_secret: cfg.clientSecret, redirect_uri: redirectUri, code });
     const tok = await fetchJson(`https://graph.facebook.com/v19.0/oauth/access_token?${q.toString()}`, {});
@@ -114,7 +92,7 @@ export async function fetchSocialProfile(provider: SocialProvider, cfg: SocialCo
   throw new Error("provider_unknown");
 }
 
-const idColumn = (provider: SocialProvider) => (provider === "google" ? "googleId" : "facebookId") as "googleId" | "facebookId";
+const idColumn = (provider: SocialProvider) => "facebookId" as const;
 
 async function uniqueUsername(base: string): Promise<string> {
   const clean = base.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 40) || "user";
@@ -155,9 +133,7 @@ export async function resolveSocialUser(provider: SocialProvider, profile: Socia
   // — khách dùng tài khoản web sẵn có của mình để đăng nhập.
   const emailTaken = await prisma.user.findUnique({ where: { email: profile.email }, select: { id: true } });
   if (emailTaken) throw new Error("email_conflict");
-  const username = provider === "facebook"
-    ? await uniqueUsername(`fb_${profile.providerUserId}`)
-    : await uniqueUsername(profile.email.split("@")[0]);
+  const username = await uniqueUsername(`fb_${profile.providerUserId}`);
   const user = await prisma.user.create({
     data: {
       username,

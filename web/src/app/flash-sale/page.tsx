@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { prisma } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { getBotDisplayName } from "@/lib/discord-activity";
-import { getSocialConfig } from "@/lib/social-login";
 import { DetailShell, getPubViewer } from "@/app/pub/detail-shared";
 import { PubCover } from "@/app/pub/icons";
 import { premiumCardsFor } from "@/components/premium-views";
@@ -36,7 +35,6 @@ export default async function FlashSalePage() {
   const s = await getSettings().catch(() => null);
   const shopName = s?.site_name || (await getBotDisplayName().catch(() => "Puni Store"));
   const viewer = await getPubViewer();
-  const googleCfg = await getSocialConfig("google").catch(() => null);
 
   const now = new Date();
   const active = await getActiveFlashSale("PREMIUM").catch(() => null);
@@ -119,7 +117,7 @@ export default async function FlashSalePage() {
   };
 
   return (
-    <DetailShell shopName={shopName} viewer={viewer} googleConfigured={!!googleCfg?.configured}>
+    <DetailShell shopName={shopName} viewer={viewer}>
       <nav className="dt-crumbs" aria-label="breadcrumb">
         <a href="/">Trang chủ</a>
         <span className="sep">›</span>

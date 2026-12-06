@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { getSettings } from "@/lib/settings";
 import { getBotDisplayName } from "@/lib/discord-activity";
-import { getSocialConfig } from "@/lib/social-login";
 import { getPubLocale } from "@/lib/locale";
 import { DetailShell, getPubViewer } from "@/app/pub/detail-shared";
 import { AllProductsClient } from "./all-client";
@@ -20,15 +19,14 @@ export default async function AllProductsPage() {
   const s = await getSettings().catch(() => null);
   const shopName = s?.site_name || (await getBotDisplayName().catch(() => "Puni Store"));
   const viewer = await getPubViewer();
-  const googleCfg = await getSocialConfig("google").catch(() => null);
   const localeSel = await getPubLocale().catch(() => ({ lang: "vi" as const, currency: "VND" as const }));
 
   return (
-    <DetailShell shopName={shopName} viewer={viewer} googleConfigured={!!googleCfg?.configured}>
+    <DetailShell shopName={shopName} viewer={viewer}>
       <AllProductsClient
         initialLang={localeSel.lang}
         initialCurrency={localeSel.currency}
-        googleConfigured={!!googleCfg?.configured}
+       
       />
     </DetailShell>
   );

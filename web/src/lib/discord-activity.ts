@@ -216,15 +216,11 @@ export function verifyActivityToken(token: string | null | undefined, keyMateria
   try {
     const data = JSON.parse(Buffer.from(payload.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"));
     if (!data || typeof data.id !== "string" || typeof data.exp !== "number") return null;
-    // Định dạng ID theo NHÀ CUNG CẤP danh tính (pid — Tín lệnh
-    // 2026-12-01 20:28, đăng nhập Google ở cửa web): phiên Discord
-    // (không pid) giữ nguyên chuẩn snowflake; phiên Google mang
-    // id dạng "g<id tài khoản web>" (tài khoản web do
-    // resolveSocialUser cấp) — hai không gian ID tách bạch, id
-    // Google KHÔNG bao giờ khớp một Discord ID thật.
+    // ID phiên luôn là Discord ID dạng snowflake (đăng nhập Google
+    // ở cửa web ĐÃ BỎ HẲN 2026-12-05 — token mang pid lạ bị loại).
     const pid = "pid" in data ? (typeof data.pid === "string" ? data.pid : null) : undefined;
-    const idOk = pid === "google" ? /^g\d{1,12}$/.test(data.id) : /^\d{5,25}$/.test(data.id);
-    if (!idOk) return null;
+    if (pid) return null;
+    if (!/^\d{5,25}$/.test(data.id)) return null;
     if (data.exp <= now) return null;
     const tgt = "tgt" in data ? (typeof data.tgt === "string" ? data.tgt : null) : undefined;
     const via = "via" in data ? (typeof data.via === "string" ? data.via : null) : undefined;
@@ -456,12 +452,11 @@ export async function createWebActivitySession(
   discordId: string,
   username: string,
   target: string,
-  provider?: "google",
 ): Promise<{ token: string; profile: ActivityProfile }> {
   const s = await getSettings();
   const profile = await profileFor(discordId, username, target);
   const token = signActivityToken(
-    { id: discordId, name: profile.username, tgt: target, via: "web", ...(provider ? { pid: provider } : {}) },
+    { id: discordId, name: profile.username, tgt: target, via: "web" },
     await activityKeyMaterial(s),
     Date.now(),
     WEB_SESSION_TTL_MS,

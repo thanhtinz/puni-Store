@@ -206,27 +206,27 @@ async function main() {
   const signActivityToken = signE;
   const webTok = signE({ id: "777000111222333", name: "khach_a", tgt: "user", via: "web" }, keyMat);
   const popupSrc = read("../src/app/w/login-popup.tsx");
-  check("E1 popup đăng nhập: 2 nút Google + Discord + dòng chính sách/điều khoản", popupSrc.includes("/api/web-auth/google/login") && popupSrc.includes("/api/web-auth/login?surface=") && popupSrc.includes("/dieu-khoan") && popupSrc.includes("/chinh-sach-bao-mat"));
+  check("E1 popup đăng nhập: CHỈ nút Discord (Google đã bỏ hẳn 2026-12-05) + dòng chính sách/điều khoản", !popupSrc.includes("web-auth/google") && !popupSrc.includes("GoogleGlyph") && !popupSrc.includes("loginGoogle") && popupSrc.includes("/api/web-auth/login?surface=") && popupSrc.includes("/dieu-khoan") && popupSrc.includes("/chinh-sach-bao-mat"));
   const shellSrc = read("../src/app/w/_shell.tsx");
   check("E2 vỏ web: chưa phiên -> WebLoginGate (popup); sai đích -> /api/web-auth/enter", shellSrc.includes("WebLoginGate") && shellSrc.includes("/api/web-auth/enter?surface="));
   const enterSrc = read("../src/app/api/web-auth/enter/route.ts");
-  check("E3 enter: kiểm vai TƯƠI webSurfaceGate + phiên Google chỉ vào được user", enterSrc.includes("webSurfaceGate") && enterSrc.includes('provider === "google"'));
+  check("E3 enter: kiểm vai TƯƠI webSurfaceGate", enterSrc.includes("webSurfaceGate") && !enterSrc.includes("google"));
   const bridgeSrc = read("../src/app/api/web-auth/dash-bridge/route.ts");
-  check("E4 dash-bridge: dashOwnerGate + cấp DASH_COOKIE, loại phiên Google", bridgeSrc.includes("dashOwnerGate") && bridgeSrc.includes("DASH_COOKIE") && bridgeSrc.includes('provider === "google"'));
+  check("E4 dash-bridge: dashOwnerGate + cấp DASH_COOKIE", bridgeSrc.includes("dashOwnerGate") && bridgeSrc.includes("DASH_COOKIE") && !bridgeSrc.includes("google"));
   const dashLoginSrc = read("../src/app/d/login/page.tsx");
   check("E5 trang login dash: có phiên web đủ quyền -> rẽ qua dash-bridge", dashLoginSrc.includes("/api/web-auth/dash-bridge") && dashLoginSrc.includes("getActivitySessionFromToken"));
-  const gLoginSrc = read("../src/app/api/web-auth/google/login/route.ts");
-  const gCbSrc = read("../src/app/api/web-auth/google/callback/route.ts");
-  check("E6 Google: login kiểm getSocialConfig (chưa cấu hình -> google_pending); callback resolveSocialUser + phiên pid=google", gLoginSrc.includes("getSocialConfig") && gLoginSrc.includes("google_pending") && gCbSrc.includes("resolveSocialUser") && gCbSrc.includes('"google"'));
+  const { existsSync: existsE } = await import("node:fs");
+  const { fileURLToPath: f2pE } = await import("node:url");
+  check("E6 route Google web-auth ĐÃ GỠ HẲN (2026-12-05): login + callback không còn tồn tại", !existsE(f2pE(new URL("../src/app/api/web-auth/google/login/route.ts", import.meta.url))) && !existsE(f2pE(new URL("../src/app/api/web-auth/google/callback/route.ts", import.meta.url))));
   const pubClientSrc = read("../src/app/pub/client.tsx");
-  check("E7 header landing: có viewer -> chip tên (không nút Đăng nhập); chưa phiên -> nút mở popup; có Đăng xuất", pubClientSrc.includes("data.viewer") && pubClientSrc.includes("LoginPopup") && pubClientSrc.includes("/api/web-auth/logout"));
+  const pubChromeSrc = read("../src/app/pub/chrome.tsx");
+  check("E7 header landing: có viewer -> chip tên (không nút Đăng nhập); chưa phiên -> nút mở popup; có Đăng xuất", pubClientSrc.includes("data.viewer") && pubClientSrc.includes("LoginPopup") && pubChromeSrc.includes("/api/web-auth/logout"));
 
   const { verifyActivityToken } = await import("../src/lib/discord-activity");
   const gTok = signActivityToken({ id: "g42", name: "Khách Google", tgt: "user", via: "web", pid: "google" }, keyMat);
-  const gVer = verifyActivityToken(gTok, keyMat);
-  check("E8 token Google (id g<userId> + pid) xác minh được, pid=google", !!gVer && gVer.pid === "google" && gVer.id === "g42");
+  check("E8 token pid=google (luồng Google cũ) -> bị từ chối (đã bỏ hẳn 2026-12-05)", verifyActivityToken(gTok, keyMat) === null);
   const badTok = signActivityToken({ id: "g42", name: "Giả", tgt: "user", via: "web" }, keyMat);
-  check("E9 token id g* nhưng THIẾU pid=google -> bị từ chối", verifyActivityToken(badTok, keyMat) === null);
+  check("E9 token id g* (không phải snowflake) -> bị từ chối", verifyActivityToken(badTok, keyMat) === null);
 
   const { GET: enterGET } = await import("../src/app/api/web-auth/enter/route");
   const enterReq = (surface: string, tok?: string) => new NextRequest(`https://punistore.com/api/web-auth/enter?surface=${surface}`, tok ? { headers: { cookie: `${ACTIVITY_COOKIE}=${tok}` } } : undefined);
@@ -236,11 +236,9 @@ async function main() {
   const eAdmin = await enterGET(enterReq("admin", webTok));
   check("E11 enter: tài khoản thường vào admin -> bị chặn ?denied=1", loc(eAdmin).includes("/admin?denied=1"), loc(eAdmin));
   const eGoogleStaff = await enterGET(enterReq("staff", gTok));
-  check("E12 enter: phiên Google vào staff -> bị chặn ?denied=1 (khu gắn Discord)", loc(eGoogleStaff).includes("/staff?denied=1"), loc(eGoogleStaff));
+  check("E12 enter: token Google cũ vào staff -> không phiên -> về luồng đăng nhập", loc(eGoogleStaff).includes("/api/web-auth/login?surface=staff"), loc(eGoogleStaff));
   const eGoogleUser = await enterGET(enterReq("user", gTok));
-  // E13 CẬP NHẬT (tái cấu trúc 2026-12-03): đích vào của khách
-  // là trang gốc /profile, không còn tiền tố /user.
-  check("E13 enter: phiên Google vào user -> qua (mua hàng mức khách)", loc(eGoogleUser).endsWith("/profile"), loc(eGoogleUser));
+  check("E13 enter: token Google cũ vào user -> không phiên -> về luồng đăng nhập", loc(eGoogleUser).includes("/api/web-auth/login?surface=user"), loc(eGoogleUser));
   const eAnon = await enterGET(enterReq("staff"));
   check("E14 enter: không phiên -> về luồng đăng nhập của bề mặt", loc(eAnon).includes("/api/web-auth/login?surface=staff"), loc(eAnon));
 
@@ -255,7 +253,7 @@ async function main() {
     const bNorm = await bridgeGET(new NextRequest("https://punistore.com/api/web-auth/dash-bridge", { headers: { cookie: `${ACTIVITY_COOKIE}=${webTok}` } }));
     check("E16 dash-bridge: tài khoản thường -> bị chặn về /login?err", loc(bNorm).includes("/login?err="), loc(bNorm));
     const bGoogle = await bridgeGET(new NextRequest("https://punistore.com/api/web-auth/dash-bridge", { headers: { cookie: `${ACTIVITY_COOKIE}=${gTok}` } }));
-    check("E17 dash-bridge: phiên Google -> bị chặn", loc(bGoogle).includes("/login?err="), loc(bGoogle));
+    check("E17 dash-bridge: token Google cũ (không phiên) -> bị chặn", loc(bGoogle).includes("/login?err="), loc(bGoogle));
   } finally {
     await setSetting("discord_dash_enabled", savedDashEnabled);
   }

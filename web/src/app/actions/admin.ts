@@ -851,7 +851,7 @@ export async function adminSaveSettings(formData: FormData) {
   const tabField = String(formData.get("settings_tab") || "");
   const home = backField.startsWith("/admin/") ? backField : SETTINGS_TAB_IDS.includes(tabField) ? `/admin/cau-hinh?tab=${tabField}` : "/admin/cau-hinh";
   // GĐ2: form chứa khoá bí mật/cấu hình thanh toán thì phải xác thực lại trước khi lưu
-  const SENSITIVE_KEYS = ["usdt_address", "cron_secret", "tool_api_key", "smtp_pass", "ai_api_key", "ai_meta_api_key", "recaptcha_secret", "turnstile_secret", "social_google_client_secret", "social_facebook_client_secret"];
+  const SENSITIVE_KEYS = ["usdt_address", "cron_secret", "tool_api_key", "smtp_pass", "ai_api_key", "ai_meta_api_key", "recaptcha_secret", "turnstile_secret", "social_facebook_client_secret"];
   if (SENSITIVE_KEYS.some((k) => { const v = formData.get(k); return v !== null && String(v).trim() !== ""; })) {
     await assertStepUp(actor.id, home);
   }
@@ -895,7 +895,6 @@ export async function adminSaveSettings(formData: FormData) {
     "terms_enabled", "terms_title", "terms_content", "terms_version", "terms_checkbox_text", "terms_button_text",
     "recaptcha_enabled", "recaptcha_site_key", "recaptcha_secret", "recaptcha_login", "recaptcha_register", "recaptcha_forgot",
     "turnstile_enabled", "turnstile_site_key", "turnstile_secret", "turnstile_login", "turnstile_register", "turnstile_forgot",
-    "social_google_enabled", "social_google_client_id", "social_google_client_secret",
     "social_facebook_enabled", "social_facebook_client_id", "social_facebook_client_secret",
     "smtp_enabled", "smtp_from_name", "session_days", "premium_max_qty", "order_max_links",
     "provider_low_balance_default", "subscription_max_active",

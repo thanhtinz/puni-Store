@@ -3,7 +3,6 @@ import { getSettings } from "@/lib/settings";
 import { getBotDisplayName } from "@/lib/discord-activity";
 import { RichText } from "@/components/rich-text";
 import { TERMS_EMPTY_NOTE } from "@/lib/policy-content";
-import { getSocialConfig } from "@/lib/social-login";
 import { DetailShell, getPubViewer } from "../detail-shared";
 import type { Lang } from "../i18n";
 
@@ -62,9 +61,8 @@ export default async function PubTermsPage() {
    * ngôn ngữ/tiền tệ. Nội dung + URL giữ nguyên; bỏ link "←
    * tên shop" cũ vì header đã có logo về trang chủ. */
   const viewer = await getPubViewer();
-  const googleCfg = await getSocialConfig("google").catch(() => null);
   return (
-    <DetailShell shopName={shopName} viewer={viewer} googleConfigured={!!googleCfg?.configured}>
+    <DetailShell shopName={shopName} viewer={viewer}>
       <div style={{ maxWidth: 760, margin: "0 auto", padding: "8px 0 24px" }}>
         <h1 style={{ fontSize: 24, fontWeight: 800, margin: "14px 0 6px" }}>{title}</h1>
         <div style={{ background: "#fff", border: "1px solid #E7ECF3", borderRadius: 16, padding: "20px 22px", fontSize: 14, lineHeight: 1.75, color: "#344054" }}>

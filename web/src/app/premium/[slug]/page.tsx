@@ -7,7 +7,6 @@ import { productImages } from "@/lib/format";
 import { siteBaseUrl } from "@/lib/email-verify";
 import { getSettings, getSiteUrl } from "@/lib/settings";
 import { getServerI18n, pickLocalized } from "@/lib/lang-server";
-import { getSocialConfig } from "@/lib/social-login";
 import { getBotDisplayName } from "@/lib/discord-activity";
 import { DetailShell, getPubViewer } from "@/app/pub/detail-shared";
 import { PremiumWebDetailView } from "@/app/pub/premium-detail";
@@ -61,10 +60,9 @@ export async function generateMetadata( { params: paramsPromise }: { params: Pro
  *  (/pub/[cat]/[slug]) render ĐÚNG cùng một trang tại URL
  *  canonical, không qua redirect vòng. */
 export async function renderPremiumDetail(slug: string, searchParams: { msg?: string; err?: string }) {
-  const [site, viewer, googleCfg] = await Promise.all([
+  const [site, viewer] = await Promise.all([
     getSettings().catch(() => null),
     getPubViewer(),
-    getSocialConfig("google").catch(() => null),
   ]);
   let shopName = site?.site_name?.trim() || "";
   if (!shopName) {
@@ -92,7 +90,7 @@ export async function renderPremiumDetail(slug: string, searchParams: { msg?: st
   const viewedDelivery = viewedVars.length ? viewedProduct!.delivery : undefined;
   const viewedOutOfStock = viewedVars.length > 0 && viewedVars.every((v) => v.soldOut);
   return (
-    <DetailShell shopName={shopName} viewer={viewer} googleConfigured={!!googleCfg?.configured}>
+    <DetailShell shopName={shopName} viewer={viewer}>
       {viewed && viewed.active ? (
         <RecordView
           vkey={`premium-${viewed.id}`}

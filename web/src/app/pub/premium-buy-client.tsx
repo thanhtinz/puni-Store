@@ -16,7 +16,7 @@
  *    server action buyPremiumAction (createPremiumOrder chốt
  *    lại flash -> mã giảm ở server) như cũ.
  *  - "web": khách đăng nhập tại CỬA WEB (phiên activity
- *    via="web" — popup Discord/Google) -> tạo đơn qua ĐÚNG
+ *    via="web" — popup Discord) -> tạo đơn qua ĐÚNG
  *    đường mua trực tiếp của cửa hàng (POST
  *    /api/activity/user/shop/buy -> createDiscordPendingOrder,
  *    cùng engine các họ catalog/Boost/Decor) rồi sang

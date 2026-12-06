@@ -198,7 +198,7 @@ function DevCredit({ facebookUrl, discordUrl }: { facebookUrl?: string; discordU
 
 /** Vòng avatar ở header + drawer: có URL avatar Discord thật
  *  (profile.avatarUrl từ identity cache phía server) thì hiện
- *  ẢNH; lỗi tải/không có (vd phiên Google) lùi về chữ cái đầu. */
+ *  ẢNH; lỗi tải/không có lùi về chữ cái đầu. */
 function AvatarCircle({ url, initial, size, fontSize }: { url?: string | null; initial: string; size: number; fontSize: number }) {
   const [broken, setBroken] = useState(false);
   if (url && !broken) {

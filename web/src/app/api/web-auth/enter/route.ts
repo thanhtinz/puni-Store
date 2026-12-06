@@ -17,8 +17,6 @@ export const dynamic = "force-dynamic";
  * staff = role guild đọc tươi, admin = allowlist). Không đủ vai
  * -> về bề mặt đích với ?denied=1 (vỏ web hiện thẻ từ chối như
  * luồng đăng nhập thẳng). Chưa có phiên -> về luồng đăng nhập.
- * Phiên GOOGLE chỉ dùng được ở /user (mức khách): xin sang
- * staff/admin -> denied (các khu đó gắn chặt danh tính Discord).
  */
 export async function GET(req: NextRequest) {
   const surfaceRaw = req.nextUrl.searchParams.get("surface");
@@ -29,10 +27,6 @@ export async function GET(req: NextRequest) {
   const session = await getActivitySessionFromToken(token);
   if (!session || session.via !== "web") {
     return back(`/api/web-auth/login?surface=${surface}`);
-  }
-  if (session.provider === "google") {
-    if (surface !== "user") return back(`/${surface}?denied=1`);
-    if (session.target === "user") return back("/profile");
   }
   const gate = await webSurfaceGate(surface, session.discordId);
   if (!gate.allowed) {
@@ -52,7 +46,6 @@ export async function GET(req: NextRequest) {
     session.discordId,
     session.username,
     surface,
-    session.provider === "google" ? "google" : undefined,
   );
   const res = back(`/${surface}`);
   res.cookies.set(ACTIVITY_COOKIE, fresh, {

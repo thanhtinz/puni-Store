@@ -203,7 +203,6 @@ export default function ActivityApp({ token, profile, door, seasonalTheme, initi
       // định an toàn từ profile.
       const extras: StoreChromeExtras = storeChrome ?? {
         siteName: profile.botName || "Puni Store",
-        googleConfigured: false,
         inviteHref: "/",
         tagline: "",
         footerText: "",

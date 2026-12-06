@@ -19,7 +19,7 @@ function ok(cond: boolean, label: string) { if (cond) { pass++; console.log("PAS
 
 const DC_NEW = "777000111222333444"; // Discord chưa từng có tài khoản
 const DC_SHOP = "777000555666777888"; // đã mua qua Discord (có tài khoản bóng + đơn)
-const GG_ID = "gg-777000999888777";
+const FB_LINK_ID = "777000999888777";
 const FB_ID = "777000444555666";
 
 async function main() {
@@ -39,12 +39,11 @@ async function main() {
   const extraUserIds: number[] = [];
   try {
     /* ---------- CẤU HÌNH + URL ---------- */
-    const off = socialConfig({ social_google_enabled: "1", social_google_client_id: "abc", social_google_client_secret: "" }, "google");
+    const off = socialConfig({ social_facebook_enabled: "1", social_facebook_client_id: "abc", social_facebook_client_secret: "" }, "facebook");
     ok(!off.configured, "S1 thiếu Client Secret -> chưa cấu hình (nút không hiện)");
-    const on = socialConfig({ social_google_enabled: "1", social_google_client_id: "abc", social_google_client_secret: "xyz" }, "google");
+    const on = socialConfig({ social_facebook_enabled: "1", social_facebook_client_id: "abc", social_facebook_client_secret: "xyz" }, "facebook");
     ok(on.configured, "S1b đủ bật + ID + Secret -> configured");
-    const url = socialAuthorizeUrl("google", on, socialRedirectUri("https://bntshop.com/", "google"), "STATE123");
-    ok(url.startsWith("https://accounts.google.com/o/oauth2/v2/auth?") && url.includes("client_id=abc") && url.includes("state=STATE123") && url.includes(encodeURIComponent("https://bntshop.com/api/auth/social/google/callback")), "S2 URL ủy quyền Google đúng (redirect không thừa dấu /)");
+    ok(socialRedirectUri("https://bntshop.com/", "facebook") === "https://bntshop.com/api/auth/social/facebook/callback", "S2 redirect URI Facebook đúng (không thừa dấu /)");
     const fUrl = socialAuthorizeUrl("facebook", on, "https://bntshop.com/api/auth/social/facebook/callback", "S");
     ok(fUrl.startsWith("https://www.facebook.com/v19.0/dialog/oauth?"), "S2b URL ủy quyền Facebook đúng host");
 
@@ -53,12 +52,12 @@ async function main() {
     const ob = await createDiscordOrder({ discordId: DC_SHOP, discordName: "khachmua", variantId: variant!.id, qty: 1, method: "SEPAY" });
     createdOrderIds.push(ob.order.id);
 
-    /* ---------- RESOLVE: GOOGLE / FACEBOOK ---------- */
+    /* ---------- RESOLVE: FACEBOOK (Google đã bỏ hẳn 2026-12-05) ---------- */
     const webUser = await prisma.user.findUnique({ where: { email: "gg777@example.com" } })
       ?? await prisma.user.create({ data: { username: "ggweb777", email: "gg777@example.com", passwordHash: "x", apiKey: "kgg777", depositCode: "GG777A", refCode: "GG777REF" } as any });
     extraUserIds.push(webUser.id);
-    const g1 = await resolveSocialUser("google", { providerUserId: GG_ID, email: "gg777@example.com", emailVerified: true, name: "GG User" });
-    ok(!g1.created && g1.user.id === webUser.id && g1.user.googleId === GG_ID, "S6 Google email đã xác thực trùng -> vào tài khoản web + gắn googleId");
+    const g1 = await resolveSocialUser("facebook", { providerUserId: FB_LINK_ID, email: "gg777@example.com", emailVerified: true, name: "FB Link User" });
+    ok(!g1.created && g1.user.id === webUser.id && g1.user.facebookId === FB_LINK_ID, "S6 Facebook email đã xác thực trùng -> vào tài khoản web + gắn facebookId");
     let conflict = false;
     try {
       await resolveSocialUser("facebook", { providerUserId: FB_ID, email: "gg777@example.com", emailVerified: false, name: "FB User" });
@@ -70,7 +69,7 @@ async function main() {
 
     let noEmail = false;
     try {
-      await resolveSocialUser("google", { providerUserId: "gg-noemail", email: null, emailVerified: false, name: "No Mail" });
+      await resolveSocialUser("facebook", { providerUserId: "fb-noemail", email: null, emailVerified: false, name: "No Mail" });
     } catch (e: any) { noEmail = e?.message === "no_email"; }
     ok(noEmail, "S9 hồ sơ không có email -> chặn no_email");
 
@@ -78,7 +77,7 @@ async function main() {
     await prisma.user.update({ where: { id: webUser.id }, data: { status: "BANNED" } });
     let banned = false;
     try {
-      await resolveSocialUser("google", { providerUserId: GG_ID, email: "gg777@example.com", emailVerified: true, name: "GG User" });
+      await resolveSocialUser("facebook", { providerUserId: FB_LINK_ID, email: "gg777@example.com", emailVerified: true, name: "FB Link User" });
     } catch (e: any) { banned = e?.message === "banned"; }
     ok(banned, "S10 tài khoản bị khoá -> chặn banned");
     await prisma.user.update({ where: { id: webUser.id }, data: { status: "ACTIVE" } });

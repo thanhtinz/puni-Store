@@ -16,10 +16,9 @@ import type { CurrencyCode } from "@/lib/money";
  * giữ ở client này (nạp sẵn ?q=) và truyền xuống làm
  * searchText để thanh lọc dùng chung. Giỏ + popup đăng nhập
  * dùng đúng cơ chế của trang chủ. */
-export function AllProductsClient({ initialLang, initialCurrency, googleConfigured }: {
+export function AllProductsClient({ initialLang, initialCurrency }: {
   initialLang: Lang;
   initialCurrency: CurrencyCode;
-  googleConfigured: boolean;
 }) {
   const [lang, setLangState] = useState<Lang>(initialLang);
   const [currency, setCurrencyState] = useState<CurrencyCode>(initialCurrency);
@@ -72,8 +71,6 @@ export function AllProductsClient({ initialLang, initialCurrency, googleConfigur
       {loginOpen && (
         <LoginPopup
           surface="user"
-          googleConfigured={googleConfigured}
-          googlePending={false}
           onClose={() => setLoginOpen(false)}
           lang={lang}
         />

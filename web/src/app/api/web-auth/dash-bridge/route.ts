@@ -14,8 +14,8 @@ export const dynamic = "force-dynamic";
  * (phiên Activity via="web") vào /tinklh KHÔNG phải đăng nhập
  * dash riêng nữa. Route này kiểm lại TỪ ĐẦU, fail-closed đúng
  * chuẩn cổng dash hiện hành:
- *  - phiên web phải hợp lệ + via="web" + KHÔNG phải phiên
- *    Google (khu chủ shop gắn chặt danh tính Discord);
+ *  - phiên web phải hợp lệ + via="web" (khu chủ shop gắn chặt
+ *    danh tính Discord);
  *  - công tắc dash phải đang bật (discord_dash_enabled);
  *  - Discord ID phải qua dashOwnerGate (super-admin cố định
  *    hoặc danh sách admin phụ) — đọc TƯƠI từ Settings.
@@ -32,9 +32,6 @@ export async function GET(req: NextRequest) {
   const session = await getActivitySessionFromToken(token);
   if (!session || session.via !== "web") {
     return fail("Chưa có phiên web — hãy đăng nhập bằng Discord trước.");
-  }
-  if (session.provider === "google") {
-    return fail("Khu chủ shop yêu cầu đăng nhập bằng Discord — phiên Google chỉ dùng ở mức khách.");
   }
   const s = await getSettings();
   if (s.discord_dash_enabled !== "1") return fail("Dashboard đang tắt.");

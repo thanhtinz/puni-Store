@@ -46,16 +46,6 @@ export function isWebSurface(raw: string | null | undefined): raw is WebSurface 
 export const WEB_STATE_COOKIE = "pweb_oauth_state";
 export const WEB_STATE_TTL_SEC = 600;
 
-/** Cookie state RIÊNG của luồng đăng nhập Google cửa web (Tín
- *  lệnh 2026-12-01 20:28) + redirect URI riêng của luồng này
- *  (cần đăng ký trong Google Cloud Console — khác URI của luồng
- *  social cũ /api/auth/social/google/callback, không đụng vào
- *  luồng cũ). */
-export const GOOGLE_STATE_COOKIE = "pweb_google_state";
-export function googleWebRedirectUri(): string {
-  return "https://punistore.com/api/web-auth/google/callback";
-}
-
 export function parseWebStateCookie(raw: string | null | undefined): { state: string; surface: WebSurface } | null {
   if (!raw) return null;
   const idx = raw.lastIndexOf(":");

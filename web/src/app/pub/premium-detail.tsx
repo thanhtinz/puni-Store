@@ -19,7 +19,6 @@ import { regularCatalogWhere } from "@/lib/order-scope";
 import { premiumCardsFor } from "@/components/premium-views";
 import { ReviewsSection, getPubViewer } from "./detail-shared";
 import { PUB_DICT, type Lang, type PubDict } from "./i18n";
-import { getSocialConfig } from "@/lib/social-login";
 import type { PuniFeedbackList } from "@/lib/puni-store-db";
 import { RecordRecentView } from "@/components/recent";
 import { resolvePremiumReviewIdentity } from "@/lib/premium-review";
@@ -60,7 +59,7 @@ export async function PremiumWebDetailView({ slug, searchParams }: {
   const session = await getSession();
   /* PHIÊN CỬA WEB (activity_session via="web") — CÙNG nguồn
    * sự thật với header công khai (getPubViewer ở DetailShell):
-   * khách đăng nhập tại cửa web (popup Discord/Google) CHỈ có
+   * khách đăng nhập tại cửa web (popup Discord) CHỈ có
    * phiên này, không có phiên dashboard smmv2_session. Trước
    * đây panel mua chỉ nhìn phiên dashboard -> khách ĐÃ đăng
    * nhập vẫn bị coi là vãng lai: hiện card "Đăng nhập để đặt
@@ -147,7 +146,7 @@ export async function PremiumWebDetailView({ slug, searchParams }: {
   /* Mọi gói (kể cả đã tắt bán) — khớp đúng tập gói mà luật
    * nộp ở lib/premium-review xét khi kiểm đơn đã mua. */
   const variantIdsAll = (await prisma.premiumVariant.findMany({ where: { productId: product.id }, select: { id: true } })).map((v) => v.id);
-  const [reviewDist, reviewList, myPurchase, myReview, googleCfg] = await Promise.all([
+  const [reviewDist, reviewList, myPurchase, myReview] = await Promise.all([
     prisma.premiumReview.groupBy({ by: ["rating"], where: { productId: product.id }, _count: true }),
     prisma.premiumReview.findMany({ where: { productId: product.id }, orderBy: { createdAt: "desc" }, take: 10, include: { user: { select: { username: true } } } }),
     reviewUserId != null
@@ -156,7 +155,6 @@ export async function PremiumWebDetailView({ slug, searchParams }: {
     reviewUserId != null
       ? prisma.premiumReview.findUnique({ where: { productId_userId: { productId: product.id, userId: reviewUserId } }, select: { rating: true, content: true, imageUrl: true } })
       : null,
-    getSocialConfig("google").catch(() => null),
   ]);
   const reviewerIds = Array.from(new Set(reviewList.map((r) => r.userId)));
   const reviewerOrders = reviewerIds.length
@@ -357,7 +355,6 @@ export async function PremiumWebDetailView({ slug, searchParams }: {
         dict={pubT}
         lang={pubLangKey}
         form={premiumReviewForm}
-        googleConfigured={!!googleCfg?.configured}
       />
     </>
   );

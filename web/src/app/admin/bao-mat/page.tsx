@@ -467,9 +467,8 @@ export default async function AdminSecurity({ searchParams: searchParamsPromise 
       </section>
       <section className="card p-6 space-y-4">
         <div className="font-bold text-slate-900">{L("Đăng nhập mạng xã hội")}</div>
-        <p className="text-xs text-slate-400">{L("Chỉ còn Google và Facebook (đăng nhập Discord/Telegram đã gỡ). Mỗi hãng dùng ứng dụng OAuth riêng của hãng đó. Bật và điền đủ Client ID + Client Secret thì nút đăng nhập tương ứng mới hiện trên trang đăng nhập. Khi tạo ứng dụng ở hãng, khai đúng Redirect URI của từng hãng ở dưới.")}</p>
+        <p className="text-xs text-slate-400">{L("Chỉ còn Facebook (đăng nhập Discord/Telegram/Google đã gỡ). Mỗi hãng dùng ứng dụng OAuth riêng của hãng đó. Bật và điền đủ Client ID + Client Secret thì nút đăng nhập tương ứng mới hiện trên trang đăng nhập. Khi tạo ứng dụng ở hãng, khai đúng Redirect URI của từng hãng ở dưới.")}</p>
         {([
-          { key: "google", name: "Google", console: "Google Cloud Console → APIs & Services → Credentials (OAuth client ID, loại Web application)" },
           { key: "facebook", name: "Facebook", console: "Meta for Developers → ứng dụng của bạn → Facebook Login → Settings" },
         ] as const).map((p) => (
           <div key={p.key} className="rounded-xl border border-slate-200 p-4 space-y-3">

@@ -15,8 +15,8 @@ export const dynamic = "force-dynamic";
  *  khoản qua được cổng chủ shop (dashOwnerGate) thì đi thẳng
  *  qua cầu /api/web-auth/dash-bridge để cấp phiên dash — không
  *  hỏi đăng nhập lại. Cầu kiểm lại toàn bộ ở phía server; ở đây
- *  chỉ rẽ hướng khi chắc chắn hợp lệ (phiên Google bị loại từ
- *  đây vì khu này gắn chặt danh tính Discord). */
+ *  chỉ rẽ hướng khi chắc chắn hợp lệ (khu này gắn chặt danh
+ *  tính Discord). */
 export default async function DashLogin({ searchParams }: { searchParams: Promise<{ err?: string }> }) {
   const sp = await searchParams;
   const s = await getSettings();
@@ -28,7 +28,7 @@ export default async function DashLogin({ searchParams }: { searchParams: Promis
     const jar = await cookies();
     const webSession = await getActivitySessionFromToken(jar.get(ACTIVITY_COOKIE)?.value);
     if (
-      webSession && webSession.via === "web" && webSession.provider !== "google" &&
+      webSession && webSession.via === "web" &&
       dashOwnerGate(parseDashAdmins(s.discord_dash_admins), webSession.discordId).allowed
     ) {
       redirect("/api/web-auth/dash-bridge");

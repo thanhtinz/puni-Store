@@ -31,7 +31,6 @@ import type { CurrencyCode } from "@/lib/money";
 
 export type StoreChromeExtras = {
   siteName: string;
-  googleConfigured: boolean;
   inviteHref: string;
   tagline: string;
   footerText: string;
@@ -169,7 +168,6 @@ function StoreChromeInner({
       <PubHeader
         shopName={extras.siteName}
         viewer={{ name: profile.username || "", avatarUrl: profile.avatarUrl, rankName: profile.rankName ?? null }}
-        googleConfigured={extras.googleConfigured}
         inviteHref={extras.inviteHref}
         seasonalTheme={extras.seasonalTheme}
         lang={lang}

@@ -112,11 +112,10 @@ export async function getPubChromeExtras() {
 }
 
 export async function DetailShell({
-  shopName, viewer, googleConfigured, children,
+  shopName, viewer, children,
 }: {
   shopName: string;
   viewer: PubViewer;
-  googleConfigured: boolean;
   children: React.ReactNode;
 }) {
   const chrome = await getPubChromeExtras();
@@ -143,7 +142,6 @@ export async function DetailShell({
       <DetailChrome
         shopName={shopName}
         viewer={viewer}
-        googleConfigured={googleConfigured}
         initialLang={sel.lang}
         initialCurrency={sel.currency}
         fxRates={fx ? fx.rates : null}
@@ -164,7 +162,7 @@ function fmtDay(iso: string, locale = "vi-VN"): string {
 }
 
 export function ReviewsSection({
-  list, sub, dict, lang, form, googleConfigured,
+  list, sub, dict, lang, form,
 }: {
   list: PuniFeedbackList | null;
   sub: string;
@@ -182,7 +180,6 @@ export function ReviewsSection({
    *  Boost duy nhất ĐÃ có form từ 2026-12-03 — kênh đánh giá
    *  riêng của sản phẩm Boost). */
   form?: PubReviewFormData | null;
-  googleConfigured?: boolean;
 }) {
   const t = dict ?? PUB_DICT.vi;
   const items = list?.items ?? [];
@@ -217,7 +214,7 @@ export function ReviewsSection({
           </div>
         </div>
       )}
-      {form ? <ReviewFormPub form={form} googleConfigured={!!googleConfigured} /> : null}
+      {form ? <ReviewFormPub form={form} /> : null}
       {items.length === 0 ? (
         <div className="dt-empty">{form && !reviewFormLocked(form) ? (t.reviewsFirstInvite ?? PUB_DICT.vi.reviewsFirstInvite ?? t.reviewsEmpty) : t.reviewsEmpty}</div>
       ) : (

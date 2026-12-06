@@ -106,8 +106,7 @@ function htmlToText(html: string): string {
     .trim();
 }
 
-export default async function PubPage({ searchParams }: { searchParams?: Promise<{ login?: string }> }) {
-  const sp = (await searchParams?.catch(() => undefined)) || {};
+export default async function PubPage() {
   const [shopName, catalog, boostPkgs, decorCols, decorTryOn, support, leaderboard] = await Promise.all([
     safe(() => getBotDisplayName(), "Puni"),
     safe(() => listShopCatalog(), null),
@@ -120,10 +119,9 @@ export default async function PubPage({ searchParams }: { searchParams?: Promise
 
   /* Trạng thái PHIÊN WEB cho header (Tín bắt 2026-12-01 20:34:
    * đã đăng nhập thì header hiện avatar + tên, KHÔNG hiện nút
-   * Đăng nhập) + cấu hình OAuth Google cho popup đăng nhập. */
+   * Đăng nhập). */
   const { cookies } = await import("next/headers");
   const { ACTIVITY_COOKIE, getActivitySessionFromToken } = await import("@/lib/discord-activity");
-  const { getSocialConfig } = await import("@/lib/social-login");
   const webSession = await safe(async () => {
     const jar = await cookies();
     return getActivitySessionFromToken(jar.get(ACTIVITY_COOKIE)?.value);
@@ -133,7 +131,7 @@ export default async function PubPage({ searchParams }: { searchParams?: Promise
         name: webSession.username,
         // Avatar Discord THẬT từ identity cache (cùng nguồn màn
         // Hồ sơ /user) cho chip header; id không phải snowflake
-        // (phiên Google) hoặc lấy lỗi -> null, chip lùi về chữ cái.
+        // hoặc lấy lỗi -> null, chip lùi về chữ cái.
         avatarUrl: /^\d{5,25}$/.test(webSession.discordId)
           ? await safe(async () => (await import("@/lib/puni-discord-user")).getPuniDiscordIdentity(webSession.discordId).then((i) => i.avatarUrl), null)
           : null,
@@ -144,8 +142,6 @@ export default async function PubPage({ searchParams }: { searchParams?: Promise
           : null,
       }
     : null;
-  const googleCfg = await safe(() => getSocialConfig("google"), null);
-  const googlePending = sp.login === "google_pending";
 
   /* Ngôn ngữ + tiền tệ hiển thị theo cookie của khách (mặc định
    * vi + VND) + snapshot tỉ giá để client quy đổi giá tại chỗ. */
@@ -563,9 +559,6 @@ export default async function PubPage({ searchParams }: { searchParams?: Promise
     inviteHref: siteCfg?.discord_invite_url?.trim() || "/",
     loginHref: "/api/web-auth/login?surface=user",
     viewer,
-    googleConfigured: !!googleCfg?.configured,
-    autoLogin: googlePending,
-    googlePending,
     supportEmail: siteCfg?.support_email || "",
     banners,
     flashBand,

@@ -9,7 +9,6 @@ import { getSettings } from "@/lib/settings";
 import { getBotDisplayName } from "@/lib/discord-activity";
 import { getPuniCardStats, getPuniFeedbackFormData, listPuniRecentFeedback } from "@/lib/puni-store-db";
 import { listWebDecorCollections, listWebDecorProducts } from "@/lib/puni-decor-web";
-import { getSocialConfig } from "@/lib/social-login";
 import { DetailShell, ReviewsSection, getPubViewer, getPubViewerId } from "./detail-shared";
 import type { PubReviewFormData } from "./detail-client";
 import { PUB_DICT, type Lang } from "./i18n";
@@ -90,10 +89,9 @@ async function CollectionView({ slug }: { slug: string }) {
   } catch { /* lỗi tầng dịch -> giữ nguyên nguồn */ }
   const { collection, products } = data;
 
-  const [site, viewer, googleCfg, reviews, cardStats] = await Promise.all([
+  const [site, viewer, reviews, cardStats] = await Promise.all([
     safe(() => getSettings(), null),
     getPubViewer(),
-    safe(() => getSocialConfig("google"), null),
     safe(() => listPuniRecentFeedback(20), null),
     safe(() => getPuniCardStats(), null),
   ]);
@@ -117,7 +115,7 @@ async function CollectionView({ slug }: { slug: string }) {
    * giá chỉ nằm ở panel mua của từng món). */
 
   return (
-    <DetailShell shopName={shopName} viewer={viewer} googleConfigured={!!googleCfg?.configured}>
+    <DetailShell shopName={shopName} viewer={viewer}>
       {/* Breadcrumb NGOÀI card hero (Tín lệnh 2026-12-03
           15:42), chuỗi theo scheme danh mục (chốt 2026-12-03
           17:09): Trang chủ › Discord › Bộ sưu tập › <tên bộ>. */}
@@ -207,7 +205,7 @@ async function CollectionView({ slug }: { slug: string }) {
           );
         })}
       </div>
-      <ReviewsSection list={reviews} sub={t.reviewsSharedDecor} dict={t} lang={lang} form={reviewForm} googleConfigured={!!googleCfg?.configured} />
+      <ReviewsSection list={reviews} sub={t.reviewsSharedDecor} dict={t} lang={lang} form={reviewForm} />
     </DetailShell>
   );
 }

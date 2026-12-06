@@ -26,7 +26,6 @@ export function privacySections(supportEmail: string): PolicySection[] {
       ],
       bullets: [
         "Thông tin tài khoản khi đăng nhập bằng Discord: mã định danh tài khoản Discord, tên hiển thị và ảnh đại diện của bạn. Shop không nhận và không lưu mật khẩu Discord của bạn.",
-        "Thông tin tài khoản khi đăng nhập bằng Google: mã định danh, tên và địa chỉ email của bạn. Phiên đăng nhập Google chỉ dùng ở mức khách mua hàng trên web; các khu vực gắn với vai trò trong server Discord vẫn yêu cầu đăng nhập bằng Discord.",
         "Thông tin đơn hàng: sản phẩm và gói bạn mua, số tiền, phương thức thanh toán, trạng thái đơn và nội dung giao hàng — để xử lý đơn và để bạn tra cứu lại bất cứ lúc nào.",
         "Nội dung bạn chủ động gửi cho shop: ticket hỗ trợ, yêu cầu bảo hành, góp ý và đánh giá sản phẩm.",
         "Thông tin kỹ thuật ở mức cơ bản phục vụ vận hành và bảo mật: cookie phiên đăng nhập, thời điểm truy cập và địa chỉ IP trong nhật ký hệ thống.",
@@ -60,7 +59,7 @@ export function privacySections(supportEmail: string): PolicySection[] {
         "Shop không bán và không cho thuê dữ liệu cá nhân của bạn. Thông tin chỉ được chia sẻ trong các trường hợp sau, luôn ở mức tối thiểu cần thiết:",
       ],
       bullets: [
-        "Discord và Google: phục vụ việc đăng nhập và đối chiếu tài khoản của bạn.",
+        "Discord: phục vụ việc đăng nhập và đối chiếu tài khoản của bạn.",
         "Đối tác cổng thanh toán: để xác nhận giao dịch cho đơn hàng của bạn.",
         "Nhà cung cấp nguồn hàng (ví dụ đối tác cung cấp dịch vụ Boost và Trang trí Discord): chỉ những dữ liệu cần thiết để thực hiện việc giao đúng dịch vụ bạn đã mua.",
         "Cơ quan có thẩm quyền khi có yêu cầu hợp pháp theo quy định của pháp luật.",
@@ -75,7 +74,7 @@ export function privacySections(supportEmail: string): PolicySection[] {
     {
       h: "7. Bảo mật thông tin",
       paras: [
-        "Toàn bộ kết nối tới website đều được mã hoá qua HTTPS. Bạn đăng nhập thông qua Discord hoặc Google nên shop không lưu mật khẩu của bạn. Quyền truy cập dữ liệu khách hàng trong nội bộ shop được giới hạn cho nhân sự vận hành có phận sự xử lý đơn hàng và hỗ trợ. Dù vậy, không có hệ thống nào trên Internet an toàn tuyệt đối — nếu phát hiện điều bất thường liên quan đến tài khoản của mình, hãy liên hệ ngay với shop theo Mục 10.",
+        "Toàn bộ kết nối tới website đều được mã hoá qua HTTPS. Bạn đăng nhập thông qua Discord nên shop không lưu mật khẩu của bạn. Quyền truy cập dữ liệu khách hàng trong nội bộ shop được giới hạn cho nhân sự vận hành có phận sự xử lý đơn hàng và hỗ trợ. Dù vậy, không có hệ thống nào trên Internet an toàn tuyệt đối — nếu phát hiện điều bất thường liên quan đến tài khoản của mình, hãy liên hệ ngay với shop theo Mục 10.",
       ],
     },
     {

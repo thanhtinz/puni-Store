@@ -5,11 +5,10 @@ import {
   ACTIVITY_COOKIE, activityAdminAccess, getActivityProfile, getActivitySessionFromToken, getBotDisplayName,
 } from "@/lib/discord-activity";
 import type { WebSurface } from "@/lib/web-auth";
-import { getSocialConfig } from "@/lib/social-login";
 import {
   GATE_AREA_ADMIN, GATE_AREA_STAFF, GATE_AREA_USER,
   GATE_DENIED_ADMIN_DETAIL, GATE_DENIED_ADMIN_TITLE,
-  GATE_DENIED_GOOGLE_DETAIL, GATE_DENIED_STAFF_DETAIL, GATE_DENIED_STAFF_TITLE,
+  GATE_DENIED_STAFF_DETAIL, GATE_DENIED_STAFF_TITLE,
   GATE_ERR_INCOMPLETE_DETAIL, GATE_ERR_INCOMPLETE_TITLE,
   GATE_ERR_NOT_CFG_DETAIL, GATE_ERR_NOT_CFG_TITLE,
   GATE_HEADER_ADMIN, GATE_LOGIN_AGAIN, gateItems, gateNeedLogin,
@@ -51,7 +50,7 @@ import type { CurrencyCode } from "@/lib/money";
  * Từ lượt MỘT PHIÊN + POPUP (Tín lệnh 2026-12-01 20:28):
  *  - Chưa có phiên -> KHÔNG chuyển trang đăng nhập nữa: hiện
  *    POPUP đăng nhập ngay tại trang (WebLoginGate: Discord +
- *    Google + dòng chính sách).
+ *    dòng chính sách).
  *  - Phiên web hợp lệ nhưng SAI bề mặt (đã đăng nhập ở khu khác)
  *    -> qua /api/web-auth/enter để kiểm vai TƯƠI rồi đổi đích
  *    phiên, không hỏi đăng nhập lại.
@@ -99,7 +98,6 @@ export default async function WebSurfaceShell({
     let storeChrome: StoreChromeExtras | undefined;
     if (surface === "user") {
       const chrome = await getPubChromeExtras().catch(() => null);
-      const googleCfg = await getSocialConfig("google").catch(() => null);
       let sel: { lang: Lang; currency: CurrencyCode } = { lang: "vi", currency: "VND" };
       try {
         const { getPubLocale } = await import("@/lib/locale");
@@ -107,7 +105,6 @@ export default async function WebSurfaceShell({
       } catch { /* VI/VND mặc định */ }
       storeChrome = {
         siteName: settings.site_name?.trim() || botName,
-        googleConfigured: !!googleCfg?.configured,
         inviteHref: chrome?.inviteHref || "/",
         tagline: chrome?.tagline || "",
         footerText: chrome?.footerText || "",
@@ -140,7 +137,6 @@ export default async function WebSurfaceShell({
   if (sp.denied || sp.err) {
     const botName = await getBotDisplayName().catch(() => "Puni");
     const { g } = await gateStrings(botName);
-    const googleSession = session?.provider === "google";
     const title = sp.denied
       ? surface === "staff"
         ? g("deniedStaffTitle", GATE_DENIED_STAFF_TITLE)
@@ -149,9 +145,7 @@ export default async function WebSurfaceShell({
         ? g("errNotCfgTitle", GATE_ERR_NOT_CFG_TITLE)
         : g("errIncompleteTitle", GATE_ERR_INCOMPLETE_TITLE);
     const detail = sp.denied
-      ? googleSession
-        ? g("deniedGoogleDetail", GATE_DENIED_GOOGLE_DETAIL)
-        : surface === "staff"
+      ? surface === "staff"
           ? g("deniedStaffDetail", GATE_DENIED_STAFF_DETAIL)
           : g("deniedAdminDetail", GATE_DENIED_ADMIN_DETAIL)
       : sp.err === "not_configured"
@@ -160,10 +154,9 @@ export default async function WebSurfaceShell({
     if (surface === "user") {
       /* Bề mặt khách: thẻ từ chối nằm trong CHROME CÔNG KHAI
        * dùng chung (cùng header/footer với mọi trang khách). */
-      const googleCfg = await getSocialConfig("google").catch(() => null);
       return (
         <div className={WEB_FONT_CLASSNAME}>
-          <DetailShell shopName={botName} viewer={null} googleConfigured={!!googleCfg?.configured}>
+          <DetailShell shopName={botName} viewer={null}>
             <section className="mx-auto w-full max-w-md rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.05),0_10px_28px_rgba(16,24,40,0.05)] ring-1 ring-[#E7ECF3]" style={{ marginTop: 24 }}>
               <p className="text-sm font-bold text-slate-800">{title}</p>
               <p className="mt-2 text-[13px] leading-5 text-slate-500">{detail}</p>
@@ -217,12 +210,10 @@ export default async function WebSurfaceShell({
   // trang đăng nhập riêng nữa). Bề mặt khách (user): cổng nằm
   // trong CHROME CÔNG KHAI dùng chung như mọi trang khách.
   const botName = await getBotDisplayName().catch(() => "Puni");
-  const googleCfg = await getSocialConfig("google").catch(() => null);
   const { lang, g } = await gateStrings(botName);
   const gateEl = (
     <WebLoginGate
       surface={surface}
-      googleConfigured={!!googleCfg?.configured}
       botName={botName}
       areaLabel={surface === "user" ? g("areaUser", GATE_AREA_USER) : surface === "staff" ? g("areaStaff", GATE_AREA_STAFF) : g("areaAdmin", GATE_AREA_ADMIN)}
       lang={lang}
@@ -238,7 +229,7 @@ export default async function WebSurfaceShell({
     const settings = await getSettings().catch(() => null);
     return (
       <div className={WEB_FONT_CLASSNAME}>
-        <DetailShell shopName={settings?.site_name?.trim() || botName} viewer={null} googleConfigured={!!googleCfg?.configured}>
+        <DetailShell shopName={settings?.site_name?.trim() || botName} viewer={null}>
           {gateEl}
         </DetailShell>
       </div>

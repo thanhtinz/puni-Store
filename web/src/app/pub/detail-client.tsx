@@ -89,14 +89,13 @@ function useFmtMoney() {
 }
 
 export function DetailBuyBox({
-  kind, variants, boosts, months, loggedIn, googleConfigured, outOfStock,
+  kind, variants, boosts, months, loggedIn, outOfStock,
 }: {
   kind: "product" | "boost" | "decor";
   variants: DetailVariant[];
   boosts?: number | null;
   months?: number | null;
   loggedIn: boolean;
-  googleConfigured: boolean;
   /** Boost: cả 2 nguồn đều hết cho duration này -> thay toàn bộ
    *  khối mua bằng thông báo tạm hết hàng. */
   outOfStock?: boolean;
@@ -185,7 +184,7 @@ export function DetailBuyBox({
       </>
       )}
       {loginOpen && (
-        <LoginPopup googleConfigured={googleConfigured} onClose={() => setLoginOpen(false)} lang={lang} />
+        <LoginPopup onClose={() => setLoginOpen(false)} lang={lang} />
       )}
     </div>
   );
@@ -199,13 +198,12 @@ export function DetailBuyBox({
  *  ngôn ngữ trong drawer đổi nhãn của chrome tại chỗ (thân trang
  *  chi tiết hiện chỉ có tiếng Việt). */
 export function DetailChrome({
-  shopName, viewer, googleConfigured, inviteHref, seasonalTheme,
+  shopName, viewer, inviteHref, seasonalTheme,
   tagline, footerText, supportEmail, devFacebookUrl, devDiscordUrl,
   showReviews, showFaq, initialLang = "vi", initialCurrency = "VND", fxRates = null, children,
 }: {
   shopName: string;
   viewer: { name: string; avatarUrl?: string | null; rankName?: string | null } | null;
-  googleConfigured: boolean;
   inviteHref: string;
   seasonalTheme: "off" | "christmas";
   tagline: string;
@@ -253,7 +251,6 @@ export function DetailChrome({
         <DetailChromeInner
           shopName={shopName}
           viewer={viewer}
-          googleConfigured={googleConfigured}
           inviteHref={inviteHref}
           seasonalTheme={seasonalTheme}
           tagline={tagline}
@@ -273,20 +270,19 @@ export function DetailChrome({
         </DetailChromeInner>
       </DetailApiCtx.Provider>
       {loginOpen && (
-        <LoginPopup surface="user" googleConfigured={googleConfigured} onClose={() => setLoginOpen(false)} lang={lang} />
+        <LoginPopup surface="user" onClose={() => setLoginOpen(false)} lang={lang} />
       )}
     </CartProvider>
   );
 }
 
 function DetailChromeInner({
-  shopName, viewer, googleConfigured, inviteHref, seasonalTheme,
+  shopName, viewer, inviteHref, seasonalTheme,
   tagline, footerText, supportEmail, devFacebookUrl, devDiscordUrl,
   showReviews, showFaq, lang, currency, fxRates, onLangChange, onCurrencyChange, children,
 }: {
   shopName: string;
   viewer: { name: string; avatarUrl?: string | null; rankName?: string | null } | null;
-  googleConfigured: boolean;
   inviteHref: string;
   seasonalTheme: "off" | "christmas";
   tagline: string;
@@ -310,7 +306,6 @@ function DetailChromeInner({
       <PubHeader
         shopName={shopName}
         viewer={viewer}
-        googleConfigured={googleConfigured}
         inviteHref={inviteHref}
         seasonalTheme={seasonalTheme}
         lang={lang}
@@ -407,7 +402,7 @@ async function pubApiJson(path: string, opts?: RequestInit): Promise<any> {
  *  sẵn (trang chi tiết render từ lib) và truyền xuống dạng
  *  props tĩnh; `gate` dưới đây chỉ quyết định NỘI DUNG cảnh
  *  báo khi khách chạm vào form, không thay lớp kiểm server. */
-export function ReviewFormPub({ form, googleConfigured }: { form: PubReviewFormData; googleConfigured: boolean }) {
+export function ReviewFormPub({ form }: { form: PubReviewFormData }) {
   const { lang } = useContext(DetailLocaleCtx);
   const t = PUB_DICT[lang];
   const fbv = PUB_DICT.vi;
@@ -626,7 +621,7 @@ export function ReviewFormPub({ form, googleConfigured }: { form: PubReviewFormD
       )}
       {msg && <p className={`dt-rf-msg ${msg.err ? "err" : "ok"}`}>{msg.text}</p>}
       {loginOpen && (
-        <LoginPopup googleConfigured={googleConfigured} onClose={() => setLoginOpen(false)} lang={lang} />
+        <LoginPopup onClose={() => setLoginOpen(false)} lang={lang} />
       )}
     </div>
   );

@@ -179,9 +179,6 @@ export function DevCreditPub({ facebookUrl, discordUrl, lang = "vi" }: { faceboo
 export type PubHeaderProps = {
   shopName: string;
   viewer: PubViewerProp;
-  googleConfigured: boolean;
-  googlePending?: boolean;
-  autoLogin?: boolean;
   inviteHref: string;
   seasonalTheme: "off" | "christmas";
   lang: Lang;
@@ -297,7 +294,7 @@ export function LocaleSheet(p: {
 export function PubHeader(p: PubHeaderProps) {
   const [drawer, setDrawer] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [loginOpen, setLoginOpen] = useState(!!p.autoLogin);
+  const [loginOpen, setLoginOpen] = useState(false);
   /* TOAST ĐĂNG NHẬP THÀNH CÔNG: popup đăng nhập ghi cờ
    * "puni:login-pending" ngay khi khách bấm nút OAuth; OAuth
    * quay về trang có header này — CHỈ khi phiên đã có thật
@@ -587,8 +584,6 @@ export function PubHeader(p: PubHeaderProps) {
       {loginOpen && (
         <LoginPopup
           surface="user"
-          googleConfigured={p.googleConfigured}
-          googlePending={!!p.googlePending}
           onClose={() => setLoginOpen(false)}
           lang={lang}
         />

@@ -6,9 +6,8 @@ import { PUB_DICT, type Lang } from "@/app/pub/i18n";
 /**
  * POPUP ĐĂNG NHẬP WEB (Tín lệnh 2026-12-01 20:28: bỏ kiểu chuyển
  * trang đăng nhập — bấm "Đăng nhập" ở cửa web là HIỆN POPUP ngay
- * tại trang). Hai nút: Discord (luồng OAuth web hiện có) +
- * Google (luồng /api/web-auth/google — khi chưa cấu hình OAuth
- * Google thì nút ở trạng thái chờ cấu hình, bấm không đi đâu).
+ * tại trang). CHỈ còn nút Discord (luồng OAuth web hiện có) —
+ * đăng nhập Google ĐÃ BỎ HẲN (Tín lệnh 2026-12-05).
  * Dưới cùng là dòng đồng ý Điều khoản + Chính sách quyền riêng tư (link
  * tới trang tương ứng). Dùng ở trang chủ công khai + cổng các
  * khu /user /staff /admin khi chưa có phiên.
@@ -26,29 +25,12 @@ function DiscordGlyph({ size = 20 }: { size?: number }) {
   );
 }
 
-function GoogleGlyph({ size = 19 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-      <path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.66-.22-2.45H12v4.64h6.45a5.52 5.52 0 0 1-2.39 3.58v2.97h3.87c2.26-2.09 3.57-5.16 3.57-8.74Z" />
-      <path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.91l-3.87-2.97c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.29v3.07A12 12 0 0 0 12 24Z" />
-      <path fill="#FBBC05" d="M5.27 14.31A7.2 7.2 0 0 1 4.89 12c0-.81.14-1.59.38-2.31V6.62H1.29a12 12 0 0 0 0 10.76l3.98-3.07Z" />
-      <path fill="#EA4335" d="M12 4.73c1.76 0 3.34.61 4.58 1.8l3.44-3.44A11.98 11.98 0 0 0 12 0 12 12 0 0 0 1.29 6.62l3.98 3.07C6.22 6.84 8.87 4.73 12 4.73Z" />
-    </svg>
-  );
-}
-
 export default function LoginPopup({
   surface = "user",
-  googleConfigured,
-  googlePending = false,
   onClose,
   lang = "vi",
 }: {
   surface?: "user" | "staff" | "admin";
-  googleConfigured: boolean;
-  /** Vừa quay lại từ nút Google khi chưa cấu hình -> hiện rõ
-   *  dòng chờ cấu hình trong popup. */
-  googlePending?: boolean;
   onClose: () => void;
   /** Ngôn ngữ hiển thị theo lựa chọn của khách (cookie puni_lang,
    *  bề mặt gọi truyền xuống); mặc định VI như trước. */
@@ -84,30 +66,6 @@ export default function LoginPopup({
           >
             <DiscordGlyph /> {t.loginFull}
           </a>
-          {googleConfigured ? (
-            <a
-              href="/api/web-auth/google/login"
-              onClick={() => { try { sessionStorage.setItem("puni:login-pending", String(Date.now())); } catch { /* bỏ qua */ } }}
-              className="flex items-center justify-center gap-2.5 bg-white transition hover:bg-[#FAFAF8]"
-              style={{ border: `1px solid ${LINE}`, borderRadius: 999, padding: "13px 18px", fontSize: 15, fontWeight: 700, color: INK }}
-            >
-              <GoogleGlyph /> {t.loginGoogle}
-            </a>
-          ) : (
-            <div>
-              <button
-                type="button"
-                disabled
-                className="flex w-full items-center justify-center gap-2.5 bg-white disabled:cursor-not-allowed disabled:opacity-55"
-                style={{ border: `1px solid ${LINE}`, borderRadius: 999, padding: "13px 18px", fontSize: 15, fontWeight: 700, color: INK }}
-              >
-                <GoogleGlyph /> {t.loginGoogle}
-              </button>
-              <p className="mt-1.5 text-center" style={{ fontSize: 12, color: MUTED }}>
-                {googlePending ? t.loginGoogleNotCfg : t.loginGooglePending}
-              </p>
-            </div>
-          )}
         </div>
 
         <p className="mt-5 text-center" style={{ fontSize: 12, color: MUTED, lineHeight: 1.6 }}>

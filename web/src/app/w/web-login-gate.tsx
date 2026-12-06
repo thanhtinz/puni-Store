@@ -14,7 +14,6 @@ import type { Lang } from "@/app/pub/i18n";
  */
 export default function WebLoginGate({
   surface,
-  googleConfigured,
   botName,
   areaLabel,
   lang = "vi",
@@ -22,7 +21,6 @@ export default function WebLoginGate({
   embedded = false,
 }: {
   surface: "user" | "staff" | "admin";
-  googleConfigured: boolean;
   botName: string;
   areaLabel: string;
   /** Ngôn ngữ khách đã chọn — truyền xuống popup đăng nhập. */
@@ -60,7 +58,6 @@ export default function WebLoginGate({
         {open && (
           <LoginPopup
             surface={surface}
-            googleConfigured={googleConfigured}
             lang={lang}
             onClose={() => { setOpen(false); window.location.href = "/"; }}
           />
@@ -91,7 +88,6 @@ export default function WebLoginGate({
       {open && (
         <LoginPopup
           surface={surface}
-          googleConfigured={googleConfigured}
           lang={lang}
           onClose={() => { setOpen(false); window.location.href = "/"; }}
         />

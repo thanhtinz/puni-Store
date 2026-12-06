@@ -106,7 +106,7 @@ export interface PubDict {
   backHome: string; hubMetaLine: string; itemsSelling: string; collectionLabel: string; exploreShort: string; boostDesc: string;
   variantsSelling: string; boostTermLine: string; inCollection: string; perkFast: string; perkDirect: string; perkSupport: string;
   backAllCollections: string; colMetaLine: string; viewDetails: string; coverProSub: string;
-  loginChoose: string; loginGoogle: string; loginGooglePending: string; loginGoogleNotCfg: string; loginAgreeFull: string; termsUse: string; privacyPolicy: string; backHomePage: string;
+  loginChoose: string; loginAgreeFull: string; termsUse: string; privacyPolicy: string; backHomePage: string;
   metaNotFoundProduct: string; metaNotFoundCollection: string; metaProductDesc: string; metaBoostDesc: string; metaDecorItemDesc: string; metaDecorHubDesc: string; metaCollectionTitle: string; metaCollectionDesc: string;
   /** Redesign A (Tín duyệt mockup 2026-12-03): dải promo mỏng
    *  trên header, ô tìm kiếm header, nhãn + mô tả drawer. Optional
@@ -294,7 +294,7 @@ const PUB_DICT_BASE: Record<"vi" | "en", PubDict> = {
     boostDesc: "Boost được áp thẳng vào server Discord của bạn qua link invite bạn cung cấp khi đặt hàng. Mỗi token tương ứng 2 boost; gói được giao sau khi thanh toán được xác nhận.",
     variantsSelling: "{n} gói đang bán", boostTermLine: "{boosts} boost · hạn {months} tháng", inCollection: "Thuộc bộ sưu tập", perkFast: "Giao hàng nhanh sau khi thanh toán được xác nhận", perkDirect: "Thanh toán trực tiếp từng đơn — QR thanh toán hoặc USDT, không ví, không số dư", perkSupport: "Hỗ trợ 24/7 trong server Discord của shop",
     backAllCollections: "Tất cả bộ sưu tập", colMetaLine: "{n} món đang bán — bấm vào món để xem chi tiết và giá từng gói.", viewDetails: "Xem chi tiết", coverProSub: "Pro · Full tính năng",
-    loginChoose: "Chọn cách đăng nhập để vào tài khoản của bạn.", loginGoogle: "Đăng nhập bằng Google", loginGooglePending: "Sắp mở — đang chờ cấu hình.", loginGoogleNotCfg: "Google chưa được cấu hình — shop sẽ mở sớm.",
+    loginChoose: "Chọn cách đăng nhập để vào tài khoản của bạn.",
     loginAgreeFull: "Bằng việc tiếp tục, bạn đồng ý với {terms} và {privacy} của shop.", termsUse: "Điều khoản sử dụng", privacyPolicy: "Chính sách quyền riêng tư", backHomePage: "Về trang chủ",
     metaNotFoundProduct: "Không tìm thấy sản phẩm", metaNotFoundCollection: "Không tìm thấy bộ sưu tập",
     metaProductDesc: "Mua {name} tại {shop}: giao hàng nhanh, giá rẻ và hỗ trợ 24/7. Thanh toán trực tiếp qua QR thanh toán hoặc USDT.",
@@ -442,7 +442,7 @@ const PUB_DICT_BASE: Record<"vi" | "en", PubDict> = {
     boostDesc: "Boosts are applied directly to your Discord server via the invite link you provide when ordering. Each token equals 2 boosts; the package is delivered after your payment is confirmed.",
     variantsSelling: "{n} plans on sale", boostTermLine: "{boosts} boosts · {months}-month term", inCollection: "From the collection", perkFast: "Fast delivery after payment is confirmed", perkDirect: "Direct per-order payment — QR payment or USDT, no wallet, no balance", perkSupport: "24/7 support in the shop's Discord server",
     backAllCollections: "All collections", colMetaLine: "{n} items on sale — tap an item to see details and per-plan prices.", viewDetails: "View details", coverProSub: "Pro · Full features",
-    loginChoose: "Choose a sign-in method to access your account.", loginGoogle: "Log in with Google", loginGooglePending: "Coming soon — awaiting setup.", loginGoogleNotCfg: "Google isn't configured yet — the shop will open it soon.",
+    loginChoose: "Choose a sign-in method to access your account.",
     loginAgreeFull: "By continuing, you agree to the shop's {terms} and {privacy}.", termsUse: "Terms of Use", privacyPolicy: "Privacy Policy", backHomePage: "Back to homepage",
     metaNotFoundProduct: "Product not found", metaNotFoundCollection: "Collection not found",
     metaProductDesc: "Buy {name} at {shop}: fast delivery, low prices and 24/7 support. Pay directly via QR payment or USDT.",

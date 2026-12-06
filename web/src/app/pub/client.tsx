@@ -103,8 +103,6 @@ export default function PubHome({ data }: { data: PubHomeData }) {
       {loginOpen && (
         <LoginPopup
           surface="user"
-          googleConfigured={data.googleConfigured}
-          googlePending={data.googlePending}
           onClose={() => setLoginOpen(false)}
           lang={lang}
         />
@@ -355,9 +353,6 @@ function PubHomeInner({ data, lang, currency, onLangChange, onCurrencyChange, fi
       <PubHeader
         shopName={data.shopName}
         viewer={data.viewer}
-        googleConfigured={data.googleConfigured}
-        googlePending={data.googlePending}
-        autoLogin={data.autoLogin}
         inviteHref={data.inviteHref}
         seasonalTheme={data.seasonalTheme}
         lang={lang}

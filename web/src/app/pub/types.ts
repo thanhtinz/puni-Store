@@ -73,13 +73,6 @@ export type PubHomeData = {
    *  thay nút Đăng nhập — Tín bắt 2026-12-01 20:34); null khi
    *  chưa đăng nhập. */
   viewer: { name: string; avatarUrl?: string | null; rankName?: string | null } | null;
-  /** OAuth Google đã cấu hình đủ chưa (nút Google trong popup
-   *  đăng nhập bật/tắt theo đây). */
-  googleConfigured: boolean;
-  /** Tự mở popup đăng nhập khi tải trang (vd quay lại từ nút
-   *  Google lúc chưa cấu hình: ?login=google_pending). */
-  autoLogin: boolean;
-  googlePending: boolean;
   /** Email hỗ trợ chính thức (Setting support_email) — hiện ở
    *  footer trang chủ dạng mailto. */
   supportEmail: string;

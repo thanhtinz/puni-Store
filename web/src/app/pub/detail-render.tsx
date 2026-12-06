@@ -15,7 +15,6 @@ import {
 import { getShopCardStats, listShopCatalog } from "@/lib/shop-catalog";
 import { listPuniBoostPackages } from "@/lib/puni-boost";
 import { getWebDecorProduct, listWebDecorCollections, listWebDecorProducts } from "@/lib/puni-decor-web";
-import { getSocialConfig } from "@/lib/social-login";
 import { PubCover, ISparkles } from "./icons";
 import type { PubCoverKind } from "./types";
 import { type DetailVariant, type PubReviewFormData } from "./detail-client";
@@ -402,13 +401,11 @@ async function DetailView({ slug, sp }: { slug: string; sp: { pkg?: string } }) 
   const t = PUB_DICT[lang];
   const r = await localizeResolved(r0, lang);
 
-  const [site, viewer, googleCfg] = await Promise.all([
+  const [site, viewer] = await Promise.all([
     safe(() => getSettings(), null),
     getPubViewer(),
-    safe(() => getSocialConfig("google"), null),
   ]);
   const shopName = site?.site_name?.trim() || (await safe(() => getBotDisplayName(), "Puni Store"));
-  const googleConfigured = !!googleCfg?.configured;
   const viewerId = await safe(() => getPubViewerId(), null);
 
   if (r.kind === "decorHub") {
@@ -432,7 +429,7 @@ async function DetailView({ slug, sp }: { slug: string; sp: { pkg?: string } }) 
       }
     })();
     return (
-      <DetailShell shopName={shopName} viewer={viewer} googleConfigured={googleConfigured}>
+      <DetailShell shopName={shopName} viewer={viewer}>
         {/* Breadcrumb của TRANG DANH SÁCH BỘ SƯU TẬP — nhà
             canonical /discord/bosuutap (Tín chốt 2026-12-03
             17:09): Trang chủ › Discord › Bộ sưu tập. */}
@@ -470,7 +467,7 @@ async function DetailView({ slug, sp }: { slug: string; sp: { pkg?: string } }) 
           exploreShort={t.exploreShort}
           stat={hubCardStats?.decor ?? null}
         />
-        <ReviewsSection list={reviews} sub={t.reviewsSharedDecor} dict={t} lang={lang} form={await pubGeneralReviewForm(viewerId)} googleConfigured={googleConfigured} />
+        <ReviewsSection list={reviews} sub={t.reviewsSharedDecor} dict={t} lang={lang} form={await pubGeneralReviewForm(viewerId)} />
       </DetailShell>
     );
   }
@@ -495,7 +492,7 @@ async function DetailView({ slug, sp }: { slug: string; sp: { pkg?: string } }) 
     const boostReviews = await safe(() => listPuniBoostFeedback(20), null);
     const hubCardStats = await safe(() => getPuniCardStats(), null);
     return (
-      <DetailShell shopName={shopName} viewer={viewer} googleConfigured={googleConfigured}>
+      <DetailShell shopName={shopName} viewer={viewer}>
         <RecordView
           vkey="boost-hub"
           title="Boost Discord"
@@ -529,7 +526,6 @@ async function DetailView({ slug, sp }: { slug: string; sp: { pkg?: string } }) 
           lang={lang}
           sub={t.reviewsForBoost}
           form={await pubBoostReviewForm(viewerId)}
-          googleConfigured={googleConfigured}
         />
       </DetailShell>
     );
@@ -599,7 +595,7 @@ async function DetailView({ slug, sp }: { slug: string; sp: { pkg?: string } }) 
    * nằm trong .kk-drate của DetailInteractive). */
 
   return (
-    <DetailShell shopName={shopName} viewer={viewer} googleConfigured={googleConfigured}>
+    <DetailShell shopName={shopName} viewer={viewer}>
       {/* Ghi nhận ĐÃ XEM phía khách (mục "Sản phẩm đã xem" ở
           trang chủ — Tín lệnh 2026-12-04 14:18). */}
       <RecordView
@@ -735,7 +731,6 @@ async function DetailView({ slug, sp }: { slug: string; sp: { pkg?: string } }) 
           : r.kind === "decor"
             ? await pubGeneralReviewForm(viewerId)
             : null}
-        googleConfigured={googleConfigured}
       />
     </DetailShell>
   );
