@@ -181,25 +181,8 @@ export interface FlashBoardProductData {
   percent: number;
   /** Lượt sale còn lại; null = không giới hạn. */
   remaining: number | null;
-  /** ICON sản phẩm (logo vuông, lùi về ảnh bìa) dạng URL https
-   *  tuyệt đối cho thumbnail của section V2 trên board; null =
-   *  sản phẩm chưa có ảnh (section hiện không thumbnail). */
-  iconUrl: string | null;
-}
-
-/** Origin công khai của web — ảnh sản phẩm admin tải lên được
- *  lưu dạng đường dẫn tương đối, Discord chỉ hiện ảnh từ URL
- *  https tuyệt đối (cùng cách phía web absolutize cho tin đăng
- *  giá). URL lạ/không hợp lệ -> null (bỏ vị trí ảnh đó). */
-export const WEB_PUBLIC_ORIGIN = "https://punistore.com";
-
-export function absolutizeWebImageUrl(u: string | null | undefined): string | null {
-  if (!u) return null;
-  const s = u.trim();
-  if (!s) return null;
-  if (s.startsWith("/")) return `${WEB_PUBLIC_ORIGIN}${s}`;
-  if (/^https:\/\/[^\s"'<>]+$/i.test(s) && s.length <= 1000) return s;
-  return null;
+  // Board KHÔNG mang ảnh sản phẩm (Tín lệnh 21:00: bỏ cái ảnh
+  // đi) — dữ kiện board chỉ còn chữ + giá + lượt.
 }
 
 export interface FlashBoardData {
@@ -232,11 +215,11 @@ export async function fetchFlashBoardData(): Promise<FlashBoardData | null> {
       (saleRow.rows as { startsAt: Date | string }[])[0]?.startsAt ?? deal.endsAt,
     );
     const prods = await p.query(
-      `SELECT pr.id, pr.name, pr."logoUrl", pr."imageUrl", MIN(v.price)::int AS "minPrice"
+      `SELECT pr.id, pr.name, MIN(v.price)::int AS "minPrice"
        FROM "PremiumProduct" pr
        JOIN "PremiumVariant" v ON v."productId" = pr.id AND v.active = true
        WHERE pr.active = true AND pr."providerId" IS NULL
-       GROUP BY pr.id, pr.name, pr."logoUrl", pr."imageUrl", pr.sort
+       GROUP BY pr.id, pr.name, pr.sort
        ORDER BY pr.sort ASC, pr.id ASC
        LIMIT 200`,
     );
@@ -244,8 +227,6 @@ export async function fetchFlashBoardData(): Promise<FlashBoardData | null> {
     for (const r of prods.rows as {
       id: number;
       name: string;
-      logoUrl: string | null;
-      imageUrl: string | null;
       minPrice: number;
     }[]) {
       const pid = Number(r.id);
@@ -260,7 +241,6 @@ export async function fetchFlashBoardData(): Promise<FlashBoardData | null> {
         salePrice: applyFlashAmount(base, pct),
         percent: pct,
         remaining: flashRemainingWithUsage(deal, pid, usage),
-        iconUrl: absolutizeWebImageUrl(r.logoUrl || r.imageUrl),
       });
       if (products.length >= FLASH_BOARD_MAX_PRODUCTS) break;
     }

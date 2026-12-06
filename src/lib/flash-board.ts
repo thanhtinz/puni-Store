@@ -20,9 +20,7 @@ import {
   ContainerBuilder,
   EmbedBuilder,
   MessageFlags,
-  SectionBuilder,
   TextDisplayBuilder,
-  ThumbnailBuilder,
   type ButtonInteraction,
   type Client,
   type TextChannel,
@@ -161,38 +159,27 @@ export async function syncFlashBoard(deps: FlashBoardDeps): Promise<FlashBoardSy
 }
 
 /** Lắp tin Components V2 từ view thuần — ĐÚNG khuôn mẫu đăng
- *  giá Tín gửi (xem buildPricePostComponents): Container(accent
- *  tím thương hiệu) [ TextDisplay tiêu đề -> thân (khi có) ->
- *  từng Section sản phẩm (TextDisplay tên + TextDisplay giá,
- *  thumbnail = ICON sản phẩm; thiếu icon -> 2 TextDisplay
- *  thường) -> ghi chú cắt bớt (khi có) -> TextDisplay trạng
- *  thái/thời gian -> subtext cuối container ] + các ActionRow
- *  NGOÀI container (1 nút/sản phẩm, icon giỏ hàng như nút "Mua
- *  Hàng" của mẫu). Số component đã được kẹp ở lõi thuần. */
+ *  giá Tín gửi + 3 chỉnh của Tín 21:00: Container(accent tím
+ *  thương hiệu) [ TextDisplay tiêu đề -> thân (khi có) -> từng
+ *  sản phẩm 2 TextDisplay (tên + dòng giá khuôn mẫu) — KHÔNG
+ *  Section, KHÔNG Thumbnail/ảnh sản phẩm -> ghi chú cắt bớt
+ *  (khi có) -> TextDisplay trạng thái/thời gian -> subtext ->
+ *  các ActionRow NẰM TRONG container ở cuối (1 nút/sản phẩm,
+ *  icon giỏ hàng như nút "Mua Hàng" của mẫu) ]. Tin chỉ gồm
+ *  đúng 1 container. Số component đã được kẹp ở lõi thuần. */
 export function buildFlashBoardComponents(
   view: FlashBoardView,
-): [ContainerBuilder, ...ActionRowBuilder<ButtonBuilder>[]] {
+): [ContainerBuilder] {
   const container = new ContainerBuilder().setAccentColor(view.accentColor);
   container.addTextDisplayComponents(new TextDisplayBuilder().setContent(view.headerText));
   if (view.bodyText) {
     container.addTextDisplayComponents(new TextDisplayBuilder().setContent(view.bodyText));
   }
   for (const p of view.products) {
-    if (p.iconUrl) {
-      container.addSectionComponents(
-        new SectionBuilder()
-          .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(p.nameText),
-            new TextDisplayBuilder().setContent(p.priceText),
-          )
-          .setThumbnailAccessory(new ThumbnailBuilder().setURL(p.iconUrl)),
-      );
-    } else {
-      container.addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(p.nameText),
-        new TextDisplayBuilder().setContent(p.priceText),
-      );
-    }
+    container.addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(p.nameText),
+      new TextDisplayBuilder().setContent(p.priceText),
+    );
   }
   if (view.noteText) {
     container.addTextDisplayComponents(new TextDisplayBuilder().setContent(view.noteText));
@@ -201,18 +188,20 @@ export function buildFlashBoardComponents(
     new TextDisplayBuilder().setContent(view.statusText),
     new TextDisplayBuilder().setContent(`-# ${view.footerText}`),
   );
-  const rows = view.buttonRows.map((row) =>
-    new ActionRowBuilder<ButtonBuilder>().addComponents(
-      row.map((b) =>
-        new ButtonBuilder()
-          .setCustomId(b.customId)
-          .setLabel(b.label)
-          .setEmoji(b.emoji)
-          .setStyle(ButtonStyle.Success),
+  for (const row of view.buttonRows) {
+    container.addActionRowComponents(
+      new ActionRowBuilder<ButtonBuilder>().addComponents(
+        row.map((b) =>
+          new ButtonBuilder()
+            .setCustomId(b.customId)
+            .setLabel(b.label)
+            .setEmoji(b.emoji)
+            .setStyle(ButtonStyle.Success),
+        ),
       ),
-    ),
-  );
-  return [container, ...rows];
+    );
+  }
+  return [container];
 }
 
 /** Adapter discord.js thật cho deps ở trên. */

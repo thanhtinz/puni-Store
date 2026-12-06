@@ -1,13 +1,20 @@
 // Lõi THUẦN của BOARD FLASH SALE trên Discord (Tín lệnh
-// 2026-12-05 19:36 EST + bắt lỗi 20:50 cùng ngày: board phải là
-// COMPONENTS V2 đúng khuôn mẫu đăng giá Tín đã gửi — KHÔNG dùng
-// embed cổ điển): 1 Container dải nhấn tím thương hiệu chứa các
-// Section sản phẩm (tên + giá, thumbnail = ICON sản phẩm), khối
-// trạng thái/thời gian, dòng subtext cuối container; các hàng
-// nút bấm NGOÀI container — mỗi sản phẩm 1 nút (icon giỏ hàng
-// như nút "Mua Hàng" của mẫu) bấm là MỞ TICKET MUA HÀNG với sản
-// phẩm chọn sẵn (luồng mua Discord hiện hành). Mọi câu chữ phía
-// khách KHÔNG còn từ "stock"/"pick" của board cũ.
+// 2026-12-05 19:36 EST + bắt lỗi 20:50 + chỉnh 21:00 cùng ngày:
+// board phải là COMPONENTS V2 đúng khuôn mẫu đăng giá Tín đã
+// gửi — KHÔNG dùng embed cổ điển): 1 Container dải nhấn tím
+// thương hiệu chứa lần lượt: tiêu đề, từng sản phẩm (tên +
+// dòng giá ĐÚNG khuôn dòng giá của mẫu đăng giá: "• Giá :
+// `giá sale` · Flash −N% (gốc ~~giá gốc~~)"), khối trạng thái/
+// thời gian và các HÀNG NÚT NẰM TRONG container ở cuối — mỗi
+// sản phẩm 1 nút (icon giỏ hàng 🛒 như nút "Mua Hàng" của mẫu)
+// bấm là MỞ TICKET MUA HÀNG với sản phẩm chọn sẵn (luồng mua
+// Discord hiện hành). Board KHÔNG dùng ảnh/thumbnail sản phẩm
+// (Tín lệnh 21:00: bỏ cái ảnh đi). Bộ icon theo dòng lấy ĐÚNG
+// từ mẫu đăng giá đang chạy (lib/price-post-core): ⚡ cho dòng
+// flash/giảm (như dòng note "⚡ FLASH SALE … — giảm N%" của
+// mẫu), 🛒 trên nút mua (PRICE_POST_BUTTON_EMOJI), bullet "•"
+// + giá trong backtick cho dòng giá. Mọi câu chữ phía khách
+// KHÔNG còn từ "stock"/"pick" của board cũ.
 // File này không chạm DB/Discord: dựng dữ liệu hiển thị + vân
 // tay + parse custom_id nút; phần đồng bộ/poller/handler nằm ở
 // lib/flash-board, phần đọc DB web nằm ở lib/web-catalog.
@@ -59,16 +66,13 @@ export interface FlashBoardButton {
 
 export interface FlashBoardProductView {
   productId: number;
-  /** TextDisplay tên sản phẩm trong section (khối đầu của section
-   *  như mẫu đăng giá: tên riêng, giá riêng). */
+  /** TextDisplay tên sản phẩm (tên riêng một khối, giá riêng một
+   *  khối — như khối đầu của mẫu đăng giá). */
   nameText: string;
-  /** TextDisplay giá trong section: giá gốc gạch -> giá sale +
-   *  % giảm, kèm dòng "Còn X lượt" khi sản phẩm có giới hạn. */
+  /** TextDisplay giá: dòng giá ĐÚNG khuôn mẫu đăng giá
+   *  ("• Giá : `giá sale` · Flash −N% (gốc ~~giá gốc~~)"), kèm
+   *  dòng "Còn X lượt" khi sản phẩm có giới hạn. */
   priceText: string;
-  /** ICON sản phẩm cho thumbnail của section; null = section
-   *  không có thumbnail (2 TextDisplay thường, như mẫu đăng giá
-   *  khi sản phẩm thiếu icon). */
-  iconUrl: string | null;
 }
 
 export interface FlashBoardView {
@@ -88,8 +92,9 @@ export interface FlashBoardView {
   statusText: string;
   /** Dòng subtext cuối container (render dạng "-# …"). */
   footerText: string;
-  /** Các hàng nút NGOÀI container; rỗng = board không bấm được
-   *  (đợt đã kết thúc). */
+  /** Các hàng nút NẰM TRONG container (ở cuối container, như
+   *  Tín chốt 21:00 "đưa nút vào embed"); rỗng = board không
+   *  bấm được (đợt đã kết thúc). */
   buttonRows: FlashBoardButton[][];
   ended: boolean;
 }
@@ -109,26 +114,32 @@ export function parseFlashBuyCustomId(customId: string): number | null {
 }
 
 function productView(p: FlashBoardProductData): FlashBoardProductView {
+  // Dòng giá ĐÚNG khuôn mẫu đăng giá: bullet "•" + nhãn + giá
+  // trong backtick như dòng "• <gói> : `giá`" của mẫu, và phần
+  // flash theo đúng template dòng giá flash của mẫu ở
+  // applyFlashToPricePostPayload ("<giá sale> · Flash −N%
+  // (gốc <giá gốc>)") — ở board giá gốc thêm gạch ngang theo
+  // chốt "giá gốc gạch -> giá sale".
   const price =
-    `Giá gốc: ~~${formatVnd(p.basePrice)}~~ → **Giá sale: ${formatVnd(p.salePrice)}** (giảm ${p.percent}%)`;
+    `• Giá : \`${formatVnd(p.salePrice)}\` · Flash −${p.percent}% (gốc ~~${formatVnd(p.basePrice)}~~)`;
   return {
     productId: p.productId,
     nameText: `**${p.name}**`.slice(0, 250),
     priceText: (p.remaining != null ? `${price}\nCòn **${p.remaining}** lượt sale` : price).slice(0, 1500),
-    iconUrl: p.iconUrl ?? null,
   };
 }
 
-/** Số component V2 mà 1 sản phẩm chiếm trên board: có icon ->
- *  Section(1) + 2 TextDisplay + Thumbnail(1) = 4; không icon ->
- *  2 TextDisplay = 2. Nút bấm tính riêng ở tầng dựng view. */
+/** Số component V2 mà 1 sản phẩm chiếm trong container: 2
+ *  TextDisplay (tên + giá) = 2. Board không còn Section/
+ *  Thumbnail (Tín bỏ ảnh). Nút bấm tính riêng ở tầng dựng view. */
 function productComponentCost(p: FlashBoardProductView): number {
-  return p.iconUrl ? 4 : 2;
+  void p;
+  return 2;
 }
 
 /** Tổng số component V2 của 1 view board (đếm đúng cấu trúc
  *  buildFlashBoardComponents dựng: container + mọi khối lồng
- *  trong + các hàng nút ngoài container). */
+ *  trong container, KỂ CẢ các hàng nút trong container). */
 export function flashBoardComponentCount(view: FlashBoardView): number {
   let n = 1; // container
   n += 1; // headerText
@@ -148,17 +159,19 @@ function statusTextFor(sale: {
 }, statusLabel: string): string {
   return [
     `**Trạng thái:** ${statusLabel}`,
-    `**Giảm:** ${sale.percent}%`,
+    // ⚡ là icon của dòng flash/giảm trong mẫu đăng giá (dòng
+    // note "⚡ FLASH SALE … — giảm N%, đến …" của mẫu).
+    `⚡ **Giảm:** ${sale.percent}%`,
     `**Thời gian:**\nTừ ${formatVnDateTime(sale.startsAt)}\nTới ${formatVnDateTime(sale.endsAt)}`,
   ].join("\n");
 }
 
 /** Dựng view board V2 cho đợt ĐANG chạy theo ĐÚNG khuôn mẫu
  *  đăng giá: container accent tím thương hiệu, mở đầu bằng
- *  TextDisplay tiêu đề, mỗi sản phẩm 1 Section (tên + giá,
- *  thumbnail = icon sản phẩm; thiếu icon thì 2 TextDisplay
- *  thường), khối trạng thái/thời gian, subtext cuối container,
- *  hàng nút ngoài container (1 nút/sản phẩm, icon giỏ hàng).
+ *  TextDisplay tiêu đề, mỗi sản phẩm 2 TextDisplay (tên + dòng
+ *  giá khuôn mẫu, KHÔNG ảnh/thumbnail), khối trạng thái/thời
+ *  gian, subtext cuối container, các hàng nút NẰM TRONG
+ *  container ở cuối (1 nút/sản phẩm, icon giỏ hàng như mẫu).
  *  Danh sách sản phẩm bị kẹp trong ngân sách component + text
  *  của Discord: sản phẩm vượt ngân sách bị cắt và board ghi chú
  *  số sản phẩm còn lại + link trang flash-sale (nút cũng chỉ
@@ -166,7 +179,7 @@ function statusTextFor(sale: {
 export function buildFlashBoardView(data: FlashBoardData): FlashBoardView {
   const headerText = `## ⚡ FLASH SALE — ${data.name}`.slice(0, 250);
   const statusText = statusTextFor(data, "Đang diễn ra");
-  const footerText = `Flash Sale #${data.saleId} · Bấm nút của sản phẩm bên dưới để mở ticket mua hàng ngay`;
+  const footerText = `Flash Sale #${data.saleId} · Bấm nút của sản phẩm để mở ticket mua hàng ngay`;
   const bodyText = data.products.length
     ? ""
     : "Đợt sale đang chạy — bấm nút của sản phẩm bên dưới để mở ticket mua hàng.";

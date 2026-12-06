@@ -91,8 +91,8 @@ async function main(): Promise<void> {
     startsAt: new Date("2026-12-05T00:00:00Z"),
     endsAt: new Date("2026-12-06T16:00:00Z"),
     products: [
-      { productId: 12, name: "CapCut Pro", basePrice: 100_000, salePrice: 80_000, percent: 20, remaining: 3, iconUrl: "https://punistore.com/media/capcut.png" },
-      { productId: 34, name: "YouTube Premium", basePrice: 30_000, salePrice: 24_000, percent: 20, remaining: null, iconUrl: null },
+      { productId: 12, name: "CapCut Pro", basePrice: 100_000, salePrice: 80_000, percent: 20, remaining: 3 },
+      { productId: 34, name: "YouTube Premium", basePrice: 30_000, salePrice: 24_000, percent: 20, remaining: null },
     ],
   };
   const boardView = boardCore.buildFlashBoardView(boardData);
@@ -106,14 +106,16 @@ async function main(): Promise<void> {
   assert.strictEqual(boardView.products.length, 2);
   const capcut = boardView.products[0];
   assert.ok(capcut.nameText.includes("CapCut Pro"));
-  assert.ok(capcut.priceText.includes("80.000đ"), "dòng giá sale có giá đã giảm");
+  assert.ok(capcut.priceText.startsWith("• Giá : "), "dòng giá mở đầu bullet + nhãn như dòng giá của mẫu đăng giá");
+  assert.ok(capcut.priceText.includes("`80.000đ`"), "giá sale nằm trong backtick như mẫu");
+  assert.ok(capcut.priceText.includes("Flash −20%"), "dòng giá có nhãn Flash −N% như template flash của mẫu");
   assert.ok(capcut.priceText.includes("~~100.000đ~~"), "dòng giá giữ giá gốc gạch ngang");
   assert.ok(capcut.priceText.includes("Còn **3** lượt sale"), "sản phẩm có giới hạn hiện 'Còn X lượt'");
-  assert.strictEqual(capcut.iconUrl, "https://punistore.com/media/capcut.png", "icon sản phẩm đi vào section thumbnail");
+  assert.ok(!("iconUrl" in capcut), "board KHÔNG còn dữ kiện ảnh/thumbnail (Tín bỏ ảnh)");
   const yt = boardView.products[1];
   assert.ok(!yt.priceText.includes("lượt"), "sản phẩm KHÔNG giới hạn không hiện dòng lượt");
-  assert.strictEqual(yt.iconUrl, null, "sản phẩm chưa có ảnh -> section không thumbnail");
   assert.ok(boardView.statusText.includes("**Trạng thái:** Đang diễn ra"), "khối trạng thái hiện Đang diễn ra");
+  assert.ok(boardView.statusText.includes("⚡ **Giảm:** 20%"), "dòng Giảm mang icon ⚡ như dòng flash của mẫu đăng giá");
   assert.ok(boardView.statusText.includes("**Thời gian:**"), "có dòng Thời gian");
   assert.deepStrictEqual(
     boardView.buttonRows.flat().map((b) => b.customId),
@@ -139,7 +141,7 @@ async function main(): Promise<void> {
   assert.strictEqual(ended.buttonRows.length, 0, "board kết thúc không còn nút");
   assert.strictEqual(ended.products.length, 0, "board kết thúc không còn section sản phẩm");
   assert.ok(!JSON.stringify(ended).toLowerCase().includes("stock"), "board kết thúc cũng sạch chữ 'stock'");
-  // Trần component: 25 sản phẩm có icon -> board cắt bớt + ghi chú, tổng vẫn <= 40
+  // Trần component: 25 sản phẩm -> board cắt bớt + ghi chú, tổng vẫn <= 40
   const manyData = {
     ...boardData,
     products: Array.from({ length: 25 }, (_, i) => ({
@@ -149,7 +151,6 @@ async function main(): Promise<void> {
       salePrice: 80_000,
       percent: 20,
       remaining: null,
-      iconUrl: "https://punistore.com/media/x.png",
     })),
   };
   const manyView = boardCore.buildFlashBoardView(manyData);
@@ -161,17 +162,24 @@ async function main(): Promise<void> {
     manyView.products.length,
     "nút chỉ dựng cho sản phẩm còn hiển thị",
   );
-  console.log("PASS flash-board-core: khuôn Components V2 như mẫu đăng giá, sạch chữ stock/pick, nút flash:buy + icon giỏ, 'Còn X lượt' đúng luật, vân tay nhạy lượt, trần component V2");
+  console.log("PASS flash-board-core: khuôn Components V2 như mẫu đăng giá (dòng giá bullet + backtick, ⚡ dòng giảm, nút trong container), sạch chữ stock/pick, nút flash:buy + icon giỏ, 'Còn X lượt' đúng luật, vân tay nhạy lượt, trần component V2");
 
-  // --- (4b) payload discord.js của board: container V2 + section/thumbnail + nút, KHÔNG embed ---
+  // --- (4b) payload discord.js của board: ĐÚNG 1 container V2, nút TRONG container, KHÔNG section/thumbnail/embed ---
   const boardLib = await import("../src/lib/flash-board");
-  const payloadJson = JSON.stringify(boardLib.buildFlashBoardComponents(boardView).map((c: any) => c.toJSON()));
-  assert.ok(payloadJson.includes('"type":17'), "payload có Container (type 17)");
-  assert.ok(payloadJson.includes('"type":9'), "payload có Section (type 9)");
-  assert.ok(payloadJson.includes('"type":11'), "payload có Thumbnail icon sản phẩm (type 11)");
-  assert.ok(payloadJson.includes("flash:buy:12"), "payload có nút flash:buy:12");
+  const boardComponents = boardLib.buildFlashBoardComponents(boardView);
+  assert.strictEqual(boardComponents.length, 1, "tin board chỉ gồm đúng 1 container (nút đã vào trong)");
+  const containerJson = boardComponents[0].toJSON() as any;
+  assert.strictEqual(containerJson.type, 17, "component đầu là Container (type 17)");
+  const payloadJson = JSON.stringify(containerJson);
+  assert.ok(!payloadJson.includes('"type":9'), "payload KHÔNG còn Section (type 9)");
+  assert.ok(!payloadJson.includes('"type":11'), "payload KHÔNG còn Thumbnail/ảnh (type 11)");
+  const innerRows = (containerJson.components as any[]).filter((x) => x.type === 1);
+  assert.ok(innerRows.length >= 1, "container chứa ActionRow nút bên trong");
+  const innerCustomIds = innerRows.flatMap((r: any) => (r.components as any[]).map((b: any) => b.custom_id));
+  assert.ok(innerCustomIds.includes("flash:buy:12"), "nút flash:buy:12 nằm TRONG container");
+  assert.ok(innerCustomIds.includes("flash:buy:34"), "nút flash:buy:34 nằm TRONG container");
   assert.ok(!payloadJson.toLowerCase().includes("stock"), "payload sạch chữ 'stock'");
-  console.log("PASS flash-board: payload Components V2 (container/section/thumbnail), không embed cổ điển");
+  console.log("PASS flash-board: payload Components V2 — 1 container, nút trong container, không section/thumbnail/embed");
 
   // --- (5) đồng bộ board qua deps giả: đăng -> giữ nguyên -> sửa khi lượt đổi -> khép khi hết đợt ---
   const board = await import("../src/lib/flash-board");
