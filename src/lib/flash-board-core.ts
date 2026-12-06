@@ -3,7 +3,7 @@
 // board phải là COMPONENTS V2 đúng khuôn mẫu đăng giá Tín đã
 // gửi — KHÔNG dùng embed cổ điển): 1 Container dải nhấn tím
 // thương hiệu chứa lần lượt: tiêu đề, từng sản phẩm (tên +
-// dòng giá ĐÚNG khuôn dòng giá của mẫu đăng giá: "• Giá :
+// dòng giá ĐÚNG khuôn dòng giá của mẫu đăng giá: "<Arrow2> Giá :
 // `giá sale` · Flash −N% (gốc ~~giá gốc~~)"), khối trạng thái/
 // thời gian và các HÀNG NÚT NẰM TRONG container ở cuối — mỗi
 // sản phẩm 1 nút bấm là MỞ TICKET MUA HÀNG với sản phẩm chọn
@@ -14,12 +14,14 @@
 // nút "Mua Hàng" một CUSTOM emoji giỏ hàng (line-art) — KHÔNG
 // phải emoji unicode 🛒; đợt đăng giá đã thay nó bằng 🛒
 // (PRICE_POST_BUTTON_EMOJI) nên icon gốc bị rơi từ đợt đó.
-// Board dùng lại đúng bộ icon của chính shop: custom emoji
-// "muahang" của guild — icon trên nút "Mua hàng" của panel
-// ticket (mẫu Discohook Tín gửi, đang live) — xem hằng số
-// FLASH_BOARD_BUTTON_EMOJI bên dưới. ⚡ cho dòng flash/giảm
-// lấy từ dòng note "⚡ FLASH SALE … — giảm N%" của tin đăng
-// giá đang chạy; bullet "•" + giá trong backtick cho dòng giá.
+// Board từng dùng lại custom emoji "muahang" của guild trên
+// nút mua (icon nút "Mua hàng" của panel ticket) — tới lệnh
+// Tín 23:20 EST 2026-12-05 thì nút mua của board đổi sang
+// custom emoji animeahhhhh (xem FLASH_BOARD_BUTTON_EMOJI).
+// Ký tự ⚡ (vốn lấy từ dòng note flash của tin đăng giá) đã
+// bị Tín lệnh BỎ HẲN khỏi toàn bộ board ở cùng lượt 23:20 —
+// board không còn ⚡ ở bất kỳ dòng nào; giá nằm trong
+// backtick cho dòng giá như mẫu đăng giá.
 // (Icon logo đứng trước tên sản phẩm trong mẫu TSM là custom
 // emoji logo RIÊNG từng sản phẩm của server đó; guild Puni
 // mới có emoji logo "Ytb" cho YouTube Premium, chưa có cho
@@ -30,6 +32,11 @@
 // dòng chỉ hướng bấm nút mở ticket dưới cuối board (đúng
 // vai "➜" chỉ hướng mà panel ticket của hệ đang dùng) —
 // xem các hằng số FLASH_BOARD_*_EMOJI bên dưới.
+// CHỈNH TIẾP (Tín 23:20 EST 2026-12-05): Arrow2 THAY bullet
+// "•" ở đầu MỌI dòng giá của board; animeahhhhh RỜI cuối
+// tiêu đề xuống làm icon trên NÚT MUA của từng sản phẩm
+// (tiêu đề chỉ còn alert + butterfly); ⚡ bị gỡ hẳn (xem
+// đoạn ICON ở trên).
 // LUẬT BOARD (Tín chốt 22:02 EST 2026-12-05): TỐI ĐA 3 SẢN
 // PHẨM/BOARD — đợt nhiều hơn thì bot đăng THÊM board nối
 // tiếp trong cùng kênh, poller quản cả TẬP board của đợt.
@@ -86,39 +93,43 @@ export const FLASH_BOARD_MAX_PRODUCTS_PER_BOARD = 3;
 /** Màu dải nhấn (accent) của container V2 — CÙNG tím thương hiệu
  *  với tin đăng giá Components V2 (mẫu Tín gửi 2026-12-04). */
 export const FLASH_BOARD_ACCENT_COLOR = PRICE_POST_ACCENT_COLOR;
-/** Icon trên nút mua của board: CUSTOM emoji "muahang" của
- *  guild Puni Store (id 1573586806744555582) — chính icon trên
- *  nút "Mua hàng" của panel ticket đang live (bộ icon cũ của
- *  shop, mẫu Discohook Tín gửi). KHÔNG dùng emoji unicode 🛒:
- *  mẫu đăng giá Tín gửi dùng custom emoji giỏ hàng trên nút,
- *  và 🛒 chỉ là bản thay thế ở tin đăng giá. */
-export const FLASH_BOARD_BUTTON_EMOJI_ID = "1573586806744555582";
-export const FLASH_BOARD_BUTTON_EMOJI_NAME = "muahang";
-export const FLASH_BOARD_BUTTON_EMOJI: { id: string; name: string } = {
+/** Icon trên nút mua của board: CUSTOM emoji ĐỘNG
+ *  "animeahhhhh" của guild Puni Store (id 1543112081862172762)
+ *  — Tín chốt 23:20 EST 2026-12-05: icon anime ở các nút mua.
+ *  (Trước đó nút mang custom emoji "muahang" như nút Mua hàng
+ *  của panel ticket; panel ticket KHÔNG đổi — chỉ board.) */
+export const FLASH_BOARD_BUTTON_EMOJI_ID = "1543112081862172762";
+export const FLASH_BOARD_BUTTON_EMOJI_NAME = "animeahhhhh";
+export const FLASH_BOARD_BUTTON_EMOJI: { id: string; name: string; animated: boolean } = {
   id: FLASH_BOARD_BUTTON_EMOJI_ID,
   name: FLASH_BOARD_BUTTON_EMOJI_NAME,
+  animated: true,
 };
 
 /** 4 custom emoji Tín gửi TRỰC TIẾP 22:01 EST 2026-12-05 —
  *  chính là "mấy icon cũ" Tín nhắc: dùng dạng mention
  *  <name:id> / <a:name:id> trong TextDisplay như các bề mặt
- *  khác của hệ (panel ticket, giveaway). Vị trí trên board:
- *  alert thay ⚡ ở dòng tiêu đề FLASH SALE (dòng thông báo
- *  của board); butterfly + animeahhhhh là điểm nhấn trang
- *  trí cuối tiêu đề; Arrow2 đứng trước chỉ dẫn "Bấm nút
- *  của sản phẩm để mở ticket" ở dòng cuối board — vai chỉ
- *  hướng như dấu ➜ panel ticket đang dùng (dòng ghi chú
- *  "xem đầy đủ tại trang flash-sale" đã bị bỏ cùng cơ chế
- *  cắt board từ luật tối đa 3 sản phẩm/board). */
+ *  khác của hệ (panel ticket, giveaway). Vị trí trên board
+ *  (sau chỉnh Tín 23:20 EST 2026-12-05): alert ở dòng tiêu
+ *  đề FLASH SALE (dòng thông báo của board); butterfly là
+ *  điểm nhấn trang trí cuối tiêu đề; animeahhhhh là icon
+ *  trên NÚT MUA của từng sản phẩm (xem FLASH_BOARD_BUTTON_
+ *  EMOJI — cùng 1 emoji, dạng object cho nút); Arrow2 đứng
+ *  đầu MỌI dòng giá thay bullet "•" + đứng trước chỉ dẫn
+ *  "Bấm nút của sản phẩm để mở ticket" ở dòng cuối board —
+ *  vai chỉ hướng như dấu ➜ panel ticket đang dùng (dòng ghi
+ *  chú "xem đầy đủ tại trang flash-sale" đã bị bỏ cùng cơ
+ *  chế cắt board từ luật tối đa 3 sản phẩm/board). */
 export const FLASH_BOARD_ALERT_EMOJI = "<a:alert:1576736993482641551>";
 export const FLASH_BOARD_BUTTERFLY_EMOJI = "<a:butterfly:1576732181034836038>";
 export const FLASH_BOARD_ANIME_EMOJI = "<a:animeahhhhh:1543112081862172762>";
 export const FLASH_BOARD_ARROW_EMOJI = "<:Arrow2:1576737508845166638>";
 
-/** Dòng tiêu đề đầu board: alert (thay ⚡) + tên đợt + 2
- *  emoji trang trí butterfly/animeahhhhh ở cuối dòng. */
+/** Dòng tiêu đề đầu board: alert + tên đợt + emoji trang
+ *  trí butterfly ở cuối dòng. (animeahhhhh từng ở cuối tiêu
+ *  đề — Tín 23:20 EST 2026-12-05 chuyển nó xuống nút mua.) */
 export function flashBoardHeaderText(saleName: string): string {
-  return `## ${FLASH_BOARD_ALERT_EMOJI} FLASH SALE — ${saleName} ${FLASH_BOARD_BUTTERFLY_EMOJI} ${FLASH_BOARD_ANIME_EMOJI}`;
+  return `## ${FLASH_BOARD_ALERT_EMOJI} FLASH SALE — ${saleName} ${FLASH_BOARD_BUTTERFLY_EMOJI}`;
 }
 
 /** Số nút tối đa trên 1 hàng (giới hạn Discord). */
@@ -135,9 +146,9 @@ export const FLASH_BOARD_V2_TEXT_BUDGET = 3900;
 export interface FlashBoardButton {
   customId: string;
   label: string;
-  /** Custom emoji của guild (id + name) — xem
+  /** Custom emoji của guild (id + name + animated) — xem
    *  FLASH_BOARD_BUTTON_EMOJI. */
-  emoji: { id: string; name: string };
+  emoji: { id: string; name: string; animated?: boolean };
 }
 
 export interface FlashBoardProductView {
@@ -146,8 +157,9 @@ export interface FlashBoardProductView {
    *  khối — như khối đầu của mẫu đăng giá). */
   nameText: string;
   /** TextDisplay giá: dòng giá ĐÚNG khuôn mẫu đăng giá
-   *  ("• Giá : `giá sale` · Flash −N% (gốc ~~giá gốc~~)"), kèm
-   *  dòng "Còn X lượt" khi sản phẩm có giới hạn. */
+   *  ("<Arrow2> Giá : `giá sale` · Flash −N% (gốc ~~giá gốc~~)"
+   *  — Arrow2 thay bullet "•" theo lệnh Tín 23:20), kèm dòng
+   *  "Còn X lượt" khi sản phẩm có giới hạn. */
   priceText: string;
 }
 
@@ -155,8 +167,7 @@ export interface FlashBoardView {
   /** Màu accent của container V2. */
   accentColor: number;
   /** TextDisplay tiêu đề đầu container: alert + "FLASH
-   *  SALE — <tên đợt>" + butterfly/animeahhhhh (xem
-   *  flashBoardHeaderText). */
+   *  SALE — <tên đợt>" + butterfly (xem flashBoardHeaderText). */
   headerText: string;
   /** TextDisplay thân chính (chỉ có khi không có sản phẩm nào,
    *  hoặc ở board đã kết thúc); rỗng = bỏ khối. */
@@ -194,14 +205,16 @@ export function parseFlashBuyCustomId(customId: string): number | null {
 }
 
 function productView(p: FlashBoardProductData): FlashBoardProductView {
-  // Dòng giá ĐÚNG khuôn mẫu đăng giá: bullet "•" + nhãn + giá
-  // trong backtick như dòng "• <gói> : `giá`" của mẫu, và phần
-  // flash theo đúng template dòng giá flash của mẫu ở
-  // applyFlashToPricePostPayload ("<giá sale> · Flash −N%
-  // (gốc <giá gốc>)") — ở board giá gốc thêm gạch ngang theo
-  // chốt "giá gốc gạch -> giá sale".
+  // Dòng giá ĐÚNG khuôn mẫu đăng giá: nhãn + giá trong
+  // backtick như dòng giá của mẫu, và phần flash theo đúng
+  // template dòng giá flash của mẫu ở applyFlashToPricePost-
+  // Payload ("<giá sale> · Flash −N% (gốc <giá gốc>)") — ở
+  // board giá gốc thêm gạch ngang theo chốt "giá gốc gạch ->
+  // giá sale". Đầu dòng: custom emoji Arrow2 THAY bullet "•"
+  // (Tín chốt 23:20 EST 2026-12-05 — mũi tên tím thay cho
+  // mấy cái • giá).
   const price =
-    `• Giá : \`${formatVnd(p.salePrice)}\` · Flash −${p.percent}% (gốc ~~${formatVnd(p.basePrice)}~~)`;
+    `${FLASH_BOARD_ARROW_EMOJI} Giá : \`${formatVnd(p.salePrice)}\` · Flash −${p.percent}% (gốc ~~${formatVnd(p.basePrice)}~~)`;
   return {
     productId: p.productId,
     nameText: `**${p.name}**`.slice(0, 250),
@@ -239,20 +252,19 @@ function statusTextFor(sale: {
 }, statusLabel: string): string {
   return [
     `**Trạng thái:** ${statusLabel}`,
-    // ⚡ là icon của dòng flash/giảm trong mẫu đăng giá (dòng
-    // note "⚡ FLASH SALE … — giảm N%, đến …" của mẫu).
-    `⚡ **Giảm:** ${sale.percent}%`,
+    // Dòng Giảm KHÔNG còn ⚡ đầu dòng — Tín lệnh 23:20 EST
+    // 2026-12-05 bỏ hẳn sấm sét khỏi toàn bộ board.
+    `**Giảm:** ${sale.percent}%`,
     `**Thời gian:**\nTừ ${formatVnDateTime(sale.startsAt)}\nTới ${formatVnDateTime(sale.endsAt)}`,
   ].join("\n");
 }
 
 /** Dựng view cho MỘT board: container accent tím thương
- *  hiệu, TextDisplay tiêu đề (alert + tên đợt + butterfly/
- *  animeahhhhh), mỗi sản phẩm 2 TextDisplay (tên + dòng giá
- *  khuôn mẫu, KHÔNG ảnh/thumbnail), khối trạng thái/thời
- *  gian, subtext cuối container, hàng nút NẰM TRONG
- *  container ở cuối (1 nút/sản phẩm của board này, icon giỏ
- *  hàng như mẫu). */
+ *  hiệu, TextDisplay tiêu đề (alert + tên đợt + butterfly),
+ *  mỗi sản phẩm 2 TextDisplay (tên + dòng giá khuôn mẫu,
+ *  KHÔNG ảnh/thumbnail), khối trạng thái/thời gian, subtext
+ *  cuối container, hàng nút NẰM TRONG container ở cuối
+ *  (1 nút/sản phẩm của board này, icon animeahhhhh). */
 function buildSingleBoardView(
   data: FlashBoardData,
   chunk: FlashBoardProductData[],

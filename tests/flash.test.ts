@@ -104,17 +104,19 @@ async function main(): Promise<void> {
   // Khuôn V2 của mẫu đăng giá: accent tím thương hiệu dùng chung hằng số
   const pricePostCore = await import("../src/lib/price-post-core");
   assert.strictEqual(boardView.accentColor, pricePostCore.PRICE_POST_ACCENT_COLOR, "accent container = tím thương hiệu của mẫu đăng giá");
-  // 4 icon Tín gửi trực tiếp 22:01 EST 2026-12-05: alert thay ⚡ ở tiêu đề,
-  // butterfly + animeahhhhh trang trí cuối tiêu đề, Arrow2 ở dòng chỉ hướng cuối board
+  // Icon Tín gửi trực tiếp 22:01 EST 2026-12-05 + chỉnh 23:20 cùng ngày:
+  // alert ở tiêu đề, butterfly trang trí cuối tiêu đề (animeahhhhh đã rời
+  // tiêu đề xuống NÚT MUA), Arrow2 ở dòng giá + dòng chỉ hướng cuối board,
+  // ⚡ bị gỡ hẳn khỏi toàn bộ board
   assert.strictEqual(
     boardView.headerText,
-    "## <a:alert:1576736993482641551> FLASH SALE — Cuối tuần <a:butterfly:1576732181034836038> <a:animeahhhhh:1543112081862172762>",
-    "tiêu đề board mang alert + butterfly + animeahhhhh đúng id Tín gửi",
+    "## <a:alert:1576736993482641551> FLASH SALE — Cuối tuần <a:butterfly:1576732181034836038>",
+    "tiêu đề board mang alert + butterfly đúng id Tín gửi",
   );
   assert.ok(boardView.headerText.includes(boardCore.FLASH_BOARD_ALERT_EMOJI), "tiêu đề có emoji alert");
   assert.ok(boardView.headerText.includes(boardCore.FLASH_BOARD_BUTTERFLY_EMOJI), "tiêu đề có emoji butterfly");
-  assert.ok(boardView.headerText.includes(boardCore.FLASH_BOARD_ANIME_EMOJI), "tiêu đề có emoji animeahhhhh");
-  assert.ok(!boardView.headerText.includes("⚡"), "tiêu đề KHÔNG còn ⚡ (alert đã thay)");
+  assert.ok(!boardView.headerText.includes(boardCore.FLASH_BOARD_ANIME_EMOJI), "tiêu đề KHÔNG còn animeahhhhh (đã chuyển xuống nút mua)");
+  assert.ok(!JSON.stringify(boardView).includes("⚡"), "toàn bộ board KHÔNG còn ⚡ (Tín bỏ sấm sét)");
   assert.ok(
     boardView.footerText.includes(boardCore.FLASH_BOARD_ARROW_EMOJI),
     "dòng cuối board có Arrow2 chỉ hướng bấm nút mở ticket",
@@ -123,7 +125,8 @@ async function main(): Promise<void> {
   assert.strictEqual(boardView.products.length, 2);
   const capcut = boardView.products[0];
   assert.ok(capcut.nameText.includes("CapCut Pro"));
-  assert.ok(capcut.priceText.startsWith("• Giá : "), "dòng giá mở đầu bullet + nhãn như dòng giá của mẫu đăng giá");
+  assert.ok(capcut.priceText.startsWith("<:Arrow2:1576737508845166638> Giá : "), "dòng giá mở đầu bằng Arrow2 (thay bullet •) + nhãn như dòng giá của mẫu đăng giá");
+  assert.ok(!capcut.priceText.includes("•"), "dòng giá KHÔNG còn bullet •");
   assert.ok(capcut.priceText.includes("`80.000đ`"), "giá sale nằm trong backtick như mẫu");
   assert.ok(capcut.priceText.includes("Flash −20%"), "dòng giá có nhãn Flash −N% như template flash của mẫu");
   assert.ok(capcut.priceText.includes("~~100.000đ~~"), "dòng giá giữ giá gốc gạch ngang");
@@ -132,7 +135,8 @@ async function main(): Promise<void> {
   const yt = boardView.products[1];
   assert.ok(!yt.priceText.includes("lượt"), "sản phẩm KHÔNG giới hạn không hiện dòng lượt");
   assert.ok(boardView.statusText.includes("**Trạng thái:** Đang diễn ra"), "khối trạng thái hiện Đang diễn ra");
-  assert.ok(boardView.statusText.includes("⚡ **Giảm:** 20%"), "dòng Giảm mang icon ⚡ như dòng flash của mẫu đăng giá");
+  assert.ok(boardView.statusText.includes("**Giảm:** 20%"), "dòng Giảm còn nguyên chữ, chỉ bỏ ⚡");
+  assert.ok(!boardView.statusText.includes("⚡"), "khối trạng thái KHÔNG còn ⚡");
   assert.ok(boardView.statusText.includes("**Thời gian:**"), "có dòng Thời gian");
   assert.deepStrictEqual(
     boardView.buttonRows.flat().map((b) => b.customId),
@@ -147,10 +151,11 @@ async function main(): Promise<void> {
   );
   assert.strictEqual(
     boardView.buttonRows.flat()[0].emoji.id,
-    "1573586806744555582",
-    "icon nút mua = custom emoji 'muahang' của guild — bộ icon cũ của shop (nút Mua hàng panel ticket), KHÔNG phải emoji unicode 🛒 như tin đăng giá",
+    "1543112081862172762",
+    "icon nút mua = custom emoji động 'animeahhhhh' của guild (Tín chốt 23:20: icon anime ở các button)",
   );
-  assert.strictEqual(boardView.buttonRows.flat()[0].emoji.name, "muahang");
+  assert.strictEqual(boardView.buttonRows.flat()[0].emoji.name, "animeahhhhh");
+  assert.strictEqual(boardView.buttonRows.flat()[0].emoji.animated, true, "animeahhhhh là emoji động (animated)");
   assert.ok(boardCore.flashBoardComponentCount(boardView) <= boardCore.FLASH_BOARD_V2_MAX_COMPONENTS, "tổng component trong trần V2");
   assert.strictEqual(boardCore.parseFlashBuyCustomId("flash:buy:12"), 12);
   assert.strictEqual(boardCore.parseFlashBuyCustomId("flash:buy:0"), null);
@@ -216,7 +221,7 @@ async function main(): Promise<void> {
   assert.strictEqual(manyViews.length, 9, "25 sản phẩm -> 9 board");
   assert.ok(manyViews.every((v) => v.products.length <= boardCore.FLASH_BOARD_MAX_PRODUCTS_PER_BOARD), "mọi board tối đa 3 sản phẩm");
   assert.strictEqual(manyViews.reduce((n, v) => n + v.products.length, 0), 25, "đủ 25 sản phẩm trên khắp các board");
-  console.log("PASS flash-board-core: khuôn Components V2 như mẫu đăng giá (dòng giá bullet + backtick, ⚡ dòng giảm, nút trong container), 4 icon Tín gửi ở tiêu đề/dòng chỉ hướng, sạch chữ stock/pick, nút flash:buy + icon giỏ, 'Còn X lượt' đúng luật, vân tay nhạy lượt, tối đa 3 sản phẩm/board — nhiều board nối tiếp, không cắt");
+  console.log("PASS flash-board-core: khuôn Components V2 như mẫu đăng giá (dòng giá Arrow2 + backtick, KHÔNG ⚡, nút trong container), icon Tín gửi: alert + butterfly ở tiêu đề, Arrow2 ở dòng giá + dòng chỉ hướng, animeahhhhh ở nút mua, sạch chữ stock/pick, nút flash:buy, 'Còn X lượt' đúng luật, vân tay nhạy lượt, tối đa 3 sản phẩm/board — nhiều board nối tiếp, không cắt");
 
   // --- (4b) payload discord.js của board: ĐÚNG 1 container V2, nút TRONG container, KHÔNG section/thumbnail/embed ---
   const boardLib = await import("../src/lib/flash-board");

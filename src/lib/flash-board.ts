@@ -254,7 +254,7 @@ export async function syncFlashBoard(deps: FlashBoardDeps): Promise<FlashBoardSy
  *  Section, KHÔNG Thumbnail/ảnh sản phẩm -> ghi chú cắt bớt
  *  (khi có) -> TextDisplay trạng thái/thời gian -> subtext ->
  *  các ActionRow NẰM TRONG container ở cuối (1 nút/sản phẩm,
- *  icon giỏ hàng như nút "Mua Hàng" của mẫu) ]. Tin chỉ gồm
+ *  icon animeahhhhh — Tín chốt 23:20 EST 2026-12-05) ]. Tin chỉ gồm
  *  đúng 1 container. Số component đã được kẹp ở lõi thuần. */
 export function buildFlashBoardComponents(
   view: FlashBoardView,
