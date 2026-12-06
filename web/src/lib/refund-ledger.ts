@@ -1,4 +1,5 @@
 import { prisma } from "./db";
+import { releaseOrderFlashUnits } from "./flash";
 import { applyBalance, clawbackReferralCommission } from "./wallet";
 import { clawbackPassCashback } from "./pass";
 import { notifyUser } from "./notify";
@@ -99,6 +100,15 @@ export async function refundPremiumOrder(
       units: remainingUnits,
     });
   });
+  if (claimed) {
+    // Đơn bị HUỶ (target CANCELED) thì BÙ LẠI lượt Flash Sale đơn
+    // đang giữ — đúng 1 lần nhờ cờ flashReleased (lib/flash). Đơn
+    // REFUNDED (đã qua tay nhà cung cấp/khách đã nhận xử lý hoàn)
+    // KHÔNG bù: lượt sale của đơn đó coi như đã dùng.
+    if (target === "CANCELED") {
+      await releaseOrderFlashUnits(order).catch(() => {});
+    }
+  }
   if (claimed && credited > 0) {
     await clawbackReferralCommission(order.userId, credited, order.code);
     await clawbackPassCashback(order.userId, credited, order.code);

@@ -4,7 +4,7 @@ import { usdtDepositRate } from "@/lib/rates";
 import { genCode, vnd } from "@/lib/format";
 import { checkPromo, promoScopeForProduct } from "@/lib/promo";
 import { createPremiumOrder, ensurePremiumOrderFulfillment } from "@/lib/orders";
-import { flashPercentForProduct, applyFlashAmount } from "@/lib/flash";
+import { flashDealForProduct, applyFlashAmount } from "@/lib/flash";
 import { applyBalance } from "@/lib/wallet";
 import { notifyUser } from "@/lib/notify";
 import { alertMother } from "@/lib/alerts";
@@ -31,7 +31,7 @@ export const DIRECT_METHODS: { id: DirectMethodId; name: string }[] = [
   { id: "BNTPAY", name: "USDT (BNT Pay)" },
 ];
 
-export type PurchaseLine = { variantId: number; qty: number; custom: Record<string, string>; buyerInfo?: string | null; share: number };
+export type PurchaseLine = { variantId: number; qty: number; custom: Record<string, string>; buyerInfo?: string | null; share: number; /** Đợt Flash Sale đã định giá dòng này (lib/flash) — đơn tạo từ phiên ghi flashSaleId này để giữ/bù lượt sale. */ flashSaleId?: number | null };
 export type PurchaseSnapshot = { lines: PurchaseLine[]; promo: string | null; channel?: string };
 
 export const parsePurchaseData = (pp: { providerData: string | null }): any => {
@@ -104,6 +104,10 @@ export async function availableTelegramMethods(): Promise<{ id: DirectMethodId; 
 export async function computeCartPayable(lines: { variantId: number; qty: number; custom: Record<string, string>; buyerInfo?: string | null }[], promoCode: string, userId?: number, channel: "WEB" | "DISCORD" | "TELEGRAM" = "WEB") {
   const shares: number[] = [];
   const resellerPercents: number[] = [];
+  // Đợt flash đã định giá TỪNG dòng (song song với shares): tầng tạo
+  // đơn dùng để trừ lượt sale đúng đợt (lib/flash — hết lượt thì
+  // flashDealForProduct trả null và dòng tính giá thường).
+  const flashSaleIds: (number | null)[] = [];
   // Discount RESELLER chỉ tồn tại ở kênh DISCORD (Phase G): nạp grant
   // một lần cho cả giỏ; kênh WEB/TELEGRAM không bao giờ chạm tới.
   const resellerGrant = channel === "DISCORD" && userId
@@ -120,8 +124,9 @@ export async function computeCartPayable(lines: { variantId: number; qty: number
     // RESELLER (riêng kênh Discord; dòng đã ăn reseller thì BỎ mã giảm
     // giá — chống cộng dồn) -> mã giảm giá. Không còn tầng Pass
     // (đã gỡ 2026-11-28).
-    const flashPct = await flashPercentForProduct(variant.product.id);
-    if (flashPct > 0) total = applyFlashAmount(variant.price, flashPct) * qty;
+    const flashDeal = await flashDealForProduct(variant.product.id);
+    flashSaleIds.push(flashDeal ? flashDeal.sale.id : null);
+    if (flashDeal && flashDeal.percent > 0) total = applyFlashAmount(variant.price, flashDeal.percent) * qty;
     const { resellerPercentForProduct, resellerDiscountAmount } = await import("./reseller-pricing");
     const rPct = resellerGrant ? resellerPercentForProduct(resellerGrant, variant.product) : 0;
     resellerPercents.push(rPct);
@@ -136,7 +141,7 @@ export async function computeCartPayable(lines: { variantId: number; qty: number
     }
     shares.push(total);
   }
-  return { total: shares.reduce((a, b) => a + b, 0), shares, resellerPercents };
+  return { total: shares.reduce((a, b) => a + b, 0), shares, resellerPercents, flashSaleIds };
 }
 
 /** Tạo bản ghi thanh toán + payable của cổng. Ném Error (message cho khách)
@@ -203,21 +208,24 @@ export async function createPurchasePayment(input: {
   }
   let total: number;
   let shares: number[];
+  let flashSaleIds: (number | null)[] = [];
   if (input.fixedTotalVnd != null) {
     if (!Number.isInteger(input.fixedTotalVnd) || input.fixedTotalVnd <= 0 || input.lines.length !== 1) {
       throw new Error("Phiên giá khoá không hợp lệ");
     }
     total = input.fixedTotalVnd;
     shares = [input.fixedTotalVnd];
+    flashSaleIds = [null];
   } else {
     const payable = await computeCartPayable(input.lines, input.promoCode, input.userId, channel);
     total = payable.total;
     shares = payable.shares;
+    flashSaleIds = payable.flashSaleIds;
   }
   if (total <= 0) throw new Error("Giỏ hàng trống hoặc tổng tiền không hợp lệ");
   const s = await getSettings();
   const snapshot: PurchaseSnapshot = {
-    lines: input.lines.slice(0, 50).map((l, i) => ({ variantId: l.variantId, qty: Math.max(1, Math.floor(l.qty) || 1), custom: l.custom || {}, buyerInfo: l.buyerInfo || null, share: shares[i] })),
+    lines: input.lines.slice(0, 50).map((l, i) => ({ variantId: l.variantId, qty: Math.max(1, Math.floor(l.qty) || 1), custom: l.custom || {}, buyerInfo: l.buyerInfo || null, share: shares[i], flashSaleId: flashSaleIds[i] ?? null })),
     promo: input.promoCode?.trim() ? input.promoCode.trim().toUpperCase() : null,
     channel,
   };

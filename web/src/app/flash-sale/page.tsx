@@ -25,12 +25,14 @@ export const metadata: Metadata = { title: "Flash Sale — Puni Store" };
  *
  *  GIAO DIỆN theo mockup khotaikhoan (redesign 2026-12-04):
  *  salehead nền kem viền đen bóng cứng + đồng hồ ô đen + lưới
- *  thẻ deal kk. HAI ĐIỂM KHÔNG dựng theo mockup vì cơ chế thật
- *  không có dữ kiện: (1) thanh "ĐÃ BÁN x/y SUẤT" — cơ chế flash
- *  không có hạn mức suất, bịa số là sai; thẻ chỉ hiện đã bán
- *  thật. (2) tim yêu thích trên thẻ deal — API social chỉ hỗ
- *  trợ entity catalog bot/decor/boost, không có PremiumProduct
- *  web, gắn tim sẽ là nút chết. */
+ *  thẻ deal kk. Điểm không dựng theo mockup: tim yêu thích trên
+ *  thẻ deal — API social chỉ hỗ trợ entity catalog bot/decor/
+ *  boost, không có PremiumProduct web, gắn tim sẽ là nút chết.
+ *  LƯỢT SALE: từ 2026-12-05 đợt flash có GIỚI HẠN LƯỢT theo sản
+ *  phẩm (lib/flash) — thẻ của sản phẩm có đặt giới hạn hiện thêm
+ *  dòng "Còn X lượt" bằng số THẬT từ FlashSaleUsage (qua
+ *  premiumCardsFor.flashRemaining); sản phẩm không đặt giới hạn
+ *  không hiện dòng này, không bịa số. */
 export default async function FlashSalePage() {
   const s = await getSettings().catch(() => null);
   const shopName = s?.site_name || (await getBotDisplayName().catch(() => "Puni Store"));
@@ -110,6 +112,11 @@ export default async function FlashSalePage() {
             {fmt(salePrice)}
             {mode === "active" ? <s>{fmt(c.minPrice)}</s> : null}
           </div>
+          {mode === "active" && c.flashRemaining != null && (
+            <div className="kk-flashleft" style={{ fontSize: 12, fontWeight: 700, color: c.flashRemaining > 0 ? "#B54708" : "#B42318" }}>
+              {c.flashRemaining > 0 ? `Còn ${c.flashRemaining} lượt sale` : "Đã hết lượt sale"}
+            </div>
+          )}
           <span className={`kk-detailbtn${oos ? " gray" : ""}`}>{oos ? "Tạm hết hàng" : "Chi tiết"}</span>
         </div>
       </a>

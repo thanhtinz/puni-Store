@@ -21,7 +21,8 @@ export type PremiumCardData = {
   hasStock: boolean;
   rating: number; // điểm trung bình 0..5 (0 khi chưa có đánh giá)
   reviewCount: number;
-  flashPct: number; // % giảm flash sale đang áp cho sản phẩm (0 = không có)
+  flashPct: number; // % giảm flash sale đang áp cho sản phẩm (0 = không có) — đã trừ sản phẩm HẾT LƯỢT (lib/flash)
+  flashRemaining?: number | null; // lượt sale CÒN LẠI của sản phẩm trong đợt (null/không có = không giới hạn) — chỉ trang /flash-sale dùng để hiện "Còn X lượt"
   // Sản phẩm mua thẳng được ngay ở trang chi tiết khi có đúng 1 gói, không
   // trường bắt buộc và không phải nhóm Telegram. Nút thêm vào giỏ CHỈ có
   // trong trang chi tiết (lệnh Tín 2026-11-07 22:59); CTA trên thẻ chỉ là

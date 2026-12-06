@@ -73,7 +73,7 @@ function Stepper({ step, stages, t }: { step: number; stages: number; t: (s: str
 export function CartView({ loggedIn, balance, flash, directMethods = [], initialPurchase = null }: {
   loggedIn: boolean;
   balance: number | null;
-  flash: { percent: number; productIds: number[] } | null;
+  flash: { percent: number; productIds: number[]; exhaustedIds?: number[] } | null;
   directMethods?: { id: string; name: string }[];
   initialPurchase?: string | null;
 }) {
@@ -98,7 +98,7 @@ export function CartView({ loggedIn, balance, flash, directMethods = [], initial
   const [remainSec, setRemainSec] = useState<number | null>(null);
   const restoredRef = useRef(false);
 
-  const flashFor = (x: CartItem) => (flash && (flash.productIds.length === 0 || flash.productIds.includes(x.productId)) ? flash.percent : 0);
+  const flashFor = (x: CartItem) => (flash && !(flash.exhaustedIds || []).includes(x.productId) && (flash.productIds.length === 0 || flash.productIds.includes(x.productId)) ? flash.percent : 0);
   const unitPrice = (x: CartItem) => applyFlash(x.price, flashFor(x));
   const count = items.reduce((a, x) => a + x.qty, 0);
   const subtotal = items.reduce((a, x) => a + x.price * x.qty, 0);

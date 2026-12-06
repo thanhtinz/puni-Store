@@ -33,7 +33,19 @@ function parseSale(fd: FormData, path: string) {
     if (ids.length === 0) dashBack(path, "err", "Đã chọn phạm vi 'sản phẩm cụ thể' thì phải tick ít nhất 1 sản phẩm.");
     productIds = JSON.stringify(ids);
   }
-  return { name: name.slice(0, 120), percent, startsAt, endsAt, scope, serviceIds: null as string | null, productIds };
+  // GIỚI HẠN LƯỢT SALE theo sản phẩm (Tín lệnh 2026-12-05): form
+  // gửi 1 ô "flimit-<productId>" cho mỗi sản phẩm; ô trống / 0 /
+  // không hợp lệ = KHÔNG giới hạn cho sản phẩm đó. Chỉ lưu các
+  // giới hạn nguyên dương vào limitsJson (map productId -> limit).
+  const limits: Record<string, number> = {};
+  for (const [key, value] of fd.entries()) {
+    const m = /^flimit-(\d+)$/.exec(key);
+    if (!m) continue;
+    const lim = Math.floor(Number(String(value)));
+    if (Number.isFinite(lim) && lim > 0) limits[m[1]] = lim;
+  }
+  const limitsJson = Object.keys(limits).length > 0 ? JSON.stringify(limits) : null;
+  return { name: name.slice(0, 120), percent, startsAt, endsAt, scope, serviceIds: null as string | null, productIds, limitsJson };
 }
 
 export async function saveFlashSaleAction(formData: FormData) {

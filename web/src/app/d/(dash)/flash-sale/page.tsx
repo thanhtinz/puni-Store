@@ -15,9 +15,11 @@ export const dynamic = "force-dynamic";
  *  sổ giờ của đợt qua đúng đường mua hiện hành (computeCartPayable +
  *  createPremiumOrder đọc lib/flash). Giá sale CHỈ áp khi đợt đang
  *  trong khung giờ và module Flash Sale đang bật — ngoài giờ khách
- *  trả giá gốc (fail-closed phía server). Cơ chế cũ không có giá cố
- *  định theo gói và không có giới hạn số lượng theo đợt nên trang này
- *  cũng không dựng hai thứ đó. */
+ *  trả giá gốc (fail-closed phía server). Không có giá cố định theo
+ *  gói. GIỚI HẠN LƯỢT SALE theo sản phẩm có từ 2026-12-05 (lệnh
+ *  Tín): admin đặt ở form (ô số cạnh mỗi sản phẩm), engine lib/flash
+ *  trừ/bù nguyên tử theo đơn; cột "Lượt sale" dưới đây đọc thẳng
+ *  FlashSaleUsage để đối chiếu. */
 export default async function DashFlashSale({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string; edit?: string }> }) {
   await requireDashSession();
   const sp = await searchParams;
@@ -26,6 +28,27 @@ export default async function DashFlashSale({ searchParams }: { searchParams: Pr
     prisma.premiumProduct.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: [{ sort: "asc" }, { id: "asc" }] }),
     getSettings().catch(() => null),
   ]);
+  // Lượt sale đã dùng theo đợt (chỉ đợt có đặt giới hạn mới cần hiện).
+  const usageRows = sales.length
+    ? await prisma.flashSaleUsage.findMany({ where: { saleId: { in: sales.map((x) => x.id) } }, select: { saleId: true, productId: true, used: true } }).catch(() => [])
+    : [];
+  const usageBySale = new Map<number, Map<number, number>>();
+  for (const u of usageRows) {
+    if (!usageBySale.has(u.saleId)) usageBySale.set(u.saleId, new Map());
+    usageBySale.get(u.saleId)!.set(u.productId, u.used);
+  }
+  const parseLimits = (json: string | null): Map<number, number> => {
+    const out = new Map<number, number>();
+    if (!json) return out;
+    try {
+      const obj = JSON.parse(json) as Record<string, unknown>;
+      for (const [k, v] of Object.entries(obj || {})) {
+        const lim = Math.floor(Number(v));
+        if (Number(k) > 0 && lim > 0) out.set(Number(k), lim);
+      }
+    } catch { /* limitsJson hỏng -> coi như không giới hạn */ }
+    return out;
+  };
   const now = new Date();
   const stateOf = (x: (typeof sales)[number]) =>
     !x.active ? { label: "Đã tắt", tone: "gray" }
@@ -46,8 +69,9 @@ export default async function DashFlashSale({ searchParams }: { searchParams: Pr
         endsAtIso: editing.endsAt.toISOString(),
         scope: editing.scope,
         productIds: editing.productIds ? (() => { try { const a = JSON.parse(editing.productIds!); return Array.isArray(a) ? a.map(Number) : null; } catch { return null; } })() : null,
+        limits: editing.limitsJson ? (() => { const m = parseLimits(editing.limitsJson); return m.size ? Object.fromEntries(m) : null; })() : null,
       }
-    : { id: 0, name: "", percent: 0, startsAtIso: "", endsAtIso: "", scope: "ALL", productIds: null };
+    : { id: 0, name: "", percent: 0, startsAtIso: "", endsAtIso: "", scope: "ALL", productIds: null, limits: null };
   const moduleOff = settings?.module_flashsale === "0";
   const cap = Number(settings?.flash_max_percent) || 0;
 
@@ -78,6 +102,7 @@ export default async function DashFlashSale({ searchParams }: { searchParams: Pr
               <th>Giảm</th>
               <th>Khung giờ</th>
               <th>Phạm vi</th>
+              <th>Lượt sale</th>
               <th>Trạng thái</th>
               <th></th>
             </tr>
@@ -86,12 +111,21 @@ export default async function DashFlashSale({ searchParams }: { searchParams: Pr
             {sales.map((x) => {
               const st = stateOf(x);
               const n = countIds(x.productIds);
+              const limits = parseLimits(x.limitsJson);
+              const usedMap = usageBySale.get(x.id);
+              let quotaText = "Không giới hạn";
+              if (limits.size > 0) {
+                let usedSum = 0, limitSum = 0;
+                for (const [pid, lim] of limits) { usedSum += usedMap?.get(pid) || 0; limitSum += lim; }
+                quotaText = `Đã dùng ${usedSum}/${limitSum} lượt (${limits.size} sản phẩm có hạn)`;
+              }
               return (
                 <tr key={x.id}>
                   <td className="font-semibold text-slate-800">{x.name}</td>
                   <td>{x.percent}%</td>
                   <td className="whitespace-nowrap text-slate-500">{dt(x.startsAt)} → {dt(x.endsAt)}</td>
                   <td className="text-slate-500">{x.scope === "PREMIUM" ? "Premium" : "Tất cả"}{n != null ? ` · ${n} sản phẩm` : " · mọi sản phẩm"}</td>
+                  <td className="text-slate-500">{quotaText}</td>
                   <td><span className={`badge ${st.tone}`}><i />{st.label}</span></td>
                   <td>
                     <div className="row-acts">
@@ -110,7 +144,7 @@ export default async function DashFlashSale({ searchParams }: { searchParams: Pr
               );
             })}
             {sales.length === 0 && (
-              <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-500">Chưa có đợt Flash Sale nào — tạo đợt đầu tiên ở form trên.</td></tr>
+              <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-500">Chưa có đợt Flash Sale nào — tạo đợt đầu tiên ở form trên.</td></tr>
             )}
           </tbody>
         </table>

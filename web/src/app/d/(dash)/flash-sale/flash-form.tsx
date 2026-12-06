@@ -13,6 +13,9 @@ export interface FlashFormInitial {
   endsAtIso: string;
   scope: string;
   productIds: number[] | null;
+  /** Giới hạn lượt sale theo sản phẩm: map productId -> số lượt
+   *  tối đa; sản phẩm không có trong map = không giới hạn. */
+  limits: Record<string, number> | null;
 }
 
 export interface FlashProductOption { id: number; name: string }
@@ -87,17 +90,32 @@ export function FlashSaleDashForm({ initial, products }: { initial: FlashFormIni
             Chỉ các sản phẩm chọn dưới đây
           </label>
         </div>
-        {prodScope === "some" && (
-          <div className="mt-2 grid max-h-56 gap-1 overflow-y-auto rounded-[10px] border border-[#e4e9f2] p-3 sm:grid-cols-2">
-            {products.map((p) => (
-              <label key={p.id} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="productIds" value={p.id} defaultChecked={!!initial.productIds?.includes(p.id)} />
-                <span className="truncate">{p.name}</span>
-              </label>
-            ))}
-            {products.length === 0 && <p className="text-sm text-slate-500">Chưa có sản phẩm nào đang bật bán.</p>}
-          </div>
-        )}
+        <p className="mt-2 text-[13px] text-slate-500">
+          Ô số bên phải mỗi sản phẩm là <b>giới hạn lượt sale</b> của sản phẩm đó trong đợt này — đơn áp giá sale sẽ trừ 1 lượt, đơn huỷ/hết hạn được bù lại. Để trống = không giới hạn.
+        </p>
+        <div className="mt-2 grid max-h-56 gap-1 overflow-y-auto rounded-[10px] border border-[#e4e9f2] p-3 sm:grid-cols-2">
+          {products.map((p) => (
+            <div key={p.id} className="flex items-center gap-2 text-sm">
+              {prodScope === "some" ? (
+                <input type="checkbox" name="productIds" value={p.id} defaultChecked={!!initial.productIds?.includes(p.id)} aria-label={`Áp dụng cho ${p.name}`} />
+              ) : (
+                <span className="w-4 shrink-0" aria-hidden="true" />
+              )}
+              <span className="min-w-0 flex-1 truncate">{p.name}</span>
+              <input
+                type="number"
+                name={`flimit-${p.id}`}
+                min={1}
+                step={1}
+                placeholder="∞ lượt"
+                defaultValue={initial.limits?.[String(p.id)] ?? ""}
+                className="w-24 shrink-0 rounded-md border border-[#e4e9f2] px-2 py-1 text-right text-[13px]"
+                aria-label={`Giới hạn lượt sale của ${p.name}`}
+              />
+            </div>
+          ))}
+          {products.length === 0 && <p className="text-sm text-slate-500">Chưa có sản phẩm nào đang bật bán.</p>}
+        </div>
       </div>
       <div className="form-foot sm:col-span-2">
         {editing && <Link href="/tinklh/flash-sale" className={btnGhost}>Huỷ sửa</Link>}

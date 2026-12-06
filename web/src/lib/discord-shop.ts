@@ -3,6 +3,7 @@ import { genCode, randomKey, PREMIUM_ORDER_PREFIX } from "./format";
 import { hashPassword } from "./password";
 import { computeCartPayable, createPurchasePayment, parsePurchaseData, type DirectMethodId } from "./purchase";
 import { checkPromo, consumePromo, promoScopeForProduct } from "./promo";
+import { flashDealForProduct, tryConsumeFlashQuota, releaseFlashQuota, releaseOrderFlashUnits, type FlashSaleRow } from "./flash";
 import { ensurePremiumOrderFulfillment } from "./orders";
 import { applyBalance } from "./wallet";
 import { getSettings } from "./settings";
@@ -93,6 +94,48 @@ export async function saveDiscordMeta(orderId: number, patch: DiscordMeta): Prom
   await prisma.premiumOrder.update({ where: { id: orderId }, data: { discordMeta: JSON.stringify({ ...discordMetaOf(o), ...patch }) } });
 }
 
+/** GIỚI HẠN LƯỢT FLASH SALE (Tín lệnh 2026-12-05) — giữ 1 lượt
+ *  cho một đơn sắp tạo theo đợt đã định giá nó: trừ NGUYÊN TỬ qua
+ *  lib/flash (consumeFlashQuota trong transaction riêng). Hết
+ *  lượt -> trả null để tầng gọi tính lại theo giá thường. `deal`
+ *  phải là kết quả flashDealForProduct cho ĐÚNG sản phẩm của đơn. */
+async function holdFlashUnitForNewOrder(deal: { sale: FlashSaleRow } | null, productId: number): Promise<number | null> {
+  if (!deal) return null;
+  const ok = await tryConsumeFlashQuota(deal.sale, productId);
+  return ok ? deal.sale.id : null;
+}
+
+/** Đồng bộ lượt flash của một đơn Discord SAU KHI giá của nó được
+ *  tính lại (phát hành lại phiên / áp mã khi chưa có phiên): đợt
+ *  định giá mới = appliedSaleId (đọc từ computeCartPayable /
+ *  snapshot của phiên mới).
+ *  - Đơn đang giữ đúng đợt đó -> giữ nguyên, không trừ lại.
+ *  - Đang giữ đợt khác, hoặc đợt mới không còn áp -> BÙ LẠI lượt cũ
+ *    (releaseOrderFlashUnits, chốt 1 lần bằng cờ flashReleased).
+ *  - Đợt mới có mà đơn chưa giữ -> trừ ngay; nếu hết lượt đúng
+ *    khoảnh khắc này (đơn khác vừa lấy mất) thì đơn ghi
+ *    flashSaleId = null: giá phiên đã khoá theo đợt nhưng đơn
+ *    không giữ lượt — race cực hiếm, ghi nhận thay vì chặn khách
+ *    đã có phiên thanh toán.
+ *  Tự ghi các trường flash lên đơn; trả flashSaleId sau đồng bộ. */
+async function syncOrderFlashAfterReprice(order: any, appliedSaleId: number | null): Promise<number | null> {
+  const currentHold = !order.flashReleased && order.flashSaleId ? Number(order.flashSaleId) : null;
+  if (currentHold === appliedSaleId) return currentHold;
+  if (currentHold) await releaseOrderFlashUnits(order);
+  if (!appliedSaleId) {
+    await prisma.premiumOrder.update({ where: { id: order.id }, data: { flashSaleId: null, flashReleased: false } });
+    return null;
+  }
+  const variant = await prisma.premiumVariant.findUnique({ where: { id: order.variantId }, select: { productId: true } });
+  const deal = variant ? await flashDealForProduct(variant.productId) : null;
+  if (deal && variant && deal.sale.id === appliedSaleId && (await tryConsumeFlashQuota(deal.sale, variant.productId))) {
+    await prisma.premiumOrder.update({ where: { id: order.id }, data: { flashSaleId: appliedSaleId, flashReleased: false } });
+    return appliedSaleId;
+  }
+  await prisma.premiumOrder.update({ where: { id: order.id }, data: { flashSaleId: null, flashReleased: false } });
+  return null;
+}
+
 /** User bóng cho một khách Discord: tạo lần đầu theo đúng mẫu tài
  *  khoản Google (mật khẩu ngẫu nhiên không ai biết). */
 export async function getOrCreateDiscordUser(discordId: string, discordName: string) {
@@ -174,26 +217,65 @@ export async function createDiscordOrder(input: {
   const lines = lineOf(variant.id, qty, customData);
   // Rank chi tiêu KHÔNG giảm giá (luật Tín 2026-11-20) — giá tính như
   // mọi kênh: giá gói → mã giảm giá, không có tầng rank, không còn Pass.
-  const pp = (await createPurchasePayment({ userId: user.id, method: input.method, lines, promoCode: "", gateway: "discord", bntpayNetwork: input.bntpayNetwork }))!;
-  const snapshot = JSON.parse(pp.snapshot) as { lines: { share: number }[] };
+  // GIỚI HẠN LƯỢT FLASH (2026-12-05): giữ 1 lượt TRƯỚC khi phát
+  // hành phiên — giữ được thì giá sale của phiên khoá cho đơn này;
+  // không giữ được (vừa hết lượt) thì computeCartPayable trong
+  // phiên tự tính giá thường vì flashDealForProduct đã báo hết.
+  const flashDeal = await flashDealForProduct(variant.product.id);
+  let heldFlashSaleId = await holdFlashUnitForNewOrder(flashDeal, variant.product.id);
+  let pp: Awaited<ReturnType<typeof createPurchasePayment>>;
+  try {
+    pp = (await createPurchasePayment({ userId: user.id, method: input.method, lines, promoCode: "", gateway: "discord", bntpayNetwork: input.bntpayNetwork }))!;
+  } catch (e) {
+    if (heldFlashSaleId) await releaseFlashQuota(heldFlashSaleId, variant.product.id);
+    throw e;
+  }
+  const snapshot = JSON.parse(pp.snapshot) as { lines: { share: number; flashSaleId?: number | null }[] };
   const share = snapshot.lines[0]?.share ?? pp.amount;
+  const appliedFlashSaleId = snapshot.lines[0]?.flashSaleId ?? null;
+  if (heldFlashSaleId && appliedFlashSaleId !== heldFlashSaleId) {
+    // Đã giữ lượt nhưng phiên KHÔNG định giá theo đợt đó (đợt vừa
+    // kết thúc, hoặc chính lượt vừa giữ làm lần đọc trong phiên
+    // chạm trần) -> trả lượt ngay, đơn này không giữ nữa.
+    await releaseFlashQuota(heldFlashSaleId, variant.product.id);
+    heldFlashSaleId = null;
+  } else if (!heldFlashSaleId && appliedFlashSaleId) {
+    // Phiên định giá theo đợt mà bước giữ lượt chưa thấy (đợt vừa
+    // bắt đầu giữa hai lần đọc) -> giữ bù ngay; không giữ được thì
+    // huỷ phiên + báo khách thử lại (giá đã về giá thường).
+    const deal2 = await flashDealForProduct(variant.product.id);
+    const held2 = deal2 && deal2.sale.id === appliedFlashSaleId ? await holdFlashUnitForNewOrder(deal2, variant.product.id) : null;
+    if (!held2) {
+      await prisma.purchasePayment.updateMany({ where: { id: pp.id, status: "PENDING" }, data: { status: "CANCELED" } });
+      throw new Error("Flash Sale cho sản phẩm này vừa hết lượt — giá đã về giá thường, bạn thử đặt lại nhé.");
+    }
+    heldFlashSaleId = held2;
+  }
   // Đối soát reseller (Phase G): % grant hiệu lực của chính khách
   // này cho sản phẩm của đơn — computeCartPayable đã áp ở trên.
   const { resellerPercentForProduct, getResellerGrantForUser } = await import("./reseller-pricing");
   const grant = await getResellerGrantForUser(user.id);
   const rPct = grant ? resellerPercentForProduct(grant, variant.product) : 0;
-  const tmp = await prisma.premiumOrder.create({
-    data: {
-      code: "TMP", userId: user.id, variantId: variant.id, quantity: qty,
-      total: share, cost: (variant as any).cost ? Number((variant as any).cost) * qty : 0,
-      status: "AWAITING_PAYMENT", source: "DISCORD",
-      discordUserId: input.discordId, discordName: input.discordName,
-      purchasePaymentId: pp.id, purchaseLineNo: 0,
-      providerId: variant.product.providerId ?? null,
-      customData: Object.keys(customData).length ? JSON.stringify(customData) : null,
-      ...(rPct > 0 ? { discordMeta: JSON.stringify({ resellerPercent: rPct }) } : {}),
-    },
-  });
+  let tmp: any;
+  try {
+    tmp = await prisma.premiumOrder.create({
+      data: {
+        code: "TMP", userId: user.id, variantId: variant.id, quantity: qty,
+        total: share, cost: (variant as any).cost ? Number((variant as any).cost) * qty : 0,
+        status: "AWAITING_PAYMENT", source: "DISCORD",
+        discordUserId: input.discordId, discordName: input.discordName,
+        purchasePaymentId: pp.id, purchaseLineNo: 0,
+        providerId: variant.product.providerId ?? null,
+        flashSaleId: heldFlashSaleId,
+        customData: Object.keys(customData).length ? JSON.stringify(customData) : null,
+        ...(rPct > 0 ? { discordMeta: JSON.stringify({ resellerPercent: rPct }) } : {}),
+      },
+    });
+  } catch (e) {
+    // Sinh đơn lỗi sau khi đã giữ lượt -> trả lượt ngay, không rò.
+    if (heldFlashSaleId) await releaseFlashQuota(heldFlashSaleId, variant.product.id);
+    throw e;
+  }
   const order = await prisma.premiumOrder.update({ where: { id: tmp.id }, data: { code: genCode(PREMIUM_ORDER_PREFIX, tmp.id) } });
   return { order, pp, payData: parsePurchaseData(pp), share };
 }
@@ -296,19 +378,46 @@ export async function createDiscordPendingOrder(input: {
     }
   }
   const lines = [{ variantId: variant.id, qty, custom: customData, buyerInfo: null }];
-  const payable = await computeCartPayable(lines, code, user.id, "DISCORD");
-  const tmp = await prisma.premiumOrder.create({
-    data: {
-      code: "TMP", userId: user.id, variantId: variant.id, quantity: qty,
-      total: payable.total, cost: (variant as any).cost ? Number((variant as any).cost) * qty : 0,
-      status: "AWAITING_PAYMENT", source: "DISCORD",
-      discordUserId: input.discordId, discordName: input.discordName,
-      purchasePaymentId: null, purchaseLineNo: null,
-      promoCode: code || null, promoDiscount,
-      providerId: variant.product.providerId ?? null,
-      customData: Object.keys(customData).length ? JSON.stringify(customData) : null,
-    },
-  });
+  let payable = await computeCartPayable(lines, code, user.id, "DISCORD");
+  // GIỚI HẠN LƯỢT FLASH (2026-12-05): đơn áp flash thì TRỪ 1 lượt
+  // ngay khi tạo (lib/flash). Trừ trượt vì vừa hết lượt -> tính lại
+  // tổng (lần đọc mới đã báo hết lượt nên tự về giá thường); tối đa
+  // 2 vòng cho ca đợt khác vừa lên ngôi giữa hai lần đọc — sau 2
+  // vòng mà giá vẫn theo flash nhưng không giữ được lượt thì từ
+  // chối tạo đơn thay vì bán vượt hạn mức.
+  let heldFlashSaleId: number | null = null;
+  for (let attempt = 0; attempt < 2 && !heldFlashSaleId; attempt++) {
+    const applied = payable.flashSaleIds[0] ?? null;
+    if (!applied) break;
+    const deal = await flashDealForProduct(variant.product.id);
+    if (deal && deal.sale.id === applied) {
+      heldFlashSaleId = await holdFlashUnitForNewOrder(deal, variant.product.id);
+      if (heldFlashSaleId) break;
+    }
+    payable = await computeCartPayable(lines, code, user.id, "DISCORD");
+  }
+  if (!heldFlashSaleId && (payable.flashSaleIds[0] ?? null)) {
+    throw discordShopError("Flash Sale cho sản phẩm này vừa hết lượt — giá đã về giá thường, bạn thử đặt lại nhé.", "validation");
+  }
+  let tmp: any;
+  try {
+    tmp = await prisma.premiumOrder.create({
+      data: {
+        code: "TMP", userId: user.id, variantId: variant.id, quantity: qty,
+        total: payable.total, cost: (variant as any).cost ? Number((variant as any).cost) * qty : 0,
+        status: "AWAITING_PAYMENT", source: "DISCORD",
+        discordUserId: input.discordId, discordName: input.discordName,
+        purchasePaymentId: null, purchaseLineNo: null,
+        promoCode: code || null, promoDiscount,
+        providerId: variant.product.providerId ?? null,
+        flashSaleId: heldFlashSaleId,
+        customData: Object.keys(customData).length ? JSON.stringify(customData) : null,
+      },
+    });
+  } catch (e) {
+    if (heldFlashSaleId) await releaseFlashQuota(heldFlashSaleId, variant.product.id);
+    throw e;
+  }
   const order = await prisma.premiumOrder.update({ where: { id: tmp.id }, data: { code: genCode(PREMIUM_ORDER_PREFIX, tmp.id) } });
   await saveDiscordMeta(order.id, {
     ...(input.viaBot
@@ -355,6 +464,11 @@ export async function reissueDiscordSession(order: any, opts: { method: DirectMe
       purchasePaymentId: pp.id, purchaseLineNo: 0,
     },
   });
+  // Lượt flash bám theo đợt VỪA định giá phiên mới: giữ nguyên nếu
+  // cùng đợt, bù lượt cũ + trừ lượt mới nếu đợt đổi/hết (helper tự
+  // ghi flashSaleId lên đơn).
+  const newSnapshot = JSON.parse(pp.snapshot) as { lines: { flashSaleId?: number | null }[] };
+  await syncOrderFlashAfterReprice(order, newSnapshot.lines[0]?.flashSaleId ?? null);
   await saveDiscordMeta(order.id, { promoConsumed: false, payMessageId: undefined });
   return { order: updated, pp, payData: parsePurchaseData(pp), share: freshTotal, discount: promoDiscount };
 }
@@ -393,6 +507,8 @@ export async function applyDiscordPromo(orderCode: string, rawCode: string, disc
       where: { id: order.id },
       data: { total: withPromo.total, promoCode: code, promoDiscount: discount },
     });
+    // Giá vừa tính lại: đồng bộ lượt flash theo đợt đã định giá mới.
+    await syncOrderFlashAfterReprice(order, withPromo.flashSaleIds[0] ?? null);
     return { order: updated, pp: null as any, payData: {}, share: withPromo.total, discount };
   }
   const old = order.purchasePaymentId ? await prisma.purchasePayment.findUnique({ where: { id: order.purchasePaymentId }, select: { method: true } }) : null;
@@ -420,6 +536,10 @@ export async function cancelDiscordOrder(orderCode: string, opts: { expired?: bo
   const order = await prisma.premiumOrder.findUnique({ where: { code: orderCode } });
   if (!order || order.status !== "AWAITING_PAYMENT") return false;
   await prisma.premiumOrder.update({ where: { id: order.id }, data: { status: "CANCELED" } });
+  // Đơn huỷ/hết hạn (mọi đường huỷ Discord đều qua đây — khách tự
+  // huỷ lẫn poller hết hạn) thì BÙ LẠI lượt Flash Sale đơn đang
+  // giữ, đúng 1 lần nhờ cờ flashReleased (lib/flash).
+  await releaseOrderFlashUnits(order);
   if (order.purchasePaymentId) {
     await prisma.purchasePayment.updateMany({
       where: { id: order.purchasePaymentId, status: "PENDING" },

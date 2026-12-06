@@ -23,7 +23,7 @@ import type { PuniFeedbackList } from "@/lib/puni-store-db";
 import { RecordRecentView } from "@/components/recent";
 import { resolvePremiumReviewIdentity } from "@/lib/premium-review";
 import { RichText } from "@/components/rich-text";
-import { getActiveFlashSale, flashAppliesToProduct, applyFlashAmount } from "@/lib/flash";
+import { getActiveFlashSale, flashAppliesToProduct, applyFlashAmount, getFlashUsageMap, flashPercentWithUsage } from "@/lib/flash";
 import { resolveDeliveryType, variantSoldOut, isQtyTracked } from "@/lib/variant-stock";
 import { parseCustomFieldDefs } from "@/lib/custom-fields";
 import { buyPremiumAction } from "@/app/actions/user";
@@ -111,7 +111,9 @@ export async function PremiumWebDetailView({ slug, searchParams }: {
     : [];
 
   const flashSale = await getActiveFlashSale("PREMIUM");
-  const flashPct = flashAppliesToProduct(flashSale, product.id) ? flashSale!.percent : 0;
+  // Hết lượt sale -> % = 0 như tầng tính tiền (lib/flash).
+  const flashUsageD = flashSale ? await getFlashUsageMap(flashSale.id).catch(() => new Map<number, number>()) : new Map<number, number>();
+  const flashPct = flashPercentWithUsage(flashSale, product.id, flashUsageD);
 
   const dName = pickLocalized(srvLang, product.nameEn, product.name) || product.name;
   const dTagline = pickLocalized(srvLang, product.taglineEn, product.tagline);

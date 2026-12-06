@@ -19,7 +19,7 @@ import { PillStrip } from "@/components/pill-strip";
 import { RecordRecentView } from "@/components/recent";
 import { moduleOn } from "@/lib/modules";
 import { regularCatalogWhere } from "@/lib/order-scope";
-import { getActiveFlashSale, flashAppliesToProduct, applyFlashAmount } from "@/lib/flash";
+import { getActiveFlashSale, flashAppliesToProduct, applyFlashAmount, getFlashUsageMap, flashPercentWithUsage, flashRemainingWithUsage } from "@/lib/flash";
 import { siteBaseUrl } from "@/lib/email-verify";
 import { resolveDeliveryType, variantSoldOut, isQtyTracked } from "@/lib/variant-stock";
 import { FlashBanner } from "@/components/flash-banner";
@@ -57,6 +57,9 @@ async function buildCardData(
   const reviewMap = new Map(reviewRows.map((r) => [r.productId, { avg: r._avg.rating || 0, count: typeof r._count === "number" ? r._count : 0 }]));
   const { lang: cardLang } = await getServerI18n();
   const flashSale = await getActiveFlashSale("PREMIUM");
+  // Lượt sale đã dùng của đợt (1 query cho cả lưới): sản phẩm HẾT
+  // LƯỢT thì flashPct = 0 ngay trên thẻ — khớp tầng tính tiền.
+  const flashUsage = flashSale ? await getFlashUsageMap(flashSale.id).catch(() => new Map<number, number>()) : new Map<number, number>();
   return products.map((p) => {
     const prices = p.variants.map((v) => v.price).filter((x) => x > 0);
     const rv = reviewMap.get(p.id);
@@ -81,7 +84,8 @@ async function buildCardData(
       hasStock: (stockByProduct.get(p.id) || 0) > 0,
       rating: rv?.avg || 0,
       reviewCount: rv?.count || 0,
-      flashPct: flashAppliesToProduct(flashSale, p.id) ? flashSale!.percent : 0,
+      flashPct: flashPercentWithUsage(flashSale, p.id, flashUsage),
+      flashRemaining: flashSale ? flashRemainingWithUsage(flashSale, p.id, flashUsage) : null,
     };
   });
 }
@@ -281,8 +285,10 @@ export async function PremiumDetailView({ slug, searchParams, base }: { slug: st
   // Flash sale (phạm vi có Premium) của site người xem thuộc về — cùng quy tắc
   // server áp khi đặt đơn (lib/flash): một đợt % cao nhất, productIds rỗng =
   // mọi sản phẩm. Chỉ để form hiển thị giá đã giảm + xem trước dòng giảm.
+  // Sản phẩm HẾT LƯỢT sale -> % = 0 như tầng tính tiền (lib/flash).
   const flashSale = await getActiveFlashSale("PREMIUM");
-  const flashPct = flashAppliesToProduct(flashSale, product.id) ? flashSale!.percent : 0;
+  const flashUsage1 = flashSale ? await getFlashUsageMap(flashSale.id).catch(() => new Map<number, number>()) : new Map<number, number>();
+  const flashPct = flashPercentWithUsage(flashSale, product.id, flashUsage1);
   // Nút Kiếm tiền + hộp "Chia sẻ kiếm tiền" ở hero (mẫu shopkey Tín gửi
   // 2026-11-12): % lấy TRỰC TIẾP từ affiliate_percent admin đang cấu hình
   // (tắt module hoặc % = 0 thì ẩn nút); giá gói trong hộp là giá đang hiển

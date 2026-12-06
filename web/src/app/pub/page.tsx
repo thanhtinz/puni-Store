@@ -373,7 +373,7 @@ export default async function PubPage() {
    * /flash-sale; sắp tới -> giá gốc như thẻ "sắp mở" ở đó).
    * Không có đợt nào -> null -> client ẨN band. */
   const flashBand = await safe(async () => {
-    const { getActiveFlashSale, applyFlashAmount } = await import("@/lib/flash");
+    const { getActiveFlashSale, applyFlashAmount, getFlashUsageMap, flashPercentWithUsage } = await import("@/lib/flash");
     const { prisma } = await import("@/lib/db");
     const { regularCatalogWhere } = await import("@/lib/order-scope");
     const now = new Date();
@@ -397,14 +397,22 @@ export default async function PubPage() {
         if (Array.isArray(a) && a.length) ids = a.map(Number).filter((n) => n > 0);
       } catch { /* productIds hỏng -> áp toàn bộ như lib/flash */ }
     }
-    const cheapest = await prisma.premiumVariant.findFirst({
+    // Giá "từ" của band: gói rẻ nhất trong phạm vi mà sản phẩm
+    // CHƯA hết lượt sale (hết lượt -> giá thường, không lấy làm
+    // giá sale của band — lib/flash).
+    const usage = mode === "active" ? await getFlashUsageMap(sale.id).catch(() => new Map<number, number>()) : new Map<number, number>();
+    const cheapRows = await prisma.premiumVariant.findMany({
       where: {
         active: true,
         product: { active: true, ...regularCatalogWhere(), ...(ids && ids.length ? { id: { in: ids } } : {}) },
       },
       orderBy: { price: "asc" },
-      select: { price: true },
-    }).catch(() => null);
+      take: 25,
+      select: { price: true, productId: true },
+    }).catch(() => [] as { price: number; productId: number }[]);
+    const cheapest = mode === "active"
+      ? cheapRows.find((r) => flashPercentWithUsage(sale as any, r.productId, usage) > 0) ?? cheapRows[0]
+      : cheapRows[0];
     const minPrice = cheapest?.price ?? null;
     return {
       mode,

@@ -13,7 +13,7 @@ import { executeSubsavrPremiumOrder, pollSubsavrPremiumOrder } from "./subsavr-o
 import { creditOrderRefund, refundableOf } from "./refund-ledger";
 import { claimVariantStock, restoreVariantStock, variantSoldOut, OUT_OF_STOCK_ERROR, notifyStockCrossing } from "./variant-stock";
 import { passDiscountFor, creditPassCashback, clawbackPassCashback } from "./pass";
-import { flashPercentForProduct, applyFlashAmount } from "./flash";
+import { flashDealForProduct, applyFlashAmount, consumeFlashQuota } from "./flash";
 import { sendCustomerMail } from "./customer-mail";
 import { moduleOn, moduleKeyForGroup, MODULE_LABEL } from "./modules";
 import { parseCustomFieldDefs, sanitizeCustomData, missingRequiredFields } from "./custom-fields";
@@ -134,7 +134,13 @@ export async function createPremiumOrder(input: {
   // computeCartPayable và mọi bề mặt hiển thị; lib/flash là điểm đọc
   // duy nhất (module gate + trần % + cửa sổ giờ chốt ở đó, ngoài
   // khung giờ = 0% — fail-closed, không mua ké được ngoài giờ).
-  const flashPct = await flashPercentForProduct(variant.productId);
+  // GIỚI HẠN LƯỢT (2026-12-05): flashDealForProduct đã trừ sản phẩm
+  // hết lượt khỏi đợt (giá về giá thường); lượt thật được TRỪ
+  // nguyên tử trong transaction tạo đơn bên dưới (consumeFlashQuota)
+  // — đua nhau ở lượt cuối thì transaction của đơn thua bị huỷ toàn
+  // bộ, không tạo đơn giá sale vượt hạn mức.
+  const flashDeal = await flashDealForProduct(variant.productId);
+  const flashPct = flashDeal?.percent ?? 0;
   if (flashPct > 0) total = applyFlashAmount(variant.price, flashPct) * input.quantity;
   const commission = 0;
   const cost = variant.cost * input.quantity;
@@ -187,6 +193,15 @@ export async function createPremiumOrder(input: {
       await applyBalance(tx, input.user.id, -total, "PREMIUM_ORDER", undefined, `Mua ${variant.product.name} — ${variant.name}`);
     }
     if (promo) await consumePromo(tx, promo.row.id);
+    // Trừ lượt Flash Sale NGUYÊN TỬ cùng transaction tiền/kho: hết
+    // lượt ngay tại đây (đơn khác vừa lấy lượt cuối) -> ném lỗi huỷ
+    // TOÀN BỘ transaction — tiền không trừ, kho không claim, đơn
+    // không sinh. Đơn quà Pass (0đ, không qua tầng giảm nào) không
+    // giữ lượt sale.
+    if (flashDeal && !input.gift) {
+      const got = await consumeFlashQuota(tx, flashDeal.sale, variant.productId);
+      if (!got) throw new Error("Flash Sale cho sản phẩm này vừa hết lượt — giá đã về giá thường, bạn đặt lại giúp shop nhé.");
+    }
     const o = await tx.premiumOrder.create({
       data: {
         code: "TMP",
@@ -197,6 +212,7 @@ export async function createPremiumOrder(input: {
         promoCode: promo?.row.code,
         promoDiscount: promo?.discount || 0,
         passDiscount,
+        flashSaleId: flashDeal && !input.gift ? flashDeal.sale.id : null,
         cost,
         // Đơn THỦ CÔNG (không kho, không API): tiền đã thu ngay trong
         // transaction này (trừ ví / externalPaid / quà 0đ) nên vào thẳng

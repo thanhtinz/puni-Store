@@ -530,6 +530,13 @@ model PremiumOrder {
   promoCode     String?            @db.VarChar(40)
   promoDiscount Int                @default(0)
   passDiscount  Int                @default(0) // giảm thêm của Pass — áp SAU flash + mã giảm giá (lib/pass.ts)
+  // Lượt FLASH SALE đơn này đang giữ (Tín lệnh 2026-12-05): flashSaleId
+  // = đợt đã định giá đơn (đơn áp flash giữ đúng 1 lượt của đợt cho sản
+  // phẩm của đơn, trừ nguyên tử lúc tạo — lib/flash consumeFlashQuota);
+  // flashReleased = lượt đã được BÙ LẠI khi đơn huỷ/hết hạn (cờ chống
+  // bù trùng, cùng kỷ luật promoReleased của đơn Boost).
+  flashSaleId   Int?
+  flashReleased Boolean            @default(false)
   // Sổ hoàn tiền của đơn (full-audit 3d1309c P2-01): tổng đã hoàn + số đơn vị
   // đã hoàn/trả kho — MỌI đường hoàn (FZR thực thi/poll, NCC chuẩn, admin huỷ)
   // ghi qua lib/refund-ledger để tổng REFUND của một đơn không bao giờ vượt total.
@@ -1189,10 +1196,35 @@ model FlashSale {
   scope     String   @default("SMM") @db.VarChar(10) // phạm vi áp dụng: SMM | PREMIUM | ALL
   serviceIds String? @db.Text // JSON mảng id dịch vụ SMM; null/rỗng = áp toàn bộ dịch vụ
   productIds String? @db.Text // JSON mảng id sản phẩm Premium; null/rỗng = áp toàn bộ sản phẩm
+  // GIỚI HẠN LƯỢT SALE theo sản phẩm (Tín lệnh 2026-12-05): JSON map
+  // { "<productId>": <số lượt tối đa> }; sản phẩm không có trong map
+  // (hoặc map null/rỗng) = KHÔNG giới hạn như hành vi cũ. Số đã dùng
+  // nằm ở FlashSaleUsage — trừ nguyên tử khi đơn áp flash được tạo,
+  // bù lại đúng 1 lần khi đơn huỷ/hết hạn (lib/flash).
+  limitsJson String? @db.Text
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
 
+  usages FlashSaleUsage[]
+
   @@index([active, startsAt, endsAt])
+}
+
+// Số lượt sale ĐÃ DÙNG của từng sản phẩm trong một đợt Flash Sale.
+// Một dòng cho mỗi (đợt, sản phẩm) từng có đơn áp flash; `used` chỉ
+// tăng qua consumeFlashQuota (CAS nguyên tử trong transaction tạo
+// đơn) và chỉ giảm qua releaseFlashQuota khi đơn giữ lượt bị
+// huỷ/hết hạn — không đường nào ghi tay.
+model FlashSaleUsage {
+  id        Int       @id @default(autoincrement())
+  saleId    Int
+  sale      FlashSale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  productId Int
+  used      Int       @default(0)
+  updatedAt DateTime  @updatedAt
+
+  @@unique([saleId, productId])
+  @@index([saleId])
 }
 
 // Lịch sử đăng nhập (bảo mật Enterprise GĐ1): mọi lần đăng nhập thành công/thất bại,
