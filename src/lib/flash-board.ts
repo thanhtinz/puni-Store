@@ -1,8 +1,9 @@
 // BOARD FLASH SALE trên Discord — PHÍA BOT (Tín lệnh 2026-12-05
-// 19:36 EST): giữ bố cục board cũ (đăng 1 tin vào kênh, SỬA TẠI
-// CHỖ khi dữ liệu đổi theo vân tay) nhưng là Flash Sale: mỗi sản
-// phẩm trong đợt đang chạy có 1 nút — bấm nút = MỞ TICKET MUA
-// HÀNG với sản phẩm chọn sẵn (lib/ticket openTicketForUser, trần
+// 19:36 EST + bắt lỗi 20:50: board là tin COMPONENTS V2 đúng
+// khuôn mẫu đăng giá — KHÔNG embed cổ điển): đăng 1 tin vào
+// kênh, SỬA TẠI CHỖ khi dữ liệu đổi theo vân tay; mỗi sản phẩm
+// trong đợt đang chạy có 1 nút — bấm nút = MỞ TICKET MUA HÀNG
+// với sản phẩm chọn sẵn (lib/ticket openTicketForUser, trần
 // 1 ticket/người như panel) và thẻ sản phẩm kèm giá sale được
 // gửi vào kênh ticket cho staff tạo đơn bằng /taodon.
 // Kênh board lấy từ Setting flash_board_channel_id (DB bot) —
@@ -16,7 +17,12 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  ContainerBuilder,
   EmbedBuilder,
+  MessageFlags,
+  SectionBuilder,
+  TextDisplayBuilder,
+  ThumbnailBuilder,
   type ButtonInteraction,
   type Client,
   type TextChannel,
@@ -154,28 +160,59 @@ export async function syncFlashBoard(deps: FlashBoardDeps): Promise<FlashBoardSy
   return "posted";
 }
 
-/** Chuyển view thuần thành payload discord.js (embed + hàng nút). */
-function viewToPayload(view: FlashBoardView): {
-  embeds: EmbedBuilder[];
-  components: ActionRowBuilder<ButtonBuilder>[];
-} {
-  const embed = new EmbedBuilder()
-    .setTitle(view.title)
-    .setDescription(view.description)
-    .setColor(view.color)
-    .setFooter({ text: view.footerText })
-    .setTimestamp(new Date());
-  if (view.fields.length) {
-    embed.addFields(view.fields.map((f) => ({ name: f.name, value: f.value, inline: f.inline })));
+/** Lắp tin Components V2 từ view thuần — ĐÚNG khuôn mẫu đăng
+ *  giá Tín gửi (xem buildPricePostComponents): Container(accent
+ *  tím thương hiệu) [ TextDisplay tiêu đề -> thân (khi có) ->
+ *  từng Section sản phẩm (TextDisplay tên + TextDisplay giá,
+ *  thumbnail = ICON sản phẩm; thiếu icon -> 2 TextDisplay
+ *  thường) -> ghi chú cắt bớt (khi có) -> TextDisplay trạng
+ *  thái/thời gian -> subtext cuối container ] + các ActionRow
+ *  NGOÀI container (1 nút/sản phẩm, icon giỏ hàng như nút "Mua
+ *  Hàng" của mẫu). Số component đã được kẹp ở lõi thuần. */
+export function buildFlashBoardComponents(
+  view: FlashBoardView,
+): [ContainerBuilder, ...ActionRowBuilder<ButtonBuilder>[]] {
+  const container = new ContainerBuilder().setAccentColor(view.accentColor);
+  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(view.headerText));
+  if (view.bodyText) {
+    container.addTextDisplayComponents(new TextDisplayBuilder().setContent(view.bodyText));
   }
-  const components = view.buttonRows.map((row) =>
+  for (const p of view.products) {
+    if (p.iconUrl) {
+      container.addSectionComponents(
+        new SectionBuilder()
+          .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(p.nameText),
+            new TextDisplayBuilder().setContent(p.priceText),
+          )
+          .setThumbnailAccessory(new ThumbnailBuilder().setURL(p.iconUrl)),
+      );
+    } else {
+      container.addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(p.nameText),
+        new TextDisplayBuilder().setContent(p.priceText),
+      );
+    }
+  }
+  if (view.noteText) {
+    container.addTextDisplayComponents(new TextDisplayBuilder().setContent(view.noteText));
+  }
+  container.addTextDisplayComponents(
+    new TextDisplayBuilder().setContent(view.statusText),
+    new TextDisplayBuilder().setContent(`-# ${view.footerText}`),
+  );
+  const rows = view.buttonRows.map((row) =>
     new ActionRowBuilder<ButtonBuilder>().addComponents(
       row.map((b) =>
-        new ButtonBuilder().setCustomId(b.customId).setLabel(b.label).setStyle(ButtonStyle.Success),
+        new ButtonBuilder()
+          .setCustomId(b.customId)
+          .setLabel(b.label)
+          .setEmoji(b.emoji)
+          .setStyle(ButtonStyle.Success),
       ),
     ),
   );
-  return { embeds: [embed], components };
+  return [container, ...rows];
 }
 
 /** Adapter discord.js thật cho deps ở trên. */
@@ -220,13 +257,22 @@ function discordDeps(client: Client): FlashBoardDeps {
     },
     editMessage: async (channelId, messageId, view) => {
       const channel = await fetchChannel(channelId);
-      const payload = viewToPayload(view);
-      await channel.messages.edit(messageId, { ...payload, allowedMentions: { parse: [] } });
+      // embeds: [] — dọn embed cổ điển của board bản cũ nếu tin
+      // được sửa là tin đăng từ trước đợt V2.
+      await channel.messages.edit(messageId, {
+        components: buildFlashBoardComponents(view),
+        flags: MessageFlags.IsComponentsV2,
+        embeds: [],
+        allowedMentions: { parse: [] },
+      });
     },
     sendMessage: async (channelId, view) => {
       const channel = await fetchChannel(channelId);
-      const payload = viewToPayload(view);
-      const sent = await channel.send({ ...payload, allowedMentions: { parse: [] } });
+      const sent = await channel.send({
+        components: buildFlashBoardComponents(view),
+        flags: MessageFlags.IsComponentsV2,
+        allowedMentions: { parse: [] },
+      });
       return { id: sent.id };
     },
   };

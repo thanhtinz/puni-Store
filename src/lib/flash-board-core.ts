@@ -1,16 +1,19 @@
 // Lõi THUẦN của BOARD FLASH SALE trên Discord (Tín lệnh
-// 2026-12-05 19:36 EST): giao diện giữ BỐ CỤC board cũ (1 embed
-// đăng vào kênh, sửa TẠI CHỖ theo vân tay; dòng giá ~~gốc~~ ->
-// giá sale kèm % giảm; các field Trạng thái / Thời gian; footer;
-// hàng nút bấm) NHƯNG là Flash Sale — mọi câu chữ phía khách
-// KHÔNG còn từ "stock"/"pick": bấm vào nút của một sản phẩm là
-// MỞ TICKET MUA HÀNG với sản phẩm đó chọn sẵn (luồng mua Discord
-// hiện hành), không qua bước chọn con hàng như board cũ.
+// 2026-12-05 19:36 EST + bắt lỗi 20:50 cùng ngày: board phải là
+// COMPONENTS V2 đúng khuôn mẫu đăng giá Tín đã gửi — KHÔNG dùng
+// embed cổ điển): 1 Container dải nhấn tím thương hiệu chứa các
+// Section sản phẩm (tên + giá, thumbnail = ICON sản phẩm), khối
+// trạng thái/thời gian, dòng subtext cuối container; các hàng
+// nút bấm NGOÀI container — mỗi sản phẩm 1 nút (icon giỏ hàng
+// như nút "Mua Hàng" của mẫu) bấm là MỞ TICKET MUA HÀNG với sản
+// phẩm chọn sẵn (luồng mua Discord hiện hành). Mọi câu chữ phía
+// khách KHÔNG còn từ "stock"/"pick" của board cũ.
 // File này không chạm DB/Discord: dựng dữ liệu hiển thị + vân
 // tay + parse custom_id nút; phần đồng bộ/poller/handler nằm ở
 // lib/flash-board, phần đọc DB web nằm ở lib/web-catalog.
 import { createHash } from "crypto";
 import { formatVnd, formatVnDateTime } from "./format";
+import { PRICE_POST_ACCENT_COLOR, PRICE_POST_BUTTON_EMOJI } from "./price-post-core";
 import type { FlashBoardData, FlashBoardProductData } from "./web-catalog";
 
 /** Khoá Setting (DB bot) chứa ID kênh đăng board Flash Sale —
@@ -30,32 +33,63 @@ export function flashBoardHashKey(saleId: number): string {
   return `flash_board_hash:${saleId}`;
 }
 
-/** Màu embed board — cùng tông tím thương hiệu của BXH. */
-export const FLASH_BOARD_COLOR = 0x7c5cff;
+/** Màu dải nhấn (accent) của container V2 — CÙNG tím thương hiệu
+ *  với tin đăng giá Components V2 (mẫu Tín gửi 2026-12-04). */
+export const FLASH_BOARD_ACCENT_COLOR = PRICE_POST_ACCENT_COLOR;
+/** Emoji trên nút mua của board — CÙNG icon giỏ hàng trên nút
+ *  "Mua Hàng" của mẫu đăng giá. */
+export const FLASH_BOARD_BUTTON_EMOJI = PRICE_POST_BUTTON_EMOJI;
 
 /** Số nút tối đa trên 1 hàng (giới hạn Discord). */
 export const FLASH_BOARD_BUTTONS_PER_ROW = 5;
 /** Số hàng nút tối đa trên 1 tin (giới hạn Discord). */
 export const FLASH_BOARD_MAX_ROWS = 5;
+/** Trần TỔNG số component (kể cả component lồng nhau) của 1 tin
+ *  Components V2 — giới hạn cứng của Discord. View board bị kẹp
+ *  trong ngân sách này: sản phẩm thừa bị cắt + ghi chú rõ. */
+export const FLASH_BOARD_V2_MAX_COMPONENTS = 40;
+/** Ngân sách tổng ký tự text của 1 tin Components V2 (Discord). */
+export const FLASH_BOARD_V2_TEXT_BUDGET = 3900;
 
 export interface FlashBoardButton {
   customId: string;
   label: string;
+  emoji: string;
 }
 
-export interface FlashBoardField {
-  name: string;
-  value: string;
-  inline: boolean;
+export interface FlashBoardProductView {
+  productId: number;
+  /** TextDisplay tên sản phẩm trong section (khối đầu của section
+   *  như mẫu đăng giá: tên riêng, giá riêng). */
+  nameText: string;
+  /** TextDisplay giá trong section: giá gốc gạch -> giá sale +
+   *  % giảm, kèm dòng "Còn X lượt" khi sản phẩm có giới hạn. */
+  priceText: string;
+  /** ICON sản phẩm cho thumbnail của section; null = section
+   *  không có thumbnail (2 TextDisplay thường, như mẫu đăng giá
+   *  khi sản phẩm thiếu icon). */
+  iconUrl: string | null;
 }
 
 export interface FlashBoardView {
-  title: string;
-  description: string;
-  fields: FlashBoardField[];
+  /** Màu accent của container V2. */
+  accentColor: number;
+  /** TextDisplay tiêu đề đầu container: "## ⚡ FLASH SALE — …". */
+  headerText: string;
+  /** TextDisplay thân chính (chỉ có khi không có sản phẩm nào,
+   *  hoặc ở board đã kết thúc); rỗng = bỏ khối. */
+  bodyText: string;
+  /** Các section sản phẩm đã kẹp trong ngân sách component/text. */
+  products: FlashBoardProductView[];
+  /** TextDisplay ghi chú khi board bị cắt bớt sản phẩm vì trần
+   *  component; rỗng = không cắt. */
+  noteText: string;
+  /** TextDisplay trạng thái + giảm + thời gian của đợt. */
+  statusText: string;
+  /** Dòng subtext cuối container (render dạng "-# …"). */
   footerText: string;
-  color: number;
-  /** Các hàng nút; rỗng = board không bấm được (đợt đã kết thúc). */
+  /** Các hàng nút NGOÀI container; rỗng = board không bấm được
+   *  (đợt đã kết thúc). */
   buttonRows: FlashBoardButton[][];
   ended: boolean;
 }
@@ -74,53 +108,137 @@ export function parseFlashBuyCustomId(customId: string): number | null {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
-function productLine(p: FlashBoardProductData): string {
+function productView(p: FlashBoardProductData): FlashBoardProductView {
   const price =
-    `**${p.name}**\nGiá gốc: ~~${formatVnd(p.basePrice)}~~ → **Giá sale: ${formatVnd(p.salePrice)}** (giảm ${p.percent}%)`;
-  return p.remaining != null ? `${price}\nCòn **${p.remaining}** lượt sale` : price;
+    `Giá gốc: ~~${formatVnd(p.basePrice)}~~ → **Giá sale: ${formatVnd(p.salePrice)}** (giảm ${p.percent}%)`;
+  return {
+    productId: p.productId,
+    nameText: `**${p.name}**`.slice(0, 250),
+    priceText: (p.remaining != null ? `${price}\nCòn **${p.remaining}** lượt sale` : price).slice(0, 1500),
+    iconUrl: p.iconUrl ?? null,
+  };
 }
 
-/** Dựng view board cho đợt ĐANG chạy theo bố cục board cũ:
- *  title "FLASH SALE — <tên đợt>", thân liệt kê từng sản phẩm
- *  (giá gốc gạch -> giá sale + % giảm, kèm "Còn X lượt" khi sản
- *  phẩm có đặt giới hạn lượt), field Trạng thái + Thời gian,
- *  footer hướng dẫn bấm nút mở ticket, 1 nút / sản phẩm. */
+/** Số component V2 mà 1 sản phẩm chiếm trên board: có icon ->
+ *  Section(1) + 2 TextDisplay + Thumbnail(1) = 4; không icon ->
+ *  2 TextDisplay = 2. Nút bấm tính riêng ở tầng dựng view. */
+function productComponentCost(p: FlashBoardProductView): number {
+  return p.iconUrl ? 4 : 2;
+}
+
+/** Tổng số component V2 của 1 view board (đếm đúng cấu trúc
+ *  buildFlashBoardComponents dựng: container + mọi khối lồng
+ *  trong + các hàng nút ngoài container). */
+export function flashBoardComponentCount(view: FlashBoardView): number {
+  let n = 1; // container
+  n += 1; // headerText
+  if (view.bodyText) n += 1;
+  for (const p of view.products) n += productComponentCost(p);
+  if (view.noteText) n += 1;
+  n += 1; // statusText
+  n += 1; // footerText
+  for (const row of view.buttonRows) n += 1 + row.length;
+  return n;
+}
+
+function statusTextFor(sale: {
+  percent: number;
+  startsAt: Date;
+  endsAt: Date;
+}, statusLabel: string): string {
+  return [
+    `**Trạng thái:** ${statusLabel}`,
+    `**Giảm:** ${sale.percent}%`,
+    `**Thời gian:**\nTừ ${formatVnDateTime(sale.startsAt)}\nTới ${formatVnDateTime(sale.endsAt)}`,
+  ].join("\n");
+}
+
+/** Dựng view board V2 cho đợt ĐANG chạy theo ĐÚNG khuôn mẫu
+ *  đăng giá: container accent tím thương hiệu, mở đầu bằng
+ *  TextDisplay tiêu đề, mỗi sản phẩm 1 Section (tên + giá,
+ *  thumbnail = icon sản phẩm; thiếu icon thì 2 TextDisplay
+ *  thường), khối trạng thái/thời gian, subtext cuối container,
+ *  hàng nút ngoài container (1 nút/sản phẩm, icon giỏ hàng).
+ *  Danh sách sản phẩm bị kẹp trong ngân sách component + text
+ *  của Discord: sản phẩm vượt ngân sách bị cắt và board ghi chú
+ *  số sản phẩm còn lại + link trang flash-sale (nút cũng chỉ
+ *  dựng cho sản phẩm còn hiển thị). */
 export function buildFlashBoardView(data: FlashBoardData): FlashBoardView {
-  const lines = data.products.map(productLine);
-  const description = (
-    lines.length
-      ? lines.join("\n\n")
-      : "Đợt sale đang chạy — bấm nút của sản phẩm bên dưới để mở ticket mua hàng."
-  ).slice(0, 4000);
-  const buttons: FlashBoardButton[] = data.products.map((p) => ({
-    customId: buildFlashBuyCustomId(p.productId),
-    label: p.name.slice(0, 80) || `Sản phẩm ${p.productId}`,
-  }));
+  const headerText = `## ⚡ FLASH SALE — ${data.name}`.slice(0, 250);
+  const statusText = statusTextFor(data, "Đang diễn ra");
+  const footerText = `Flash Sale #${data.saleId} · Bấm nút của sản phẩm bên dưới để mở ticket mua hàng ngay`;
+  const bodyText = data.products.length
+    ? ""
+    : "Đợt sale đang chạy — bấm nút của sản phẩm bên dưới để mở ticket mua hàng.";
+
+  // Ngân sách cố định: container + header + status + footer
+  // (+ body khi không có sản phẩm).
+  let usedComponents = 4 + (bodyText ? 1 : 0);
+  let usedText = headerText.length + statusText.length + footerText.length + bodyText.length;
+  const products: FlashBoardProductView[] = [];
+  const buttons: FlashBoardButton[] = [];
+  let truncated = 0;
+  for (const p of data.products) {
+    const pv = productView(p);
+    const startsNewRow = buttons.length % FLASH_BOARD_BUTTONS_PER_ROW === 0;
+    const cost = productComponentCost(pv) + 1 + (startsNewRow ? 1 : 0);
+    const textCost = pv.nameText.length + pv.priceText.length;
+    if (
+      buttonRowsFull(buttons) ||
+      usedComponents + cost > FLASH_BOARD_V2_MAX_COMPONENTS ||
+      usedText + textCost > FLASH_BOARD_V2_TEXT_BUDGET
+    ) {
+      truncated++;
+      continue;
+    }
+    products.push(pv);
+    buttons.push({
+      customId: buildFlashBuyCustomId(p.productId),
+      label: p.name.slice(0, 80) || `Sản phẩm ${p.productId}`,
+      emoji: FLASH_BOARD_BUTTON_EMOJI,
+    });
+    usedComponents += cost;
+    usedText += textCost;
+  }
+  let noteText = "";
+  if (truncated > 0) {
+    noteText =
+      `… và **${truncated}** sản phẩm nữa đang sale — xem đầy đủ tại https://punistore.com/flash-sale`;
+    // Ghi chú tốn 1 component: nếu tràn trần thì bỏ bớt sản phẩm
+    // cuối để nhường chỗ (giữ board luôn hợp lệ để đăng được).
+    while (products.length && usedComponents + 1 > FLASH_BOARD_V2_MAX_COMPONENTS) {
+      const removed = products.pop()!;
+      buttons.pop();
+      truncated++;
+      usedComponents -= productComponentCost(removed) + 1;
+      noteText =
+        `… và **${truncated}** sản phẩm nữa đang sale — xem đầy đủ tại https://punistore.com/flash-sale`;
+    }
+  }
   const buttonRows: FlashBoardButton[][] = [];
   for (let i = 0; i < buttons.length && buttonRows.length < FLASH_BOARD_MAX_ROWS; i += FLASH_BOARD_BUTTONS_PER_ROW) {
     buttonRows.push(buttons.slice(i, i + FLASH_BOARD_BUTTONS_PER_ROW));
   }
   return {
-    title: `FLASH SALE — ${data.name}`.slice(0, 250),
-    description,
-    fields: [
-      { name: "Trạng thái", value: "Đang diễn ra", inline: true },
-      { name: "Giảm", value: `${data.percent}%`, inline: true },
-      {
-        name: "Thời gian",
-        value: `Từ ${formatVnDateTime(data.startsAt)}\nTới ${formatVnDateTime(data.endsAt)}`,
-        inline: false,
-      },
-    ],
-    footerText: `Flash Sale #${data.saleId} · Bấm vào sản phẩm để mở ticket mua hàng ngay`,
-    color: FLASH_BOARD_COLOR,
+    accentColor: FLASH_BOARD_ACCENT_COLOR,
+    headerText,
+    bodyText,
+    products,
+    noteText,
+    statusText,
+    footerText,
     buttonRows,
     ended: false,
   };
 }
 
-/** View board khi đợt ĐÃ kết thúc: giữ khung cũ, bỏ toàn bộ nút,
- *  trạng thái ghi rõ đã kết thúc — đăng/sửa đúng 1 lần theo vân tay. */
+function buttonRowsFull(buttons: FlashBoardButton[]): boolean {
+  return buttons.length >= FLASH_BOARD_BUTTONS_PER_ROW * FLASH_BOARD_MAX_ROWS;
+}
+
+/** View board khi đợt ĐÃ kết thúc: cùng container V2, giữ khung
+ *  cũ, bỏ toàn bộ nút, trạng thái ghi rõ đã kết thúc — đăng/sửa
+ *  đúng 1 lần theo vân tay. */
 export function buildFlashBoardEndedView(sale: {
   id: number;
   name: string;
@@ -129,19 +247,13 @@ export function buildFlashBoardEndedView(sale: {
   endsAt: Date;
 }): FlashBoardView {
   return {
-    title: `FLASH SALE — ${sale.name}`.slice(0, 250),
-    description: "Đợt Flash Sale này đã kết thúc. Cảm ơn bạn đã quan tâm — đợt sale tiếp theo sẽ được thông báo tại đây.",
-    fields: [
-      { name: "Trạng thái", value: "Đã kết thúc", inline: true },
-      { name: "Giảm", value: `${sale.percent}%`, inline: true },
-      {
-        name: "Thời gian",
-        value: `Từ ${formatVnDateTime(sale.startsAt)}\nTới ${formatVnDateTime(sale.endsAt)}`,
-        inline: false,
-      },
-    ],
+    accentColor: FLASH_BOARD_ACCENT_COLOR,
+    headerText: `## ⚡ FLASH SALE — ${sale.name}`.slice(0, 250),
+    bodyText: "Đợt Flash Sale này đã kết thúc. Cảm ơn bạn đã quan tâm — đợt sale tiếp theo sẽ được thông báo tại đây.",
+    products: [],
+    noteText: "",
+    statusText: statusTextFor(sale, "Đã kết thúc"),
     footerText: `Flash Sale #${sale.id} · Đợt sale đã kết thúc`,
-    color: FLASH_BOARD_COLOR,
     buttonRows: [],
     ended: true,
   };
@@ -154,11 +266,14 @@ export function flashBoardFingerprint(view: FlashBoardView): string {
   return createHash("sha256")
     .update(
       JSON.stringify({
-        t: view.title,
-        d: view.description,
-        f: view.fields,
-        ft: view.footerText,
-        b: view.buttonRows,
+        a: view.accentColor,
+        h: view.headerText,
+        b: view.bodyText,
+        p: view.products,
+        n: view.noteText,
+        s: view.statusText,
+        f: view.footerText,
+        btn: view.buttonRows,
         e: view.ended,
       }),
     )
