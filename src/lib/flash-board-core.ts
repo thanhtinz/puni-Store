@@ -24,6 +24,15 @@
 // emoji logo RIÊNG từng sản phẩm của server đó; guild Puni
 // mới có emoji logo "Ytb" cho YouTube Premium, chưa có cho
 // các sản phẩm khác nên board không gắn icon trước tên.)
+// 4 ICON TÍN GỬI TRỰC TIẾP (22:01 EST 2026-12-05 — chính là
+// "mấy icon cũ"): alert thay ⚡ ở dòng tiêu đề FLASH SALE,
+// butterfly + animeahhhhh trang trí cuối tiêu đề, Arrow2 ở
+// dòng chỉ hướng bấm nút mở ticket dưới cuối board (đúng
+// vai "➜" chỉ hướng mà panel ticket của hệ đang dùng) —
+// xem các hằng số FLASH_BOARD_*_EMOJI bên dưới.
+// LUẬT BOARD (Tín chốt 22:02 EST 2026-12-05): TỐI ĐA 3 SẢN
+// PHẨM/BOARD — đợt nhiều hơn thì bot đăng THÊM board nối
+// tiếp trong cùng kênh, poller quản cả TẬP board của đợt.
 // Mọi câu chữ phía khách KHÔNG còn từ "stock"/"pick" của
 // board cũ.
 // File này không chạm DB/Discord: dựng dữ liệu hiển thị + vân
@@ -41,15 +50,38 @@ export const FLASH_BOARD_CHANNEL_SETTING_KEY = "flash_board_channel_id";
  *  đợt kết thúc/đổi đợt thì board cũ được khép lại đúng 1 lần). */
 export const FLASH_BOARD_LAST_SALE_SETTING_KEY = "flash_board_last_sale_id";
 
-/** Khoá Setting lưu ID tin board của 1 đợt. */
-export function flashBoardMessageKey(saleId: number): string {
+/** Khoá Setting lưu ID tin của board thứ `index` của 1 đợt
+ *  (1 đợt có thể có NHIỀU board — tối đa 3 sản phẩm/board). */
+export function flashBoardMessageKey(saleId: number, index: number): string {
+  return `flash_board_message_id:${saleId}:${index}`;
+}
+
+/** Khoá Setting lưu vân tay nội dung của board thứ `index`. */
+export function flashBoardHashKey(saleId: number, index: number): string {
+  return `flash_board_hash:${saleId}:${index}`;
+}
+
+/** Khoá bản board-đơn cũ (trước luật tối đa 3 sản phẩm/board):
+ *  chỉ để đọc lại tin/vân tay đã lưu của board đầu tiên. */
+export function flashBoardLegacyMessageKey(saleId: number): string {
   return `flash_board_message_id:${saleId}`;
 }
 
-/** Khoá Setting lưu vân tay nội dung board đã đăng của 1 đợt. */
-export function flashBoardHashKey(saleId: number): string {
+export function flashBoardLegacyHashKey(saleId: number): string {
   return `flash_board_hash:${saleId}`;
 }
+
+/** Khoá Setting lưu SỐ board hiện tại của 1 đợt (để khi số
+ *  sản phẩm giảm, các board thừa được xoá cho gọn). */
+export function flashBoardCountKey(saleId: number): string {
+  return `flash_board_count:${saleId}`;
+}
+
+/** TỐI ĐA 3 SẢN PHẨM TRÊN 1 BOARD (Tín chốt 22:02 EST
+ *  2026-12-05): đợt có nhiều sản phẩm hơn thì bot đăng THÊM
+ *  board khác nối tiếp trong cùng kênh — KHÔNG còn cơ chế
+ *  cắt bớt + dòng ghi chú "còn N sản phẩm nữa". */
+export const FLASH_BOARD_MAX_PRODUCTS_PER_BOARD = 3;
 
 /** Màu dải nhấn (accent) của container V2 — CÙNG tím thương hiệu
  *  với tin đăng giá Components V2 (mẫu Tín gửi 2026-12-04). */
@@ -66,6 +98,28 @@ export const FLASH_BOARD_BUTTON_EMOJI: { id: string; name: string } = {
   id: FLASH_BOARD_BUTTON_EMOJI_ID,
   name: FLASH_BOARD_BUTTON_EMOJI_NAME,
 };
+
+/** 4 custom emoji Tín gửi TRỰC TIẾP 22:01 EST 2026-12-05 —
+ *  chính là "mấy icon cũ" Tín nhắc: dùng dạng mention
+ *  <name:id> / <a:name:id> trong TextDisplay như các bề mặt
+ *  khác của hệ (panel ticket, giveaway). Vị trí trên board:
+ *  alert thay ⚡ ở dòng tiêu đề FLASH SALE (dòng thông báo
+ *  của board); butterfly + animeahhhhh là điểm nhấn trang
+ *  trí cuối tiêu đề; Arrow2 đứng trước chỉ dẫn "Bấm nút
+ *  của sản phẩm để mở ticket" ở dòng cuối board — vai chỉ
+ *  hướng như dấu ➜ panel ticket đang dùng (dòng ghi chú
+ *  "xem đầy đủ tại trang flash-sale" đã bị bỏ cùng cơ chế
+ *  cắt board từ luật tối đa 3 sản phẩm/board). */
+export const FLASH_BOARD_ALERT_EMOJI = "<a:alert:1576736993482641551>";
+export const FLASH_BOARD_BUTTERFLY_EMOJI = "<a:butterfly:1576732181034836038>";
+export const FLASH_BOARD_ANIME_EMOJI = "<a:animeahhhhh:1543112081862172762>";
+export const FLASH_BOARD_ARROW_EMOJI = "<:Arrow2:1576737508845166638>";
+
+/** Dòng tiêu đề đầu board: alert (thay ⚡) + tên đợt + 2
+ *  emoji trang trí butterfly/animeahhhhh ở cuối dòng. */
+export function flashBoardHeaderText(saleName: string): string {
+  return `## ${FLASH_BOARD_ALERT_EMOJI} FLASH SALE — ${saleName} ${FLASH_BOARD_BUTTERFLY_EMOJI} ${FLASH_BOARD_ANIME_EMOJI}`;
+}
 
 /** Số nút tối đa trên 1 hàng (giới hạn Discord). */
 export const FLASH_BOARD_BUTTONS_PER_ROW = 5;
@@ -100,15 +154,19 @@ export interface FlashBoardProductView {
 export interface FlashBoardView {
   /** Màu accent của container V2. */
   accentColor: number;
-  /** TextDisplay tiêu đề đầu container: "## ⚡ FLASH SALE — …". */
+  /** TextDisplay tiêu đề đầu container: alert + "FLASH
+   *  SALE — <tên đợt>" + butterfly/animeahhhhh (xem
+   *  flashBoardHeaderText). */
   headerText: string;
   /** TextDisplay thân chính (chỉ có khi không có sản phẩm nào,
    *  hoặc ở board đã kết thúc); rỗng = bỏ khối. */
   bodyText: string;
   /** Các section sản phẩm đã kẹp trong ngân sách component/text. */
   products: FlashBoardProductView[];
-  /** TextDisplay ghi chú khi board bị cắt bớt sản phẩm vì trần
-   *  component; rỗng = không cắt. */
+  /** TextDisplay ghi chú phụ — từ luật tối đa 3 sản
+   *  phẩm/board (22:02 EST 2026-12-05) board KHÔNG còn
+   *  dòng cắt "còn N sản phẩm nữa" nên trường này luôn
+   *  rỗng; giữ trong view/vân tay để cấu trúc ổn định. */
   noteText: string;
   /** TextDisplay trạng thái + giảm + thời gian của đợt. */
   statusText: string;
@@ -188,87 +246,61 @@ function statusTextFor(sale: {
   ].join("\n");
 }
 
-/** Dựng view board V2 cho đợt ĐANG chạy theo ĐÚNG khuôn mẫu
- *  đăng giá: container accent tím thương hiệu, mở đầu bằng
- *  TextDisplay tiêu đề, mỗi sản phẩm 2 TextDisplay (tên + dòng
- *  giá khuôn mẫu, KHÔNG ảnh/thumbnail), khối trạng thái/thời
- *  gian, subtext cuối container, các hàng nút NẰM TRONG
- *  container ở cuối (1 nút/sản phẩm, icon giỏ hàng như mẫu).
- *  Danh sách sản phẩm bị kẹp trong ngân sách component + text
- *  của Discord: sản phẩm vượt ngân sách bị cắt và board ghi chú
- *  số sản phẩm còn lại + link trang flash-sale (nút cũng chỉ
- *  dựng cho sản phẩm còn hiển thị). */
-export function buildFlashBoardView(data: FlashBoardData): FlashBoardView {
-  const headerText = `## ⚡ FLASH SALE — ${data.name}`.slice(0, 250);
-  const statusText = statusTextFor(data, "Đang diễn ra");
-  const footerText = `Flash Sale #${data.saleId} · Bấm nút của sản phẩm để mở ticket mua hàng ngay`;
-  const bodyText = data.products.length
-    ? ""
-    : "Đợt sale đang chạy — bấm nút của sản phẩm bên dưới để mở ticket mua hàng.";
-
-  // Ngân sách cố định: container + header + status + footer
-  // (+ body khi không có sản phẩm).
-  let usedComponents = 4 + (bodyText ? 1 : 0);
-  let usedText = headerText.length + statusText.length + footerText.length + bodyText.length;
-  const products: FlashBoardProductView[] = [];
-  const buttons: FlashBoardButton[] = [];
-  let truncated = 0;
-  for (const p of data.products) {
-    const pv = productView(p);
-    const startsNewRow = buttons.length % FLASH_BOARD_BUTTONS_PER_ROW === 0;
-    const cost = productComponentCost(pv) + 1 + (startsNewRow ? 1 : 0);
-    const textCost = pv.nameText.length + pv.priceText.length;
-    if (
-      buttonRowsFull(buttons) ||
-      usedComponents + cost > FLASH_BOARD_V2_MAX_COMPONENTS ||
-      usedText + textCost > FLASH_BOARD_V2_TEXT_BUDGET
-    ) {
-      truncated++;
-      continue;
-    }
-    products.push(pv);
-    buttons.push({
-      customId: buildFlashBuyCustomId(p.productId),
-      label: p.name.slice(0, 80) || `Sản phẩm ${p.productId}`,
-      emoji: FLASH_BOARD_BUTTON_EMOJI,
-    });
-    usedComponents += cost;
-    usedText += textCost;
-  }
-  let noteText = "";
-  if (truncated > 0) {
-    noteText =
-      `… và **${truncated}** sản phẩm nữa đang sale — xem đầy đủ tại https://punistore.com/flash-sale`;
-    // Ghi chú tốn 1 component: nếu tràn trần thì bỏ bớt sản phẩm
-    // cuối để nhường chỗ (giữ board luôn hợp lệ để đăng được).
-    while (products.length && usedComponents + 1 > FLASH_BOARD_V2_MAX_COMPONENTS) {
-      const removed = products.pop()!;
-      buttons.pop();
-      truncated++;
-      usedComponents -= productComponentCost(removed) + 1;
-      noteText =
-        `… và **${truncated}** sản phẩm nữa đang sale — xem đầy đủ tại https://punistore.com/flash-sale`;
-    }
-  }
+/** Dựng view cho MỘT board: container accent tím thương
+ *  hiệu, TextDisplay tiêu đề (alert + tên đợt + butterfly/
+ *  animeahhhhh), mỗi sản phẩm 2 TextDisplay (tên + dòng giá
+ *  khuôn mẫu, KHÔNG ảnh/thumbnail), khối trạng thái/thời
+ *  gian, subtext cuối container, hàng nút NẰM TRONG
+ *  container ở cuối (1 nút/sản phẩm của board này, icon giỏ
+ *  hàng như mẫu). */
+function buildSingleBoardView(
+  data: FlashBoardData,
+  chunk: FlashBoardProductData[],
+  showBodyWhenEmpty: boolean,
+): FlashBoardView {
   const buttonRows: FlashBoardButton[][] = [];
-  for (let i = 0; i < buttons.length && buttonRows.length < FLASH_BOARD_MAX_ROWS; i += FLASH_BOARD_BUTTONS_PER_ROW) {
-    buttonRows.push(buttons.slice(i, i + FLASH_BOARD_BUTTONS_PER_ROW));
+  if (chunk.length) {
+    buttonRows.push(
+      chunk.map((p) => ({
+        customId: buildFlashBuyCustomId(p.productId),
+        label: p.name.slice(0, 80) || `Sản phẩm ${p.productId}`,
+        emoji: FLASH_BOARD_BUTTON_EMOJI,
+      })),
+    );
   }
   return {
     accentColor: FLASH_BOARD_ACCENT_COLOR,
-    headerText,
-    bodyText,
-    products,
-    noteText,
-    statusText,
-    footerText,
+    headerText: flashBoardHeaderText(data.name).slice(0, 250),
+    bodyText:
+      showBodyWhenEmpty && !chunk.length
+        ? "Đợt sale đang chạy — bấm nút của sản phẩm bên dưới để mở ticket mua hàng."
+        : "",
+    products: chunk.map(productView),
+    noteText: "",
+    statusText: statusTextFor(data, "Đang diễn ra"),
+    footerText: `Flash Sale #${data.saleId} · ${FLASH_BOARD_ARROW_EMOJI} Bấm nút của sản phẩm để mở ticket mua hàng ngay`,
     buttonRows,
     ended: false,
   };
 }
 
-function buttonRowsFull(buttons: FlashBoardButton[]): boolean {
-  return buttons.length >= FLASH_BOARD_BUTTONS_PER_ROW * FLASH_BOARD_MAX_ROWS;
+/** Dựng TOÀN BỘ board của đợt ĐANG chạy theo ĐÚNG khuôn
+ *  mẫu đăng giá — luật Tín chốt 22:02 EST 2026-12-05: TỐI
+ *  ĐA 3 SẢN PHẨM/BOARD, đợt nhiều sản phẩm hơn thì có
+ *  THÊM board nối tiếp trong cùng kênh (mỗi board là 1
+ *  tin Components V2 độc lập, nút mua nằm trong container
+ *  của chính board đó). KHÔNG còn cắt bớt + dòng ghi chú
+ *  "còn N sản phẩm nữa". Đợt chưa có sản phẩm nào -> đúng
+ *  1 board khung trống như trước. */
+export function buildFlashBoardViews(data: FlashBoardData): FlashBoardView[] {
+  if (!data.products.length) return [buildSingleBoardView(data, [], true)];
+  const views: FlashBoardView[] = [];
+  for (let i = 0; i < data.products.length; i += FLASH_BOARD_MAX_PRODUCTS_PER_BOARD) {
+    views.push(
+      buildSingleBoardView(data, data.products.slice(i, i + FLASH_BOARD_MAX_PRODUCTS_PER_BOARD), false),
+    );
+  }
+  return views;
 }
 
 /** View board khi đợt ĐÃ kết thúc: cùng container V2, giữ khung
@@ -283,7 +315,7 @@ export function buildFlashBoardEndedView(sale: {
 }): FlashBoardView {
   return {
     accentColor: FLASH_BOARD_ACCENT_COLOR,
-    headerText: `## ⚡ FLASH SALE — ${sale.name}`.slice(0, 250),
+    headerText: flashBoardHeaderText(sale.name).slice(0, 250),
     bodyText: "Đợt Flash Sale này đã kết thúc. Cảm ơn bạn đã quan tâm — đợt sale tiếp theo sẽ được thông báo tại đây.",
     products: [],
     noteText: "",

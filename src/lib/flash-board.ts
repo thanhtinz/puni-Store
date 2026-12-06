@@ -1,11 +1,17 @@
 // BOARD FLASH SALE trên Discord — PHÍA BOT (Tín lệnh 2026-12-05
 // 19:36 EST + bắt lỗi 20:50: board là tin COMPONENTS V2 đúng
-// khuôn mẫu đăng giá — KHÔNG embed cổ điển): đăng 1 tin vào
+// khuôn mẫu đăng giá — KHÔNG embed cổ điển): đăng board vào
 // kênh, SỬA TẠI CHỖ khi dữ liệu đổi theo vân tay; mỗi sản phẩm
 // trong đợt đang chạy có 1 nút — bấm nút = MỞ TICKET MUA HÀNG
 // với sản phẩm chọn sẵn (lib/ticket openTicketForUser, trần
 // 1 ticket/người như panel) và thẻ sản phẩm kèm giá sale được
 // gửi vào kênh ticket cho staff tạo đơn bằng /taodon.
+// LUẬT TẬP BOARD (Tín chốt 22:02 EST 2026-12-05): TỐI ĐA 3
+// SẢN PHẨM/BOARD — 1 đợt có cả một TẬP board nối tiếp trong
+// cùng kênh; poller tạo đủ board theo số sản phẩm, sản phẩm
+// rút thì các board dồn lại (board thừa bị XOÁ), đợt kết
+// thúc thì khép toàn bộ tập board đúng 1 lần (board đầu ->
+// trạng thái kết thúc, các board phụ xoá hẳn).
 // Kênh board lấy từ Setting flash_board_channel_id (DB bot) —
 // CHƯA cấu hình thì poller bỏ qua vòng + ghi log rõ, không
 // hardcode kênh. Giá/lượt trên board đọc từ DB web qua
@@ -29,9 +35,12 @@ import {
   FLASH_BOARD_CHANNEL_SETTING_KEY,
   FLASH_BOARD_LAST_SALE_SETTING_KEY,
   buildFlashBoardEndedView,
-  buildFlashBoardView,
+  buildFlashBoardViews,
+  flashBoardCountKey,
   flashBoardFingerprint,
   flashBoardHashKey,
+  flashBoardLegacyHashKey,
+  flashBoardLegacyMessageKey,
   flashBoardMessageKey,
   parseFlashBuyCustomId,
   type FlashBoardView,
@@ -77,34 +86,104 @@ export interface FlashBoardDeps {
   fetchMessage: (channelId: string, messageId: string) => Promise<{ id: string } | null>;
   editMessage: (channelId: string, messageId: string, view: FlashBoardView) => Promise<void>;
   sendMessage: (channelId: string, view: FlashBoardView) => Promise<{ id: string }>;
+  /** Xoá hẳn 1 tin board (board thừa khi số sản phẩm giảm
+   *  hoặc các board phụ khi đợt kết thúc — dồn cho gọn). */
+  deleteMessage: (channelId: string, messageId: string) => Promise<void>;
 }
 
 export type FlashBoardSyncResult = "unconfigured" | "posted" | "edited" | "unchanged" | "ended" | "idle" | "unreadable";
 
-/** Khép board của 1 đợt: sửa tin đã lưu thành trạng thái kết
- *  thúc đúng 1 lần (vân tay của view kết thúc khớp thì bỏ qua). */
-async function closeBoardForSale(
+/** Số board hiện tại đã lưu của 1 đợt (đọc khoá count; thiếu
+ *  khoá thì suy từ bản board-đơn cũ: có tin legacy = 1). */
+async function storedBoardCount(deps: FlashBoardDeps, saleId: number): Promise<number> {
+  const raw = (await deps.getStored(flashBoardCountKey(saleId)))?.trim();
+  const n = raw ? Number(raw) : NaN;
+  if (Number.isInteger(n) && n >= 0) return n;
+  const legacy = (await deps.getStored(flashBoardLegacyMessageKey(saleId)))?.trim();
+  return legacy ? 1 : 0;
+}
+
+/** ID tin của board thứ `index` (board 0 đọc lùi khoá legacy
+ *  của bản board-đơn cũ nếu chưa có khoá theo index). */
+async function storedBoardMessageId(
+  deps: FlashBoardDeps,
+  saleId: number,
+  index: number,
+): Promise<string | null> {
+  const v = (await deps.getStored(flashBoardMessageKey(saleId, index)))?.trim();
+  if (v) return v;
+  if (index === 0) {
+    return (await deps.getStored(flashBoardLegacyMessageKey(saleId)))?.trim() || null;
+  }
+  return null;
+}
+
+/** Vân tay đã lưu của board thứ `index` (board 0 đọc lùi
+ *  khoá legacy như trên). */
+async function storedBoardHash(
+  deps: FlashBoardDeps,
+  saleId: number,
+  index: number,
+): Promise<string | null> {
+  const v = await deps.getStored(flashBoardHashKey(saleId, index));
+  if (v) return v;
+  if (index === 0) return deps.getStored(flashBoardLegacyHashKey(saleId));
+  return null;
+}
+
+/** Xoá hẳn tin của board thứ `index` (nếu còn trên Discord)
+ *  + dọn 2 khoá lưu của board đó. */
+async function removeBoardAt(
+  deps: FlashBoardDeps,
+  channelId: string,
+  saleId: number,
+  index: number,
+): Promise<void> {
+  const msgId = await storedBoardMessageId(deps, saleId, index);
+  if (msgId) {
+    const existing = await deps.fetchMessage(channelId, msgId);
+    if (existing) await deps.deleteMessage(channelId, msgId);
+  }
+  await deps.setStored(flashBoardMessageKey(saleId, index), "");
+  await deps.setStored(flashBoardHashKey(saleId, index), "");
+}
+
+/** Khép TOÀN BỘ board của 1 đợt đúng 1 lần: board đầu được
+ *  sửa thành trạng thái "Đã kết thúc" (không nút), các board
+ *  còn lại XOÁ hẳn cho gọn. Vân tay view kết thúc khớp ở
+ *  board đầu + không còn board phụ = đã khép, bỏ qua. */
+async function closeBoardsForSale(
   deps: FlashBoardDeps,
   channelId: string,
   saleId: number,
 ): Promise<boolean> {
   const sale = await deps.fetchSaleById(saleId);
   if (!sale) return false;
+  const count = await storedBoardCount(deps, saleId);
   const view = buildFlashBoardEndedView(sale);
   const fp = flashBoardFingerprint(view);
-  const hashKey = flashBoardHashKey(saleId);
-  if ((await deps.getStored(hashKey)) === fp) return false;
-  const msgId = (await deps.getStored(flashBoardMessageKey(saleId)))?.trim() || null;
-  if (msgId) {
-    const existing = await deps.fetchMessage(channelId, msgId);
-    if (existing) await deps.editMessage(channelId, msgId, view);
+  const hashKey0 = flashBoardHashKey(saleId, 0);
+  if ((await storedBoardHash(deps, saleId, 0)) === fp && count <= 1) return false;
+  const msg0 = await storedBoardMessageId(deps, saleId, 0);
+  if (msg0) {
+    const existing = await deps.fetchMessage(channelId, msg0);
+    if (existing && (await storedBoardHash(deps, saleId, 0)) !== fp) {
+      await deps.editMessage(channelId, msg0, view);
+    }
   }
-  await deps.setStored(hashKey, fp);
+  await deps.setStored(hashKey0, fp);
+  for (let i = 1; i < count; i++) {
+    await removeBoardAt(deps, channelId, saleId, i);
+  }
+  await deps.setStored(flashBoardCountKey(saleId), "1");
   return true;
 }
 
-/** Một vòng đồng bộ board: đăng/sửa board của đợt đang chạy theo
- *  vân tay; khép board đợt cũ khi đợt đổi hoặc đã kết thúc. */
+/** Một vòng đồng bộ board: quản CẢ TẬP board của đợt đang
+ *  chạy (tối đa 3 sản phẩm/board) — tạo đủ số board theo số
+ *  sản phẩm, sửa tại chỗ board nào có vân tay đổi, XOÁ các
+ *  board thừa khi sản phẩm rút (dồn lại cho gọn); khép toàn
+ *  bộ board của đợt cũ khi đợt đổi hoặc đã kết thúc. */
 export async function syncFlashBoard(deps: FlashBoardDeps): Promise<FlashBoardSyncResult> {
   const channelId = (await deps.getChannelId())?.trim();
   if (!channelId) return "unconfigured";
@@ -118,7 +197,7 @@ export async function syncFlashBoard(deps: FlashBoardDeps): Promise<FlashBoardSy
     // kiện (chắc chắn hết đợt); đọc lỗi -> giữ nguyên board.
     if (!(await deps.dataReadable())) return "unreadable";
     if (lastSaleId) {
-      await closeBoardForSale(deps, channelId, lastSaleId);
+      await closeBoardsForSale(deps, channelId, lastSaleId);
       await deps.setStored(FLASH_BOARD_LAST_SALE_SETTING_KEY, "");
       return "ended";
     }
@@ -126,36 +205,46 @@ export async function syncFlashBoard(deps: FlashBoardDeps): Promise<FlashBoardSy
   }
 
   if (lastSaleId && lastSaleId !== data.saleId) {
-    await closeBoardForSale(deps, channelId, lastSaleId);
+    await closeBoardsForSale(deps, channelId, lastSaleId);
   }
 
-  const view = buildFlashBoardView(data);
-  const fp = flashBoardFingerprint(view);
-  const msgKey = flashBoardMessageKey(data.saleId);
-  const hashKey = flashBoardHashKey(data.saleId);
-  const storedMsgId = (await deps.getStored(msgKey))?.trim() || null;
-  const storedFp = await deps.getStored(hashKey);
-
-  if (storedMsgId) {
-    const existing = await deps.fetchMessage(channelId, storedMsgId);
-    if (existing) {
-      if (storedFp === fp) {
-        await deps.setStored(FLASH_BOARD_LAST_SALE_SETTING_KEY, String(data.saleId));
-        return "unchanged";
+  const views = buildFlashBoardViews(data);
+  const prevCount = await storedBoardCount(deps, data.saleId);
+  let anyPosted = false;
+  let anyChanged = false;
+  for (let i = 0; i < views.length; i++) {
+    const view = views[i];
+    const fp = flashBoardFingerprint(view);
+    const msgKey = flashBoardMessageKey(data.saleId, i);
+    const hashKey = flashBoardHashKey(data.saleId, i);
+    const storedMsgId = await storedBoardMessageId(deps, data.saleId, i);
+    if (storedMsgId) {
+      const existing = await deps.fetchMessage(channelId, storedMsgId);
+      if (existing) {
+        if ((await storedBoardHash(deps, data.saleId, i)) === fp) continue;
+        await deps.editMessage(channelId, storedMsgId, view);
+        await deps.setStored(hashKey, fp);
+        anyChanged = true;
+        continue;
       }
-      await deps.editMessage(channelId, storedMsgId, view);
-      await deps.setStored(hashKey, fp);
-      await deps.setStored(FLASH_BOARD_LAST_SALE_SETTING_KEY, String(data.saleId));
-      return "edited";
+      // Tin đã bị xoá khỏi Discord -> đăng 1 tin thay thế.
     }
-    // Tin đã bị xoá khỏi Discord -> đăng 1 tin thay thế.
+    const sent = await deps.sendMessage(channelId, view);
+    await deps.setStored(msgKey, sent.id);
+    await deps.setStored(hashKey, fp);
+    anyPosted = true;
   }
-
-  const sent = await deps.sendMessage(channelId, view);
-  await deps.setStored(msgKey, sent.id);
-  await deps.setStored(hashKey, fp);
+  // Dồn gọn: số sản phẩm giảm -> số board cần ít hơn -> xoá
+  // các board thừa ở cuối tập.
+  for (let i = views.length; i < prevCount; i++) {
+    await removeBoardAt(deps, channelId, data.saleId, i);
+    anyChanged = true;
+  }
+  await deps.setStored(flashBoardCountKey(data.saleId), String(views.length));
   await deps.setStored(FLASH_BOARD_LAST_SALE_SETTING_KEY, String(data.saleId));
-  return "posted";
+  if (anyPosted) return "posted";
+  if (anyChanged) return "edited";
+  return "unchanged";
 }
 
 /** Lắp tin Components V2 từ view thuần — ĐÚNG khuôn mẫu đăng
@@ -263,6 +352,13 @@ function discordDeps(client: Client): FlashBoardDeps {
         allowedMentions: { parse: [] },
       });
       return { id: sent.id };
+    },
+    deleteMessage: async (channelId, messageId) => {
+      const channel = await fetchChannel(channelId);
+      await channel.messages.delete(messageId).catch((e) => {
+        // 10008 = tin đã bị xoá trước đó -> coi như đã dọn xong.
+        if ((e as { code?: number })?.code !== 10008) throw e;
+      });
     },
   };
 }
