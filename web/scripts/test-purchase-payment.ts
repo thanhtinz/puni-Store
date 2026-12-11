@@ -1,15 +1,15 @@
 import "./test-bootstrap";
 /**
  * Test hồi quy THANH TOÁN TRỰC TIẾP giỏ hàng (PurchasePayment) qua cổng
- * BNT Pay — SePay đã gỡ hẳn 2026-11-15 nên suite chuyển sang đường
- * production còn lại: tạo phiên BNTPAY qua mock gateway
- * (scripts/mock-bntpay.mjs, :3997) + webhook BNT Pay đã ký đúng:
+ * Boltcoin — SePay đã gỡ hẳn 2026-11-15 nên suite chuyển sang đường
+ * production còn lại: tạo phiên BOLTCOIN qua mock gateway
+ * (scripts/mock-boltcoin.mjs, :3997) + webhook Boltcoin đã ký đúng:
  *   npx tsx scripts/test-purchase-payment.ts   (cần server chạy ở :3000)
- *  1) Tạo phiên BNTPAY -> webhook CONFIRMED đủ tiền -> EXECUTED, đúng 1
+ *  1) Tạo phiên BOLTCOIN -> webhook CONFIRMED đủ tiền -> EXECUTED, đúng 1
  *     đơn Premium, ví KHÔNG bị trừ (externalPaid).
  *  2) Webhook TRÙNG (cùng eventId) -> dedupe bằng WebhookReceipt: vẫn 1 đơn.
  *  3) Trả thiếu (CONFIRMED nhưng paidAmount thiếu) -> semantics "wallet"
- *     của BNT Pay: phiên FAILED, 0 đơn, phần đã nhận hoàn vào ví khách.
+ *     của Boltcoin: phiên FAILED, 0 đơn, phần đã nhận hoàn vào ví khách.
  *  4) P1-01: phiên PROCESSING kẹt quá lease -> settle tiếp quản chạy nốt
  *     dòng còn lại, KHÔNG tạo trùng; PROCESSING còn tươi -> bị chặn.
  *  5) Hết hạn: expireStalePurchases -> EXPIRED, 0 đơn.
@@ -22,24 +22,24 @@ import { createPremiumOrder } from "../src/lib/orders";
 
 const BASE = process.env.TEST_BASE || "http://127.0.0.1:3000"; // runner cách ly DB: TEST_BASE trỏ vào server test (DB test), không phải production :3000
 const MOCK = "http://127.0.0.1:3997";
-const SECRET = "BntPaywhsec_test";
+const SECRET = "Boltcoinwhsec_test";
 let failures = 0;
 const ok = (cond: boolean, label: string) => {
   console.log(`${cond ? "PASS" : "FAIL"}  ${label}`);
   if (!cond) failures++;
 };
-const usdOf = (vnd: number) => vnd / 26000; // GĐ3: tiền hệ thống là VNĐ nguyên; cổng BNT Pay tính USDT — quy đổi tại cổng theo tỉ giá khoá 26.000
+const usdOf = (vnd: number) => vnd / 26000; // GĐ3: tiền hệ thống là VNĐ nguyên; cổng Boltcoin tính USDT — quy đổi tại cổng theo tỉ giá khoá 26.000
 
 async function control(body: any) {
   await fetch(`${MOCK}/__control`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 }
 async function emit(externalOrderId: string) {
-  const r = await fetch(`${MOCK}/__emit`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url: `${BASE}/api/webhooks/bntpay`, externalOrderId }) });
+  const r = await fetch(`${MOCK}/__emit`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url: `${BASE}/api/webhooks/boltcoin`, externalOrderId }) });
   return r.json() as Promise<any>;
 }
 
 async function main() {
-  const mock: ChildProcess = spawn("node", ["scripts/mock-bntpay.mjs"], { stdio: "ignore" });
+  const mock: ChildProcess = spawn("node", ["scripts/mock-boltcoin.mjs"], { stdio: "ignore" });
   try {
     for (let i = 0; i < 40; i++) { try { const r = await fetch(`${MOCK}/__log`); if (r.ok) break; } catch { /* chờ mock lên */ } await new Promise((r) => setTimeout(r, 250)); }
 
@@ -48,7 +48,7 @@ async function main() {
     const startBalance = demo.balance;
     const s0 = await getSettings();
     const prev: Record<string, string> = {};
-    for (const k of ["bntpay_api_key", "bntpay_webhook_secret", "bntpay_api_url", "direct_bntpay_enabled", "usdt_min", "fx_manual_usdt", "fx_lock_usdt"]) prev[k] = s0[k] || "";
+    for (const k of ["boltcoin_api_key", "boltcoin_webhook_secret", "boltcoin_api_url", "direct_boltcoin_enabled", "usdt_min", "fx_manual_usdt", "fx_lock_usdt"]) prev[k] = s0[k] || "";
 
     const variant = await prisma.premiumVariant.findFirst({
       where: { product: { slug: "youtube-premium" }, active: true },
@@ -56,10 +56,10 @@ async function main() {
     });
     if (!variant) throw new Error("Thiếu variant youtube-premium trong seed");
 
-    await setSetting("bntpay_api_key", "BntPay_test_key");
-    await setSetting("bntpay_webhook_secret", SECRET);
-    await setSetting("bntpay_api_url", MOCK);
-    await setSetting("direct_bntpay_enabled", "1");
+    await setSetting("boltcoin_api_key", "Boltcoin_test_key");
+    await setSetting("boltcoin_webhook_secret", SECRET);
+    await setSetting("boltcoin_api_url", MOCK);
+    await setSetting("direct_boltcoin_enabled", "1");
     await setSetting("usdt_min", "1");
     await setSetting("fx_manual_usdt", "26000"); // GĐ3: cổng Crypto cần tỉ giá USDT thật (trước đây tỉ giá giả 100 không cần cấu hình)
     await setSetting("fx_lock_usdt", "1");
@@ -68,10 +68,10 @@ async function main() {
     const createdCodes: string[] = [];
     const createdOrders: string[] = [];
     try {
-      /* 1) Phiên đủ tiền qua webhook BNT Pay */
-      const pp1: any = await createPurchasePayment({ userId: demo.id, method: "BNTPAY", lines: [{ variantId: variant.id, qty: 1, custom: {}, buyerInfo: demo.email }], promoCode: "" });
+      /* 1) Phiên đủ tiền qua webhook Boltcoin */
+      const pp1: any = await createPurchasePayment({ userId: demo.id, method: "BOLTCOIN", lines: [{ variantId: variant.id, qty: 1, custom: {}, buyerInfo: demo.email }], promoCode: "" });
       createdPP.push(pp1.id); createdCodes.push(pp1.code);
-      ok(pp1.status === "PENDING" && pp1.amount === variant.price && pp1.providerRef === `BntPay:${pp1.code}`, `phiên tạo: ${pp1.code} amount=${pp1.amount}`);
+      ok(pp1.status === "PENDING" && pp1.amount === variant.price && pp1.providerRef === `Boltcoin:${pp1.code}`, `phiên tạo: ${pp1.code} amount=${pp1.amount}`);
       const balBefore = (await prisma.user.findUnique({ where: { id: demo.id } }))!.balance;
       await control({ externalOrderId: pp1.code, status: "CONFIRMED", paidAmount: usdOf(pp1.amount) });
       const e1 = await emit(pp1.code);
@@ -90,7 +90,7 @@ async function main() {
       ok((await prisma.purchasePayment.findUnique({ where: { id: pp1.id } }))!.status === "EXECUTED", "phiên vẫn EXECUTED sau webhook trùng");
 
       /* 3) Trả thiếu -> FAILED + hoàn phần đã nhận vào ví, 0 đơn */
-      const pp2: any = await createPurchasePayment({ userId: demo.id, method: "BNTPAY", lines: [{ variantId: variant.id, qty: 1, custom: {}, buyerInfo: demo.email }], promoCode: "" });
+      const pp2: any = await createPurchasePayment({ userId: demo.id, method: "BOLTCOIN", lines: [{ variantId: variant.id, qty: 1, custom: {}, buyerInfo: demo.email }], promoCode: "" });
       createdPP.push(pp2.id); createdCodes.push(pp2.code);
       const half = Math.floor(pp2.amount / 2);
       const balBefore2 = (await prisma.user.findUnique({ where: { id: demo.id } }))!.balance;
@@ -104,9 +104,9 @@ async function main() {
       /* 4) P1-01: phiên chết giữa chừng ở PROCESSING (đã xong dòng 1/2) ->
          tiếp quản chạy nốt dòng còn lại, KHÔNG tạo trùng đơn dòng đã xong;
          phiên PROCESSING còn tươi -> không luồng nào được chen vào. */
-      const pp4: any = await createPurchasePayment({ userId: demo.id, method: "BNTPAY", lines: [{ variantId: variant.id, qty: 1, custom: {}, buyerInfo: demo.email }, { variantId: variant.id, qty: 1, custom: {}, buyerInfo: demo.email }], promoCode: "" });
+      const pp4: any = await createPurchasePayment({ userId: demo.id, method: "BOLTCOIN", lines: [{ variantId: variant.id, qty: 1, custom: {}, buyerInfo: demo.email }, { variantId: variant.id, qty: 1, custom: {}, buyerInfo: demo.email }], promoCode: "" });
       createdPP.push(pp4.id); createdCodes.push(pp4.code);
-      const firstOrder: any = await createPremiumOrder({ user: demo as any, variantId: variant.id, quantity: 1, buyerInfo: demo.email, externalPaid: { method: "BNTPAY", ref: pp4.code } });
+      const firstOrder: any = await createPremiumOrder({ user: demo as any, variantId: variant.id, quantity: 1, buyerInfo: demo.email, externalPaid: { method: "BOLTCOIN", ref: pp4.code } });
       createdOrders.push(firstOrder.code);
       await prisma.purchasePayment.update({
         where: { id: pp4.id },
@@ -127,7 +127,7 @@ async function main() {
       ok(pp4Now!.status === "EXECUTED" && codes4.length === 2 && codes4[0] === firstOrder.code, `phiên kẹt EXECUTED + đủ 2 mã đơn, đơn đầu giữ nguyên: ${JSON.stringify(codes4)}`);
       ok(await prisma.premiumOrder.count({ where: { code: { in: codes4 } } }) === 2, "đúng 2 PremiumOrder (không tạo trùng dòng đã xong)");
       ok((await prisma.user.findUnique({ where: { id: demo.id } }))!.balance === balBeforeResume, "tiếp quản không trừ/hoàn ví sai");
-      const pp5: any = await createPurchasePayment({ userId: demo.id, method: "BNTPAY", lines: [{ variantId: variant.id, qty: 1, custom: {}, buyerInfo: demo.email }], promoCode: "" });
+      const pp5: any = await createPurchasePayment({ userId: demo.id, method: "BOLTCOIN", lines: [{ variantId: variant.id, qty: 1, custom: {}, buyerInfo: demo.email }], promoCode: "" });
       createdPP.push(pp5.id); createdCodes.push(pp5.code);
       await prisma.purchasePayment.update({ where: { id: pp5.id }, data: { status: "PROCESSING", providerData: JSON.stringify({ receivedVnd: pp5.amount }) } });
       const r5b = await settlePurchasePayment(pp5.id);
@@ -135,7 +135,7 @@ async function main() {
       ok(!(await prisma.purchasePayment.findUnique({ where: { id: pp5.id } }))!.orderCodes, "phiên còn tươi không sinh đơn nào");
 
       /* 5) Hết hạn -> EXPIRED, không đơn */
-      const pp3: any = await createPurchasePayment({ userId: demo.id, method: "BNTPAY", lines: [{ variantId: variant.id, qty: 1, custom: {}, buyerInfo: demo.email }], promoCode: "" });
+      const pp3: any = await createPurchasePayment({ userId: demo.id, method: "BOLTCOIN", lines: [{ variantId: variant.id, qty: 1, custom: {}, buyerInfo: demo.email }], promoCode: "" });
       createdPP.push(pp3.id); createdCodes.push(pp3.code);
       await prisma.purchasePayment.update({ where: { id: pp3.id }, data: { expiresAt: new Date(Date.now() - 60000) } });
       const n = await expireStalePurchases();
@@ -147,9 +147,9 @@ async function main() {
         const o = await prisma.premiumOrder.findUnique({ where: { code }, select: { id: true } });
         if (o) await prisma.premiumOrder.delete({ where: { id: o.id } }).catch(() => {});
       }
-      await prisma.webhookReceipt.deleteMany({ where: { ref: { startsWith: "bntpay:evt_mock_" } } });
+      await prisma.webhookReceipt.deleteMany({ where: { ref: { startsWith: "boltcoin:evt_mock_" } } });
       await prisma.purchasePayment.deleteMany({ where: { id: { in: createdPP } } });
-      await prisma.apiLog.deleteMany({ where: { kind: "BntPay_webhook", ref: { in: createdCodes } } });
+      await prisma.apiLog.deleteMany({ where: { kind: "Boltcoin_webhook", ref: { in: createdCodes } } });
       for (const [k, v] of Object.entries(prev)) await setSetting(k, v);
       // Ví có thể lệch nếu có hoàn thừa/chênh lệch — khôi phục số dư seed
       await prisma.user.update({ where: { id: demo.id }, data: { balance: startBalance } });

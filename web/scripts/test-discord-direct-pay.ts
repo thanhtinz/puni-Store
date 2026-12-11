@@ -12,7 +12,7 @@ import "./test-bootstrap";
  *  (5) phiếu SePay cổng Discord KHÔNG gắn đơn (dạng phiếu mua
  *      Pass cũ): Pass đã gỡ 2026-11-28 -> tiền về rơi vào nhánh chờ
  *      đối soát như phiếu nạp ví cũ, KHÔNG cấp gì, ví không đổi.
- *  (6) phiếu BNT Pay cổng Discord KHÔNG gắn đơn: webhook
+ *  (6) phiếu Boltcoin cổng Discord KHÔNG gắn đơn: webhook
  *      CONFIRMED -> chờ đối soát tay; webhook trùng -> vẫn PENDING.
  *  (7) phiếu nạp Crypto cũ: tiền về -> chờ đối soát, không cộng ví.
  *  (8) quét nguồn: bot không còn lệnh deposit / modal nạp / nút
@@ -28,7 +28,7 @@ import {
 } from "../src/lib/discord-shop";
 import { parsePurchaseData } from "../src/lib/purchase";
 import { processSepayTransaction } from "../src/lib/sepay-process";
-import { chooseDiscordGateway, settleDiscordBntPayEvent } from "../src/lib/discord-pay-choice";
+import { chooseDiscordGateway, settleDiscordBoltcoinEvent } from "../src/lib/discord-pay-choice";
 import { createSepayIntentFromVnd, sepayDataOf } from "../src/lib/sepay";
 
 let pass = 0, fail = 0;
@@ -41,12 +41,12 @@ const SETTING_KEYS = [
   "fx_manual_usd", "deposit_bonus_tiers", "deposit_min",
   "discord_pay_enabled", "discord_pay_secret", "discord_pay_auth_type",
   "discord_pay_bank_name", "discord_pay_bank_account", "discord_pay_bank_holder",
-  "discord_bntpay_enabled", "discord_bntpay_api_key", "discord_bntpay_webhook_secret", "discord_bntpay_api_url", "discord_bntpay_network",
+  "discord_boltcoin_enabled", "discord_boltcoin_api_key", "discord_boltcoin_webhook_secret", "discord_boltcoin_api_url", "discord_boltcoin_network",
 ];
 const FROZEN = 777; // số dư ví "đóng băng" gieo sẵn — không luồng nào được đụng
 
 async function main() {
-  const mock: ChildProcess = spawn("node", ["scripts/mock-bntpay.mjs"], { stdio: "ignore" });
+  const mock: ChildProcess = spawn("node", ["scripts/mock-boltcoin.mjs"], { stdio: "ignore" });
   const snap = await prisma.setting.findMany({ where: { key: { in: SETTING_KEYS } } });
   const restore = async () => {
     await prisma.setting.deleteMany({ where: { key: { in: SETTING_KEYS } } });
@@ -64,11 +64,11 @@ async function main() {
     await setSetting("discord_pay_bank_name", "TestBank");
     await setSetting("discord_pay_bank_account", "0123456789");
     await setSetting("discord_pay_bank_holder", "TEST HOLDER");
-    await setSetting("discord_bntpay_enabled", "1");
-    await setSetting("discord_bntpay_api_key", "BntPay_test_key");
-    await setSetting("discord_bntpay_webhook_secret", "BntPaywhsec_test");
-    await setSetting("discord_bntpay_api_url", MOCK);
-    await setSetting("discord_bntpay_network", "TRON");
+    await setSetting("discord_boltcoin_enabled", "1");
+    await setSetting("discord_boltcoin_api_key", "Boltcoin_test_key");
+    await setSetting("discord_boltcoin_webhook_secret", "Boltcoinwhsec_test");
+    await setSetting("discord_boltcoin_api_url", MOCK);
+    await setSetting("discord_boltcoin_network", "TRON");
     const user = await getOrCreateDiscordUser(DC_ID, "khach-i");
     await prisma.user.update({ where: { id: user.id }, data: { balance: FROZEN } });
     const user2 = await getOrCreateDiscordUser(DC2_ID, "khach-i2");
@@ -119,8 +119,8 @@ async function main() {
 
     /* (3) Tiền về cổng không được chọn: mã phiên Crypto, tiền về QR */
     const o3 = await createDiscordPendingOrder({ discordId: DC_ID, discordName: "khach-i", variantId: manualVariant.id, qty: 1, viaBot: true });
-    const c3: any = await chooseDiscordGateway(o3.code, "BNTPAY", DC_ID);
-    ok(c3.ok && c3.pp?.method === "BNTPAY", "3a đơn khoá Crypto");
+    const c3: any = await chooseDiscordGateway(o3.code, "BOLTCOIN", DC_ID);
+    ok(c3.ok && c3.pp?.method === "BOLTCOIN", "3a đơn khoá Crypto");
     const s3 = await processSepayTransaction(
       { content: String(c3.pp.code), amountVnd: 300000, txId: "TX-I3-1", gateway: "TestBank", transferType: "in", surface: "discord" },
       settings,
@@ -157,20 +157,20 @@ async function main() {
     ok(dep5?.status === "PENDING" && pd5.walletRetired === true, "5b phiếu giữ PENDING + dấu walletRetired");
     ok((await bal(user2.id)) === FROZEN, "5c ví khách 2 KHÔNG đổi");
 
-    /* (6) Phiếu BNT Pay cổng Discord KHÔNG gắn đơn (dạng phiếu mua
+    /* (6) Phiếu Boltcoin cổng Discord KHÔNG gắn đơn (dạng phiếu mua
      * Pass qua Crypto cũ): webhook CONFIRMED -> chờ đối soát tay. */
     const dep6 = await prisma.deposit.create({
       data: {
         code: "NAPDIRECTI6", userId: user2.id, method: "USDT", amount: 1000, bonus: 0, status: "PENDING",
-        auto: true, content: "TRON", usdCents: 1000, externalId: "BntPayDiscord:NAPDIRECTI6",
+        auto: true, content: "TRON", usdCents: 1000, externalId: "BoltcoinDiscord:NAPDIRECTI6",
         providerData: JSON.stringify({ gw: "discord", currency: "USDT", network: "TRON", cryptoAmount: "10" }),
       },
     });
-    const r6 = await settleDiscordBntPayEvent({ externalOrderId: "NAPDIRECTI6", status: "CONFIRMED", paidAmount: 10, txHash: "tx_direct_6" });
+    const r6 = await settleDiscordBoltcoinEvent({ externalOrderId: "NAPDIRECTI6", status: "CONFIRMED", paidAmount: 10, txHash: "tx_direct_6" });
     ok(r6.ok && r6.reason.includes("manual_review"), "6a webhook Crypto phiếu không gắn đơn -> chờ đối soát (không còn cấp Pass)");
     const dep6After = await prisma.deposit.findUnique({ where: { id: dep6.id } });
     ok(dep6After?.status === "PENDING" && String(dep6After?.providerData || "").includes('"manualReview"'), "6b phiếu giữ PENDING + dấu manualReview");
-    const r6b = await settleDiscordBntPayEvent({ externalOrderId: "NAPDIRECTI6", status: "CONFIRMED", paidAmount: 10, txHash: "tx_direct_6" });
+    const r6b = await settleDiscordBoltcoinEvent({ externalOrderId: "NAPDIRECTI6", status: "CONFIRMED", paidAmount: 10, txHash: "tx_direct_6" });
     const dep6b = await prisma.deposit.findUnique({ where: { id: dep6.id } });
     ok(r6b.ok && dep6b?.status === "PENDING", "6c webhook trùng -> phiếu vẫn PENDING chờ đối soát, không xử lý hai lần");
     ok((await bal(user2.id)) === FROZEN, "6d ví khách 2 vẫn nguyên");
@@ -179,11 +179,11 @@ async function main() {
     const legacy = await prisma.deposit.create({
       data: {
         code: "NAPLEGACYI7", userId: user.id, method: "USDT", amount: 500, bonus: 0, status: "PENDING",
-        auto: true, content: "TRON", usdCents: 500, externalId: "BntPayDiscord:NAPLEGACYI7",
+        auto: true, content: "TRON", usdCents: 500, externalId: "BoltcoinDiscord:NAPLEGACYI7",
         providerData: JSON.stringify({ gw: "discord", currency: "USDT", network: "TRON", cryptoAmount: "5" }),
       },
     });
-    const r7 = await settleDiscordBntPayEvent({ externalOrderId: "NAPLEGACYI7", status: "CONFIRMED", paidAmount: 5, txHash: "tx_legacy_1" });
+    const r7 = await settleDiscordBoltcoinEvent({ externalOrderId: "NAPLEGACYI7", status: "CONFIRMED", paidAmount: 5, txHash: "tx_legacy_1" });
     ok(r7.ok && r7.reason.includes("manual_review"), "7a webhook phiếu nạp Crypto cũ -> chờ đối soát");
     const legacyAfter = await prisma.deposit.findUnique({ where: { id: legacy.id } });
     ok(legacyAfter?.status === "PENDING" && String(legacyAfter?.providerData || "").includes('"manualReview"'), "7b phiếu giữ PENDING + dấu manualReview");

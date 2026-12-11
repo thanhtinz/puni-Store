@@ -40,7 +40,7 @@ export default async function DepositPage( { searchParams: searchParamsPromise }
   } : null;
   return (
     <div>
-      <PageHead title={L("Nạp tiền")} desc={L("Chọn phương thức nạp bên dưới. QR ngân hàng cộng tự động khi đúng nội dung; USDT qua BNT Pay cộng tự động khi giao dịch được xác nhận.")} />
+      <PageHead title={L("Nạp tiền")} desc={L("Chọn phương thức nạp bên dưới. QR ngân hàng cộng tự động khi đúng nội dung; USDT (Crypto) cộng tự động khi giao dịch được xác nhận.")} />
       <Flash msg={searchParams.msg ? Ld(searchParams.msg) : undefined} err={searchParams.err ? Ld(searchParams.err) : undefined} />
       {/* Bố cục (lệnh Tín 2026-11-10): bỏ hẳn thẻ Số dư hiện tại (đã có sẵn ở
           topbar) và form Khai báo nạp. Khu nạp là 2 THẺ TÁCH HẲN: thẻ trái
@@ -51,18 +51,18 @@ export default async function DepositPage( { searchParams: searchParamsPromise }
           tiers={effTiers}
           banks={banksProp}
           bank={bankFallback}
-          usdt={s.bntpay_enabled === "1" && s.bntpay_api_key ? {
+          usdt={s.boltcoin_enabled === "1" && s.boltcoin_api_key ? {
             minUsd: parseFloat(s.usdt_min || "") || 5,
             rate: usdtDepositRate(s).rate,
-            defaultNetwork: s.bntpay_default_network || "TRON",
-            networks: String(s.bntpay_networks || "TRON").split(",").map((x: string) => x.trim().toUpperCase()).filter((x: string) => ["TRON", "BSC", "ETHEREUM", "POLYGON", "SOLANA", "BASE"].includes(x)),
+            defaultNetwork: s.boltcoin_default_network || "TRON",
+            networks: String(s.boltcoin_networks || "TRON").split(",").map((x: string) => x.trim().toUpperCase()).filter((x: string) => ["TRON", "BSC", "ETHEREUM", "POLYGON", "SOLANA", "BASE"].includes(x)),
             pending: (() => {
-              const pd = deposits.find((d) => d.method === "USDT" && d.status === "PENDING" && (d.externalId || "").startsWith("bntpay:"));
+              const pd = deposits.find((d) => d.method === "USDT" && d.status === "PENDING" && /^(boltcoin|bntpay):/i.test(d.externalId || ""));
               if (!pd) return null;
               let data: any = {};
               try { data = pd.providerData ? JSON.parse(pd.providerData) : {}; } catch { /* dữ liệu cổng hỏng -> coi như không có phiên chờ */ }
               if (!data.externalOrderId) return null;
-              return { code: pd.code, checkoutUrl: data.checkoutUrl || null, paymentAddress: data.paymentAddress || null, cryptoAmount: data.cryptoAmount || null, network: data.network || "TRON", expiresAt: data.expiresAt || null, status: data.bntPayStatus || "PENDING" };
+              return { code: pd.code, checkoutUrl: data.checkoutUrl || null, paymentAddress: data.paymentAddress || null, cryptoAmount: data.cryptoAmount || null, network: data.network || "TRON", expiresAt: data.expiresAt || null, status: data.boltcoinStatus || data.bntPayStatus || "PENDING" };
             })(),
           } : null}
         />

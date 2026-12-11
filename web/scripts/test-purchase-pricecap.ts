@@ -39,7 +39,7 @@ async function main() {
 
   try {
     /* A) Trần = giá hiện tại: tạo đơn bình thường, tổng đúng P */
-    const oA: any = await createPremiumOrder({ user: demo as any, variantId: variant0.id, quantity: 1, buyerInfo: demo.email, externalPaid: { method: "BNTPAY", ref: "CAP-A" }, purchaseRef: { paymentId: FAKE_PP, lineNo: 0 }, maxTotal: P });
+    const oA: any = await createPremiumOrder({ user: demo as any, variantId: variant0.id, quantity: 1, buyerInfo: demo.email, externalPaid: { method: "BOLTCOIN", ref: "CAP-A" }, purchaseRef: { paymentId: FAKE_PP, lineNo: 0 }, maxTotal: P });
     ok(oA && oA.total === P, `A: tạo đơn với trần = giá hiện tại thành công (tổng ${oA?.total})`);
 
     /* B) Giá tăng SAU khi đã chốt trần: createPremiumOrder phải TỰ chặn,
@@ -48,7 +48,7 @@ async function main() {
     await prisma.premiumVariant.update({ where: { id: variant0.id }, data: { price: P + 50000 } });
     let threw = false;
     try {
-      await createPremiumOrder({ user: demo as any, variantId: variant0.id, quantity: 1, buyerInfo: demo.email, externalPaid: { method: "BNTPAY", ref: "CAP-B" }, purchaseRef: { paymentId: FAKE_PP, lineNo: 1 }, maxTotal: P });
+      await createPremiumOrder({ user: demo as any, variantId: variant0.id, quantity: 1, buyerInfo: demo.email, externalPaid: { method: "BOLTCOIN", ref: "CAP-B" }, purchaseRef: { paymentId: FAKE_PP, lineNo: 1 }, maxTotal: P });
     } catch { threw = true; }
     ok(threw, "B: giá tăng vượt trần -> createPremiumOrder ném lỗi");
     ok((await prisma.premiumOrder.count({ where: { purchasePaymentId: FAKE_PP, purchaseLineNo: 1 } })) === 0, "B: không có đơn nào được tạo");
@@ -59,7 +59,7 @@ async function main() {
        trong createPremiumOrder chốt (không phụ thuộc bước kiểm riêng) */
     const pp0 = await prisma.purchasePayment.create({
       data: {
-        code: "TMP", userId: demo.id, method: "BNTPAY", amount: P, status: "PENDING",
+        code: "TMP", userId: demo.id, method: "BOLTCOIN", amount: P, status: "PENDING",
         snapshot: JSON.stringify({ lines: [{ variantId: variant0.id, qty: 1, custom: {}, buyerInfo: demo.email, share: P }], promo: null }),
         providerData: JSON.stringify({ receivedVnd: P }),
         expiresAt: new Date(Date.now() + 30 * 60000),
@@ -80,7 +80,7 @@ async function main() {
     await prisma.premiumVariant.update({ where: { id: variant0.id }, data: { price: P } });
     const ppD0 = await prisma.purchasePayment.create({
       data: {
-        code: "TMP", userId: demo.id, method: "BNTPAY", amount: P, status: "PENDING",
+        code: "TMP", userId: demo.id, method: "BOLTCOIN", amount: P, status: "PENDING",
         snapshot: JSON.stringify({ lines: [{ variantId: variant0.id, qty: 1, custom: {}, buyerInfo: demo.email, share: P }], promo: null }),
         providerData: JSON.stringify({ receivedVnd: P }),
         expiresAt: new Date(Date.now() + 30 * 60000),

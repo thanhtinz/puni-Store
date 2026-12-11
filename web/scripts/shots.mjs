@@ -103,7 +103,7 @@ async function main() {
   await navigate(`${BASE}/gio-hang`, 1800);
   await capture(`${stamp}-cart-mobile`);
 
-  // Trang nạp tiền — chọn phương thức USDT (BntPay)
+  // Trang nạp tiền — chọn phương thức USDT (Boltcoin)
   await viewport(1440, 1000);
   await navigate(`${BASE}/dashboard/nap-tien`);
   await evaluate(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes('USDT')); if (b) b.click(); return !!b; })()`);

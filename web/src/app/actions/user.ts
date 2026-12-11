@@ -303,26 +303,26 @@ export async function warrantyAction(formData: FormData) {
   back("/dashboard/don-premium", "msg", `Đã gửi yêu cầu bảo hành cho đơn ${o.code}`);
 }
 
-/** Nạp USDT qua BntPay: khách nhập số tiền VNĐ + chọn mạng — hệ thống tạo
- *  đơn phía BntPay (externalOrderId = DEP<id>), khách trả USDT trên trang
+/** Nạp USDT qua Boltcoin: khách nhập số tiền VNĐ + chọn mạng — hệ thống tạo
+ *  đơn phía Boltcoin (externalOrderId = DEP<id>), khách trả USDT trên trang
  *  thanh toán của cổng hoặc chuyển tay đúng địa chỉ/số lượng; tiền cộng tự động
- *  khi BntPay báo CONFIRMED (webhook hoặc cron đối soát). */
-export async function createBntPayDepositAction(formData: FormData) {
+ *  khi Boltcoin báo CONFIRMED (webhook hoặc cron đối soát). */
+export async function createBoltcoinDepositAction(formData: FormData) {
   const user = await requireUser();
   if (rateLimitExceeded(`dep|${user.id}`, 10, 3600000)) back("/dashboard/nap-tien", "err", "Thao tác quá nhanh, vui lòng thử lại sau ít phút");
   await lockdownBlock(user, "/dashboard/nap-tien");
   await riskBlock(user, "/dashboard/nap-tien");
   const settings = await getSettings();
-  const { getBntPayConfig, BntPayCreateOrder, BntPayEnabledNetworks } = await import("@/lib/bntpay");
-  const cfg = await getBntPayConfig();
+  const { getBoltcoinConfig, BoltcoinCreateOrder, BoltcoinEnabledNetworks } = await import("@/lib/boltcoin");
+  const cfg = await getBoltcoinConfig();
   if (!cfg.enabled) back("/dashboard/nap-tien", "err", "Phương thức nạp USDT hiện không khả dụng");
   const amountVnd = parseVnd(formData.get("vnd"));
-  const enabledNetworks = BntPayEnabledNetworks(settings);
+  const enabledNetworks = BoltcoinEnabledNetworks(settings);
   const networkRaw = String(formData.get("network") || cfg.defaultNetwork).toUpperCase();
   const network = enabledNetworks.includes(networkRaw) ? networkRaw : (enabledNetworks.includes(cfg.defaultNetwork) ? cfg.defaultNetwork : enabledNetworks[0]);
-  // GĐ3: khách nhập VNĐ (tiền lõi); cổng BNT Pay tính bằng USDT nên quy
+  // GĐ3: khách nhập VNĐ (tiền lõi); cổng Boltcoin tính bằng USDT nên quy
   // đổi TẠI CỔNG bằng tỉ giá USDT trung tâm, khoá tỉ giá THẬT vào
-  // rateVndPerUsd để lúc đối soát cộng đúng số VNĐ (lib/bntpay.ts).
+  // rateVndPerUsd để lúc đối soát cộng đúng số VNĐ (lib/boltcoin.ts).
   // usdCents ở đây = số USDT phải trả x100 (dấu vết cổng quốc tế).
   const { usdtDepositRate } = await import("@/lib/rates");
   const usdtRate = usdtDepositRate(settings).rate;
@@ -336,14 +336,14 @@ export async function createBntPayDepositAction(formData: FormData) {
     data: {
       code: "TMP", userId: user.id, method: "USDT", amount: amountVnd, bonus: 0, status: "PENDING", auto: true,
       content: network, usdCents: Math.round(usd * 100),
-      providerData: JSON.stringify({ rateVndPerUsd: usdtRate, network, currency: "USDT", bntPayStatus: "CREATING" }),
+      providerData: JSON.stringify({ rateVndPerUsd: usdtRate, network, currency: "USDT", boltcoinStatus: "CREATING" }),
     },
   });
   const code = genCode("NAP", dep.id);
-  const externalOrderId = code; // externalOrderId phía BntPay = mã nạp của mình
-  await prisma.deposit.update({ where: { id: dep.id }, data: { code, externalId: `BntPay:${externalOrderId}` } });
+  const externalOrderId = code; // externalOrderId phía Boltcoin = mã nạp của mình
+  await prisma.deposit.update({ where: { id: dep.id }, data: { code, externalId: `Boltcoin:${externalOrderId}` } });
   try {
-    const order = await BntPayCreateOrder(cfg, { externalOrderId, amountUsd: usd, network });
+    const order = await BoltcoinCreateOrder(cfg, { externalOrderId, amountUsd: usd, network });
     await prisma.deposit.update({
       where: { id: dep.id },
       data: {
@@ -354,13 +354,13 @@ export async function createBntPayDepositAction(formData: FormData) {
           paymentAddress: order.paymentAddress || null,
           cryptoAmount: order.cryptoAmount != null ? String(order.cryptoAmount) : null,
           expiresAt: order.expiresAt || null,
-          bntPayStatus: order.status || "PENDING",
+          boltcoinStatus: order.status || "PENDING",
         }),
       },
     });
   } catch (e: any) {
     const { failDeposit } = await import("@/lib/wallet");
-    await failDeposit(dep.id, `BNT Pay tạo đơn thất bại: ${String(e?.message || e).slice(0, 160)}`);
+    await failDeposit(dep.id, `Boltcoin tạo đơn thất bại: ${String(e?.message || e).slice(0, 160)}`);
     back("/dashboard/nap-tien", "err", "Hệ thống nạp USDT đang bận, vui lòng thử lại sau ít phút");
   }
   back("/dashboard/nap-tien", "msg", `Đã tạo phiên nạp ${code} — chuyển USDT theo hướng dẫn bên dưới, tiền cộng tự động khi xác nhận xong`);

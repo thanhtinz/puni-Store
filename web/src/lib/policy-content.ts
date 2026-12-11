@@ -44,7 +44,7 @@ export function privacySections(supportEmail: string): PolicySection[] {
     {
       h: "3. Thông tin thanh toán",
       paras: [
-        "Thanh toán tại shop được thực hiện trực tiếp cho từng đơn qua các đối tác cổng thanh toán (chuyển khoản ngân hàng qua SePay, USDT qua BNT Pay). Shop không lưu trữ số thẻ, thông tin tài khoản ngân hàng đầy đủ hay khoá ví của bạn — các thông tin này do đối tác thanh toán xử lý theo chính sách riêng của họ. Shop chỉ nhận kết quả xác nhận thanh toán (mã đơn, số tiền, trạng thái) để chốt và giao đơn cho bạn.",
+        "Thanh toán tại shop được thực hiện trực tiếp cho từng đơn qua các đối tác cổng thanh toán (chuyển khoản ngân hàng qua SePay, USDT (Crypto)). Shop không lưu trữ số thẻ, thông tin tài khoản ngân hàng đầy đủ hay khoá ví của bạn — các thông tin này do đối tác thanh toán xử lý theo chính sách riêng của họ. Shop chỉ nhận kết quả xác nhận thanh toán (mã đơn, số tiền, trạng thái) để chốt và giao đơn cho bạn.",
       ],
     },
     {

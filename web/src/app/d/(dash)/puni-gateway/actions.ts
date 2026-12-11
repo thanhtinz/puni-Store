@@ -12,7 +12,7 @@ const PAGE = "/tinklh/congthanhtoan";
  * Lưu CẤU HÌNH CỔNG THANH TOÁN của bot Puni Store — trang này thuộc
  * bề mặt VẬN HÀNH BOT (dashboard store.puni.bot) từ 2026-11-30.
  * Cổng là MỘT cổng duy nhất gồm hai nhà cung cấp (Tín chốt
- * 2026-11-30): SePay (chuyển khoản) + BNT Pay (Crypto USDT) — form
+ * 2026-11-30): SePay (chuyển khoản) + Boltcoin (Crypto USDT) — form
  * này lưu cả hai phần trong một lần ghi vào bảng Setting của DB
  * puni_store (lib puni-store-db). Secret/API key mã hoá phía lib
  * trước khi lưu; để trống = giữ nguyên giá trị đã lưu.
@@ -23,10 +23,10 @@ const PAGE = "/tinklh/congthanhtoan";
 export async function savePuniPayConfigAction(formData: FormData) {
   const session = await requireDashSession();
   const secret = dashStr(formData, "pay_webhook_secret");
-  const bntApiKey = dashStr(formData, "pay_bntpay_api_key");
-  const bntSecret = dashStr(formData, "pay_bntpay_webhook_secret");
+  const bntApiKey = dashStr(formData, "pay_boltcoin_api_key");
+  const bntSecret = dashStr(formData, "pay_boltcoin_webhook_secret");
   const sessionMinutes = parseInt(dashStr(formData, "pay_session_minutes") || "15", 10);
-  const rateDigits = dashStr(formData, "pay_bntpay_rate_vnd").replace(/[^\d]/g, "");
+  const rateDigits = dashStr(formData, "pay_boltcoin_rate_vnd").replace(/[^\d]/g, "");
   try {
     await savePuniPayConfig({
       enabled: formData.get("pay_enabled") === "on",
@@ -36,10 +36,10 @@ export async function savePuniPayConfigAction(formData: FormData) {
       bankHolder: dashStr(formData, "pay_bank_holder"),
       sessionMinutes: Number.isFinite(sessionMinutes) ? sessionMinutes : 15,
       ...(secret ? { webhookSecret: secret } : {}),
-      bntpay: {
-        enabled: formData.get("pay_bntpay_enabled") === "on",
-        apiUrl: dashStr(formData, "pay_bntpay_api_url"),
-        networks: formData.getAll("pay_bntpay_networks").map((v) => String(v)),
+      boltcoin: {
+        enabled: formData.get("pay_boltcoin_enabled") === "on",
+        apiUrl: dashStr(formData, "pay_boltcoin_api_url"),
+        networks: formData.getAll("pay_boltcoin_networks").map((v) => String(v)),
         rateVndPerUsdt: rateDigits ? parseInt(rateDigits, 10) : 0,
         ...(bntApiKey ? { apiKey: bntApiKey } : {}),
         ...(bntSecret ? { webhookSecret: bntSecret } : {}),
@@ -51,8 +51,8 @@ export async function savePuniPayConfigAction(formData: FormData) {
   }
   const touchedSecrets = [
     secret && "secret webhook SePay",
-    bntApiKey && "API key BNT Pay",
-    bntSecret && "webhook secret BNT Pay",
+    bntApiKey && "API key Boltcoin",
+    bntSecret && "webhook secret Boltcoin",
   ].filter(Boolean) as string[];
   await dashAudit(
     session,
@@ -60,8 +60,8 @@ export async function savePuniPayConfigAction(formData: FormData) {
     "settings",
     null,
     touchedSecrets.length
-      ? `Đã lưu cấu hình cổng thanh toán Bot Puni Store (SePay + BNT Pay) từ web vận hành bot — có thay: ${touchedSecrets.join(", ")} (giá trị không hiển thị lại)`
-      : "Đã lưu cấu hình cổng thanh toán Bot Puni Store (SePay + BNT Pay) từ web vận hành bot",
+      ? `Đã lưu cấu hình cổng thanh toán Bot Puni Store (SePay + Boltcoin) từ web vận hành bot — có thay: ${touchedSecrets.join(", ")} (giá trị không hiển thị lại)`
+      : "Đã lưu cấu hình cổng thanh toán Bot Puni Store (SePay + Boltcoin) từ web vận hành bot",
   );
   dashBack(PAGE, "msg", "Đã lưu cấu hình cổng thanh toán Bot Puni Store");
 }

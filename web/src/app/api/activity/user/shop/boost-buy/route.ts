@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 /**
  * POST /api/activity/user/shop/boost-buy — khách mua gói BOOST
  * trên web: tạo đơn boost (DB web, lõi lib/puni-boost) + hướng dẫn
- * thanh toán trực tiếp qua ĐÚNG cổng duy nhất (SePay QR / BNT Pay
+ * thanh toán trực tiếp qua ĐÚNG cổng duy nhất (SePay QR / Boltcoin
  * USDT như đơn web thường). Tiền về -> webhook cổng chốt PAID ->
  * web fulfil qua API Veyra (mua đúng số thiếu; hết thì chuyển
  * SubSavr — kho token đã bỏ). Chỉ cửa web; khách chỉ mua cho
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
       invite: String(body.invite || ""),
       quantity: Number(body.quantity ?? 1),
       payMethod: typeof body.payMethod === "string" ? body.payMethod : null,
-      bntpayNetwork: typeof body.network === "string" ? body.network : null,
+      boltcoinNetwork: typeof body.network === "string" ? body.network : null,
       // Tiền tệ hiển thị khách đã chọn (cookie) — PayMeGate tạo
       // order bằng đúng tiền tệ này như đơn catalog.
       displayCurrency: (await getPubLocale().catch(() => null))?.currency ?? null,

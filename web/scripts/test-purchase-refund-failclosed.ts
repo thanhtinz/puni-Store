@@ -42,7 +42,7 @@ async function main() {
   const makePP = async (share: number, patch: Record<string, any> = {}) => {
     const pp0 = await prisma.purchasePayment.create({
       data: {
-        code: "TMP", userId: demo.id, method: "BNTPAY", amount: share, status: "PENDING",
+        code: "TMP", userId: demo.id, method: "BOLTCOIN", amount: share, status: "PENDING",
         snapshot: JSON.stringify({ lines: [{ variantId: variant.id, qty: 1, custom: {}, buyerInfo: demo.email, share }], promo: null }),
         expiresAt: new Date(Date.now() + 30 * 60000),
       },

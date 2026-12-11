@@ -157,36 +157,36 @@ export async function GET(req: NextRequest) {
     result.premiumFulfillError = String(e?.message || e);
   }
 
-  // BntPay: poll là đường dự phòng khi webhook trễ/mất (webhook có gửi lại nhưng không đảm bảo tức thời).
-  // Đối soát tối đa 30 yêu cầu nạp USDT-BntPay đang PENDING trong 24 giờ qua;
+  // Boltcoin: poll là đường dự phòng khi webhook trễ/mất (webhook có gửi lại nhưng không đảm bảo tức thời).
+  // Đối soát tối đa 30 yêu cầu nạp USDT-Boltcoin đang PENDING trong 24 giờ qua;
   // gặp 429 thì dừng phần còn lại tới lượt sau.
   try {
-    const BntPayDeps = await prisma.deposit.findMany({
-      where: { method: "USDT", status: "PENDING", externalId: { startsWith: "bntpay:" }, createdAt: { gt: new Date(Date.now() - 24 * 3600 * 1000) } },
+    const BoltcoinDeps = await prisma.deposit.findMany({
+      where: { method: "USDT", status: "PENDING", OR: [{ externalId: { startsWith: "Boltcoin:" } }, { externalId: { startsWith: "BntPay:" } }], createdAt: { gt: new Date(Date.now() - 24 * 3600 * 1000) } },
       orderBy: { id: "asc" }, take: 30, select: { id: true },
     });
-    const { pollBntPayDeposit, BntPayError } = await import("@/lib/bntpay");
-    let BntPayPolled = 0;
-    for (const d of BntPayDeps) {
-      try { await pollBntPayDeposit(d.id); BntPayPolled++; }
-      catch (e: any) { if (e instanceof BntPayError && e.httpStatus === 429) break; }
+    const { pollBoltcoinDeposit, BoltcoinError } = await import("@/lib/boltcoin");
+    let BoltcoinPolled = 0;
+    for (const d of BoltcoinDeps) {
+      try { await pollBoltcoinDeposit(d.id); BoltcoinPolled++; }
+      catch (e: any) { if (e instanceof BoltcoinError && e.httpStatus === 429) break; }
     }
-    (result as any).BntPayPolled = BntPayPolled;
-  } catch { /* lỗi poll BntPay không chặn các job khác */ }
+    (result as any).BoltcoinPolled = BoltcoinPolled;
+  } catch { /* lỗi poll Boltcoin không chặn các job khác */ }
 
-  // Thanh toán trực tiếp mua giỏ: quét phiên quá hạn + hỏi lại BntPay cho
+  // Thanh toán trực tiếp mua giỏ: quét phiên quá hạn + hỏi lại Boltcoin cho
   // phiên đang chờ (poll là đường dự phòng khi webhook trễ/mất).
   try {
-    const { expireStalePurchases, settleBntPayPurchase, recoverStuckPurchases } = await import("@/lib/purchase");
-    const stale = await prisma.purchasePayment.findMany({ where: { status: "PENDING", method: "BNTPAY" }, take: 10, orderBy: { id: "asc" }, select: { id: true, code: true } });
+    const { expireStalePurchases, settleBoltcoinPurchase, recoverStuckPurchases } = await import("@/lib/purchase");
+    const stale = await prisma.purchasePayment.findMany({ where: { status: "PENDING", method: { in: ["BOLTCOIN", "BNTPAY"] } }, take: 10, orderBy: { id: "asc" }, select: { id: true, code: true } });
     let polled = 0;
     if (stale.length) {
-      const { getBntPayConfig, BntPayGetStatus } = await import("@/lib/bntpay");
-      const cfg = await getBntPayConfig().catch(() => null);
+      const { getBoltcoinConfig, BoltcoinGetStatus } = await import("@/lib/boltcoin");
+      const cfg = await getBoltcoinConfig().catch(() => null);
       if (cfg?.enabled) {
         for (const p of stale) {
-          const st = await BntPayGetStatus(cfg, p.code).catch(() => null);
-          if (st) { await settleBntPayPurchase(p.id, st).catch(() => {}); polled++; }
+          const st = await BoltcoinGetStatus(cfg, p.code).catch(() => null);
+          if (st) { await settleBoltcoinPurchase(p.id, st).catch(() => {}); polled++; }
         }
       }
     }

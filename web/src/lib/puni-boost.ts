@@ -1,11 +1,11 @@
 import * as crypto from "crypto";
 import { prisma } from "./db";
 import {
-  getPuniPayConfig, puniSepayReady, puniBntpayReady, puniVietqrUrl,
-  createPuniBntPayOrder, getStoredWebhookSecret, getStoredBntPayWebhookSecret,
-  verifyBntPayWebhookSignature, timingSafeEq,
+  getPuniPayConfig, puniSepayReady, puniBoltcoinReady, puniVietqrUrl,
+  createPuniBoltcoinOrder, getStoredWebhookSecret, getStoredBoltcoinWebhookSecret,
+  verifyBoltcoinWebhookSignature, timingSafeEq,
   normPuniPayMethod, parsePuniGateways, puniGatewayArtifact, puniMethodsSnapshot,
-  parsePuniBntPayExternalId, puniBntPayNetworkArtifact,
+  parsePuniBoltcoinExternalId, puniBoltcoinNetworkArtifact,
   PUNI_PAY_METHOD_NONE, type PuniPayMethods,
 } from "./puni-store-db";
 import {
@@ -37,7 +37,7 @@ import { checkPromo, consumePromo, releasePromoByCode } from "./promo";
  * Tiền: thanh toán TRỰC TIẾP từng đơn qua ĐÚNG cổng duy nhất của bot
  * (cấu hình đọc từ DB puni_store qua getPuniPayConfig — cùng đường
  * tiền với đơn web thường): SePay = chuyển khoản nội dung mã đơn,
- * BNT Pay = USDT. Mã đơn BST<100000+id> là namespace RIÊNG: webhook
+ * Boltcoin = USDT. Mã đơn BST<100000+id> là namespace RIÊNG: webhook
  * cổng rẽ nhánh theo mã này (xem route webhook) nên không bao giờ
  * khớp nhầm đơn PUNI của bot, và đơn boost KHÔNG nằm trong DB bot
  * (không có kho StockItem — bot không giao nhầm được).
@@ -290,7 +290,7 @@ export type PuniBoostPayInfo = {
   payableVnd: string;
   expiresAt: string | null;
   sepay: { bankCode: string; bankAccount: string; bankHolder: string; content: string; qrUrl: string | null } | null;
-  bntpay: { checkoutUrl: string | null; paymentAddress: string | null; cryptoAmount: string | null; network: string | null; qrPayload: string | null } | null;
+  boltcoin: { checkoutUrl: string | null; paymentAddress: string | null; cryptoAmount: string | null; network: string | null; qrPayload: string | null } | null;
   paymegate: { checkoutUrl: string | null; currency: string; amount: string } | null;
   /** Tóm tắt gói của đơn — TRANG CHECKOUT hiện từ đây (trước
    *  đây chỉ response TẠO đơn mới có, pay-info không có nên
@@ -324,7 +324,7 @@ export function validateBoostInvite(invite: string, boosts: number, months: numb
 
 /** Số PHẢI TRẢ của 1 đơn boost = tổng giá gói − giảm giá (mã
  *  giảm chốt ở tầng tạo đơn). MỌI bề mặt tiền (QR SePay, artefacts
- *  BNT Pay/PayMeGate, webhook đối soát, màn thanh toán) đều phải
+ *  Boltcoin/PayMeGate, webhook đối soát, màn thanh toán) đều phải
  *  dùng số này — priceVnd là tổng GỐC, không bao giờ thu theo nó
  *  khi đơn có mã. */
 export function boostPayableOf(o: { priceVnd: number; discountVnd?: number | null }): number {
@@ -352,7 +352,7 @@ export async function releaseBoostPromoUsage(order: { id: number; promoCode: str
 /**
  * Tạo ĐƠN BOOST trên web cho chính khách mang phiên. Fail-closed
  * như createPuniWebOrder: cổng chưa sẵn sàng -> không tạo; tạo yêu
- * cầu BNT Pay lỗi -> HUỶ đơn vừa tạo (không treo đơn chờ một đường
+ * cầu Boltcoin lỗi -> HUỶ đơn vừa tạo (không treo đơn chờ một đường
  * tiền không tồn tại).
  */
 export async function createPuniBoostOrder(input: {
@@ -366,7 +366,7 @@ export async function createPuniBoostOrder(input: {
    *  tổng boost vẫn qua validateBoostInvite (chẵn, 2..200). */
   quantity?: number;
   payMethod?: string | null;
-  bntpayNetwork?: string | null;
+  boltcoinNetwork?: string | null;
   /** Tiền tệ hiển thị khách đã chọn (cookie) — chỉ dùng khi trả
    *  qua PayMeGate: cổng tạo order bằng đúng tiền tệ này (như đơn
    *  catalog ở createPuniWebOrder). */
@@ -424,8 +424,8 @@ export async function createPuniBoostOrder(input: {
    * (lưu sentinel NONE — cột VarChar NOT NULL), khách chọn ở màn
    * thanh toán qua selectPuniBoostPayMethod. Luồng cũ (giỏ/Mini
    * App truyền method) khởi tạo artefacts ngay như trước. */
-  const method: "SEPAY" | "BNTPAY" | "PAYMEGATE" | null = input.payMethod === "BNTPAY"
-    ? "BNTPAY"
+  const method: "SEPAY" | "BOLTCOIN" | "PAYMEGATE" | null = input.payMethod === "BOLTCOIN"
+    ? "BOLTCOIN"
     : input.payMethod === "PAYMEGATE" ? "PAYMEGATE"
     : input.payMethod === "SEPAY" ? "SEPAY" : null;
   // PayMeGate là cổng của WEB (Setting web) như đơn catalog: chưa
@@ -436,16 +436,16 @@ export async function createPuniBoostOrder(input: {
   if (method === "PAYMEGATE" && !pmgCfg?.configured) {
     throw boostError("PAY_NOT_CONFIGURED", "Đường thanh toán thẻ/crypto đang tạm đóng — chọn chuyển khoản ngân hàng hoặc USDT nhé.");
   }
-  if (method === null && !puniSepayReady(cfg) && !puniBntpayReady(cfg) && !pmgCfg?.configured) {
+  if (method === null && !puniSepayReady(cfg) && !puniBoltcoinReady(cfg) && !pmgCfg?.configured) {
     throw boostError("PAY_NOT_CONFIGURED", "Cổng thanh toán đang tạm đóng — quay lại sau ít phút nhé.");
   }
-  if (method !== null && method !== "PAYMEGATE" && !puniSepayReady(cfg) && !puniBntpayReady(cfg)) {
+  if (method !== null && method !== "PAYMEGATE" && !puniSepayReady(cfg) && !puniBoltcoinReady(cfg)) {
     throw boostError("PAY_NOT_CONFIGURED", "Cổng thanh toán đang tạm đóng — quay lại sau ít phút nhé.");
   }
   if (method === "SEPAY" && !puniSepayReady(cfg)) {
     throw boostError("PAY_NOT_CONFIGURED", "Đường chuyển khoản ngân hàng đang tạm đóng — chọn USDT hoặc quay lại sau ít phút nhé.");
   }
-  if (method === "BNTPAY" && !puniBntpayReady(cfg)) {
+  if (method === "BOLTCOIN" && !puniBoltcoinReady(cfg)) {
     throw boostError("PAY_NOT_CONFIGURED", "Đường thanh toán USDT đang tạm đóng — chọn chuyển khoản ngân hàng hoặc quay lại sau ít phút nhé.");
   }
   const expiresAt = new Date(Date.now() + cfg.sessionMinutes * 60_000);
@@ -481,13 +481,13 @@ export async function createPuniBoostOrder(input: {
   const orderCode = `BST${100000 + row.id}`;
   await prisma.puniBoostOrder.update({ where: { id: row.id }, data: { code: orderCode } });
 
-  let bntpay: PuniBoostPayInfo["bntpay"] = null;
-  if (method === "BNTPAY") {
-    const network = input.bntpayNetwork && cfg.bntpay.networks.includes(input.bntpayNetwork.toUpperCase())
-      ? input.bntpayNetwork.toUpperCase()
-      : cfg.bntpay.networks[0];
+  let boltcoin: PuniBoostPayInfo["boltcoin"] = null;
+  if (method === "BOLTCOIN") {
+    const network = input.boltcoinNetwork && cfg.boltcoin.networks.includes(input.boltcoinNetwork.toUpperCase())
+      ? input.boltcoinNetwork.toUpperCase()
+      : cfg.boltcoin.networks[0];
     try {
-      const made = await createPuniBntPayOrder(cfg, {
+      const made = await createPuniBoltcoinOrder(cfg, {
         orderCode,
         payableVnd: BigInt(payableVnd),
         network,
@@ -504,9 +504,9 @@ export async function createPuniBoostOrder(input: {
         checkoutUrl: made.checkoutUrl,
         externalOrderId: made.externalOrderId,
       };
-      const meta = { ...artifact, gateways: { BNTPAY: artifact, BNTPAY_NETWORKS: { [network]: artifact } } };
+      const meta = { ...artifact, gateways: { BOLTCOIN: artifact, BOLTCOIN_NETWORKS: { [network]: artifact } } };
       await prisma.puniBoostOrder.update({ where: { id: row.id }, data: { payMeta: JSON.stringify(meta) } });
-      bntpay = {
+      boltcoin = {
         checkoutUrl: made.checkoutUrl,
         paymentAddress: made.paymentAddress,
         cryptoAmount: made.cryptoAmount,
@@ -583,9 +583,9 @@ export async function createPuniBoostOrder(input: {
     payMethod: method,
     methods: {
       sepay: puniSepayReady(cfg),
-      bntpay: puniBntpayReady(cfg),
+      boltcoin: puniBoltcoinReady(cfg),
       paymegate: !!pmgCfg?.configured,
-      networks: [...cfg.bntpay.networks],
+      networks: [...cfg.boltcoin.networks],
     },
     totalVnd: String(totalPriceVnd),
     discountVnd: String(discountVnd),
@@ -601,7 +601,7 @@ export async function createPuniBoostOrder(input: {
           qrUrl: puniVietqrUrl(cfg, BigInt(payableVnd), orderCode),
         }
       : null,
-    bntpay,
+    boltcoin,
   };
 }
 
@@ -635,7 +635,7 @@ export async function getPuniBoostPayInfo(discordId: string, code: string): Prom
     payableVnd: String(boostPayableOf(o)),
     expiresAt: o.expiresAt ? o.expiresAt.toISOString() : null,
     sepay: null,
-    bntpay: null,
+    boltcoin: null,
     paymegate: null,
     packageName: o.packageName,
     boosts: o.boosts,
@@ -653,9 +653,9 @@ export async function getPuniBoostPayInfo(discordId: string, code: string): Prom
     };
     return base;
   }
-  if (method === "BNTPAY") {
-    const meta = puniGatewayArtifact(o.payMeta, "BNTPAY") ?? {};
-    base.bntpay = {
+  if (method === "BOLTCOIN") {
+    const meta = puniGatewayArtifact(o.payMeta, "BOLTCOIN") ?? {};
+    base.boltcoin = {
       checkoutUrl: typeof meta.checkoutUrl === "string" ? meta.checkoutUrl : null,
       paymentAddress: typeof meta.paymentAddress === "string" ? meta.paymentAddress : null,
       cryptoAmount: meta.cryptoAmount != null ? String(meta.cryptoAmount) : null,
@@ -712,21 +712,21 @@ export async function selectPuniBoostPayMethod(input: {
     if (!puniSepayReady(cfg)) {
       throw boostError("PAY_NOT_CONFIGURED", "Đường chuyển khoản ngân hàng đang tạm đóng — chọn cổng khác nhé.");
     }
-  } else if (method === "BNTPAY") {
-    if (!puniBntpayReady(cfg)) {
+  } else if (method === "BOLTCOIN") {
+    if (!puniBoltcoinReady(cfg)) {
       throw boostError("PAY_NOT_CONFIGURED", "Đường thanh toán USDT đang tạm đóng — chọn cổng khác nhé.");
     }
-    const wantNet = input.network && cfg.bntpay.networks.includes(input.network.toUpperCase())
+    const wantNet = input.network && cfg.boltcoin.networks.includes(input.network.toUpperCase())
       ? input.network.toUpperCase()
       : null;
-    const current = puniGatewayArtifact(o.payMeta, "BNTPAY");
+    const current = puniGatewayArtifact(o.payMeta, "BOLTCOIN");
     // Mạng đích + artefacts THEO MẠNG — mirror selectPuniWeb
     // PayMethod phía catalog (mỗi mạng một order riêng ở cổng
     // nhờ externalOrderId mang hậu tố mạng; mạng đã có order
     // thì dùng lại đúng order của mạng đó, không tạo trùng).
     const network = wantNet
-      || (typeof current?.network === "string" && cfg.bntpay.networks.includes(current.network) ? current.network : cfg.bntpay.networks[0]);
-    const byNet: Record<string, Record<string, unknown>> = { ...(gateways.BNTPAY_NETWORKS ?? {}) };
+      || (typeof current?.network === "string" && cfg.boltcoin.networks.includes(current.network) ? current.network : cfg.boltcoin.networks[0]);
+    const byNet: Record<string, Record<string, unknown>> = { ...(gateways.BOLTCOIN_NETWORKS ?? {}) };
     if (!Object.keys(byNet).length && current && typeof current.network === "string" && current.network) {
       byNet[current.network.toUpperCase()] = current;
     }
@@ -734,7 +734,7 @@ export async function selectPuniBoostPayMethod(input: {
     if (forNet && (forNet.paymentAddress || forNet.checkoutUrl)) {
       newFlat = forNet;
     } else {
-      const made = await createPuniBntPayOrder(cfg, {
+      const made = await createPuniBoltcoinOrder(cfg, {
         orderCode: clean,
         payableVnd: BigInt(boostPayableOf(o)),
         network,
@@ -753,8 +753,8 @@ export async function selectPuniBoostPayMethod(input: {
       };
       byNet[network] = newFlat;
     }
-    gateways.BNTPAY = newFlat;
-    gateways.BNTPAY_NETWORKS = byNet;
+    gateways.BOLTCOIN = newFlat;
+    gateways.BOLTCOIN_NETWORKS = byNet;
   } else {
     const pmgCfg = await getPaymegateConfig();
     if (!pmgCfg.configured) {
@@ -887,18 +887,18 @@ export async function handleBoostSepayWebhook(authHeader: string | null, body: R
 }
 
 /**
- * Webhook BNT Pay cho ĐƠN BOOST — route gọi khi externalOrderId là
+ * Webhook Boltcoin cho ĐƠN BOOST — route gọi khi externalOrderId là
  * mã BST. Xác thực chữ ký HMAC bằng ĐÚNG secret + thuật toán của
  * webhook bot (hàm dùng chung từ puni-store-db); chỉ trạng thái
  * cuối CONFIRMED/COMPLETED + khớp số USDT đã chốt trong payMeta
  * (dung sai 1e-6 như webhook bot) mới chốt PAID. Idempotent.
  */
-export async function handleBoostBntPayWebhook(input: {
+export async function handleBoostBoltcoinWebhook(input: {
   timestamp: string | null; signature: string | null; rawBody: string; body: Record<string, unknown> | null;
 }): Promise<BoostWebhookResult> {
-  const secret = await getStoredBntPayWebhookSecret();
+  const secret = await getStoredBoltcoinWebhookSecret();
   if (!secret) return { httpStatus: 503, payload: { ok: false, error: "webhook_secret_not_configured" } };
-  if (!verifyBntPayWebhookSignature(secret, input.timestamp ?? "", input.rawBody, input.signature ?? "")) {
+  if (!verifyBoltcoinWebhookSignature(secret, input.timestamp ?? "", input.rawBody, input.signature ?? "")) {
     return { httpStatus: 401, payload: { ok: false, error: "invalid_signature" } };
   }
   const body = input.body;
@@ -913,7 +913,7 @@ export async function handleBoostBntPayWebhook(input: {
   }
   // externalOrderId: dạng MỚI "<mã BST>-<MẠNG>" (mỗi mạng một
   // order riêng ở cổng); dạng CŨ trần vẫn nhận (network = null).
-  const parsedExt = parsePuniBntPayExternalId(String(body.externalOrderId ?? ""));
+  const parsedExt = parsePuniBoltcoinExternalId(String(body.externalOrderId ?? ""));
   const orderCode = parsedExt.code;
   const extNetwork = parsedExt.network;
   if (!isPuniBoostCode(orderCode)) {
@@ -921,7 +921,7 @@ export async function handleBoostBntPayWebhook(input: {
   }
   const eventId = String(body.eventId ?? "").trim();
   const txHash = String(body.txHash ?? "").trim();
-  const ref = eventId || txHash || "bntpay";
+  const ref = eventId || txHash || "boltcoin";
   const paidRaw = body.paidAmount ?? body.merchantNetAmount;
   const paidAmount = paidRaw === undefined || paidRaw === null || paidRaw === "" ? NaN : Number(paidRaw);
 
@@ -934,17 +934,17 @@ export async function handleBoostBntPayWebhook(input: {
     return { httpStatus: 200, payload: { ok: false, error: "order_not_payable", status: o.status } };
   }
   // Tiền về cổng nào khớp thì chốt cổng đó: đơn phải CÓ artefacts
-  // BNT Pay thật (đã từng khởi tạo yêu cầu USDT) — chưa từng khởi
+  // Boltcoin thật (đã từng khởi tạo yêu cầu USDT) — chưa từng khởi
   // tạo mà đang khoá ở cổng khác thì vẫn mismatch như cũ. Có hậu
   // tố mạng thì đối chiếu artefacts CỦA MẠNG ĐÓ; đơn chưa từng
   // khởi tạo order cho mạng đó -> network_mismatch, không chốt.
-  let bntArtifact = puniGatewayArtifact(o.payMeta, "BNTPAY");
+  let bntArtifact = puniGatewayArtifact(o.payMeta, "BOLTCOIN");
   if (extNetwork) {
-    const netArtifact = puniBntPayNetworkArtifact(o.payMeta, extNetwork);
+    const netArtifact = puniBoltcoinNetworkArtifact(o.payMeta, extNetwork);
     if (!netArtifact) return { httpStatus: 200, payload: { ok: false, error: "network_mismatch" } };
     bntArtifact = netArtifact;
   }
-  if (!bntArtifact && o.payMethod !== "BNTPAY") return { httpStatus: 200, payload: { ok: false, error: "method_mismatch" } };
+  if (!bntArtifact && o.payMethod !== "BOLTCOIN") return { httpStatus: 200, payload: { ok: false, error: "method_mismatch" } };
   let expected = NaN;
   if (bntArtifact) expected = Number(bntArtifact.cryptoAmount);
   else {
@@ -958,7 +958,7 @@ export async function handleBoostBntPayWebhook(input: {
   }
   const upd = await prisma.puniBoostOrder.updateMany({
     where: { id: o.id, status: "AWAITING_PAYMENT" },
-    data: { status: "PAID", paidAt: new Date(), paymentRef: `BNTPAY:${ref}` },
+    data: { status: "PAID", paidAt: new Date(), paymentRef: `BOLTCOIN:${ref}` },
   });
   if (upd.count !== 1) return { httpStatus: 200, payload: { ok: true, alreadyPaid: true } };
   void fulfilPuniBoostOrder(orderCode).catch(() => {});

@@ -151,7 +151,7 @@ export async function ensureRefCode(userId: number): Promise<string> {
 }
 
 /** Đánh dấu một phiên nạp đang chờ là THẤT BẠI (giữ nguyên các phiên đã
- *  chốt). Trước nằm ở lib/payments.ts; luồng nạp USDT (BNT Pay) dùng khi
+ *  chốt). Trước nằm ở lib/payments.ts; luồng nạp USDT (Boltcoin) dùng khi
  *  cổng tạo đơn lỗi — chuyển về đây khi gỡ PayPal/Stripe (2026-11-14). */
 export async function failDeposit(depositId: number, note: string) {
   await prisma.deposit.updateMany({ where: { id: depositId, status: "PENDING" }, data: { status: "REJECTED", adminNote: note.slice(0, 250) } });

@@ -293,19 +293,19 @@ Khuôn chung cho cả hai web (đảo ngược Đợt 41). Thứ tự đề xu�
 
 | Họ điểm chạm | Files | Hits | Nơi chính |
 |---|---|---|---|
-| `usd(` (định dạng lõi) | 33 | 97 | `src/lib/format.ts` (định nghĩa) + actions/admin, admin pages, `src/lib/{orders,purchase,promo,pass,bntpay,sepay-process,report,realtime,finder,ai-knowledge}.ts`, `src/app/api/{cron/sync,v2,deposits/sepay-intent}`, `src/components/export-csv.tsx` |
+| `usd(` (định dạng lõi) | 33 | 97 | `src/lib/format.ts` (định nghĩa) + actions/admin, admin pages, `src/lib/{orders,purchase,promo,pass,boltcoin,sepay-process,report,realtime,finder,ai-knowledge}.ts`, `src/app/api/{cron/sync,v2,deposits/sepay-intent}`, `src/components/export-csv.tsx` |
 | `parseUsd` / `usdInput` (ô nhập admin) | 6 / 9 | 21 / 24 | actions + form admin (giá, ngưỡng, cấu hình tiền) |
 | `usdCents` (trường/luồng cent) | 12 | 34 | `Deposit.usdCents`, luồng BNT Pay/SePay, MCP |
 | `sepay_usd_vnd_rate` | 22 | 38 | `src/lib/settings.ts:488`, `sepay.ts`, `lang-server.ts` (`loadRates`), webhook + cron đối soát, admin Cấu hình nạp tiền |
 | `discord_pay_usd_vnd_rate` | 11 | 17 | cổng Discord riêng: `discord-money.ts`, bot, webhook `/api/webhooks/sepay/discord` |
-| `rateVndPerUsd` (khoá vào providerData) | 12 | 23 | `sepay.ts`, `bntpay.ts`, `sepay-process.ts`, cron |
+| `rateVndPerUsd` (khoá vào providerData) | 12 | 23 | `sepay.ts`, `boltcoin.ts`, `sepay-process.ts`, cron |
 | `createSepayIntent*` | 8 | 31 | web + bot + MCP cùng gọi |
 | `exchangeRate` (Provider) | 33 | 57 | `fzr-sync.ts`, `eris*.ts`, `cheapcord*.ts`, admin nhà cung cấp — bề mặt đồng bộ giá lớn nhất |
 | `formatMoney` / `CURRENCIES` | 4 / 3 | 10 / 8 | `src/lib/i18n.ts` (định nghĩa), `src/components/display.tsx` (bộ chọn khách), `lang-server.ts` |
 | `formatVnd` | 5 | 23 | bot Discord + Cashback Shop + Pass Discord |
 | `dcUsd(` (bot) | 1 | 26 | `bot/index.ts` — họ format riêng của bot |
 | `amount_usd` / `price_usd_cents` / `balance_vnd` (MCP/API) | 4 / 2 / 2 | 15 / 3 / 3 | `src/lib/mcp-server.ts`, `src/app/api/v2/route.ts` |
-| Webhook tiền | — | — | `src/app/api/webhooks/{sepay,bntpay,fzr}` (+ bản discord của sepay) |
+| Webhook tiền | — | — | `src/app/api/webhooks/{sepay,boltcoin,fzr}` (+ bản discord của sepay) |
 | Cron | — | — | `src/app/api/cron/sync/route.ts` (đối soát SePay/BNT Pay, hạn panel cũ — xem G0.5) |
 | Mail/CSV/báo cáo | — | — | `src/components/export-csv.tsx`, `src/lib/report.ts`, mail khách qua `src/lib/customer-mail.ts` (chuỗi tĩnh, số tiền qua `M()`/`usd()`) |
 
@@ -348,7 +348,7 @@ Khuôn chung cho cả hai web (đảo ngược Đợt 41). Thứ tự đề xu�
 
 - **Tính năng:** đã gỡ từ đợt 2026-11-07 — KHÔNG còn route/trang panel nào: không thư mục `panel`/`cua-hang`/`panel-admin` trong `src/app`, `src/middleware.ts` chỉ còn định tuyến subdomain BNT (không còn nhận diện CNAME panel), không còn cron gia hạn panel, không còn setting panel trong `DEFAULT_SETTINGS` (chỉ còn comment nhắc panel).
 - **Schema còn lại (trước đợt xoá GĐ0 này):** model `ChildPanel` (schema ~dòng 950–1100), `PanelStaff` (1105), `PanelServicePrice` (1120), `PanelPremiumPrice` (398), `PanelBankAccount` (1290); cột/quan hệ `panelId` trên `User` (119–122), `SmmService` (194), `SmmOrder` (256), `PremiumProduct` (350), `PremiumOrder` (553), `ContactWidget` (889), `DiscountCode` (1213), `Post` (1258), `IpBan` (1280), `FlashSale` (1358), `LoginEvent` (~1378), `AiCheckLog` (1408), `AuditLog` (1444).
-- **Code còn lại:** 98 điểm `panelId` trong `src` + `bot` (đa số là filter `panelId: null` trong query web mẹ — Premium/DiscountCode/Post/ContactWidget/FlashSale/IpBan…; một số là `select`/guard `panelId != null`); `scripts/walk-aprime.ts` (script kiểm chứng cũ, tạo fixture ChildPanel/PanelStaff — tiền đề đã hết hiệu lực) + các fixture/test khác chứa `panelId: null` khi tạo dữ liệu; `bonusTiersFor(panelTiers, isPanelMember, …)` trong `src/lib/settings.ts:708` (nhánh panel đã chết — mọi caller truyền `(null, false, …)` — nhưng nằm trong đường nạp tiền đang sống `bntpay.ts`/`sepay-process.ts`); enum `TransactionType` còn `PANEL_COMMISSION`/`PANEL_FEE` + nhãn hiển thị ở `cashflow.tsx`, trang biến động, aggregate ở `dashboard/ho-so`; cột `commission` trên `PremiumOrder`/`SmmOrder` (gốc panel, đang được `src/lib/stats.ts` cộng tổng ở admin); `AuditLog.panelId` nằm **trong công thức hash chain** (`src/lib/audit.ts` — `bodyOf()` + `verifyAuditChain()`), mọi caller `writeAudit` hiện đều truyền `panelId: null`.
+- **Code còn lại:** 98 điểm `panelId` trong `src` + `bot` (đa số là filter `panelId: null` trong query web mẹ — Premium/DiscountCode/Post/ContactWidget/FlashSale/IpBan…; một số là `select`/guard `panelId != null`); `scripts/walk-aprime.ts` (script kiểm chứng cũ, tạo fixture ChildPanel/PanelStaff — tiền đề đã hết hiệu lực) + các fixture/test khác chứa `panelId: null` khi tạo dữ liệu; `bonusTiersFor(panelTiers, isPanelMember, …)` trong `src/lib/settings.ts:708` (nhánh panel đã chết — mọi caller truyền `(null, false, …)` — nhưng nằm trong đường nạp tiền đang sống `boltcoin.ts`/`sepay-process.ts`); enum `TransactionType` còn `PANEL_COMMISSION`/`PANEL_FEE` + nhãn hiển thị ở `cashflow.tsx`, trang biến động, aggregate ở `dashboard/ho-so`; cột `commission` trên `PremiumOrder`/`SmmOrder` (gốc panel, đang được `src/lib/stats.ts` cộng tổng ở admin); `AuditLog.panelId` nằm **trong công thức hash chain** (`src/lib/audit.ts` — `bodyOf()` + `verifyAuditChain()`), mọi caller `writeAudit` hiện đều truyền `panelId: null`.
 
 ### G0.6 Kiểm kê tàn dư panel con — SMM (đính chính mục 2.2)
 

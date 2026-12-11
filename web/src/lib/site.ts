@@ -2,9 +2,9 @@ import { headers } from "next/headers";
 import { getSettings, normalizeSiteUrl, DEFAULT_SETTINGS } from "./settings";
 
 /** Các helper về "địa chỉ gốc + tên web" dùng chung cho các cổng thanh
- *  toán còn lại (BNT Pay). Trước đây nằm trong lib/payments.ts (cổng quốc
+ *  toán còn lại (Boltcoin). Trước đây nằm trong lib/payments.ts (cổng quốc
  *  tế PayPal/Stripe) — tách ra đây khi gỡ hai cổng đó (lệnh Tín
- *  2026-11-14) để BNT Pay không phụ thuộc vào lib sắp xoá. */
+ *  2026-11-14) để Boltcoin không phụ thuộc vào lib sắp xoá. */
 
 /** Origin để dựng URL quay về sau thanh toán: admin đã cấu hình Liên kết
  *  web (setting site_url) thì ĐÓ là gốc chính thức, thắng mọi nguồn khác.
@@ -25,7 +25,7 @@ export async function siteOrigin(): Promise<string> {
   return envUrl || "http://localhost:3000";
 }
 
-/** Tên web hiển thị PHÍA CỔNG (mô tả đơn BNT Pay): luôn đọc từ setting
+/** Tên web hiển thị PHÍA CỔNG (mô tả đơn Boltcoin): luôn đọc từ setting
  *  site_name — không hardcode tên web riêng ở tầng cổng (luật cấu hình
  *  đợt 120). */
 export async function gatewaySiteName(): Promise<string> {

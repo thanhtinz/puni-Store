@@ -16,7 +16,7 @@ import "./test-bootstrap";
  *  (g) SMTP hỏng -> sendCustomerMail FAILED + log FAILED, và luồng nghiệp
  *      vụ (tạo đơn) vẫn thành công;
  *  (h) móc thật: createPremiumOrder (AUTO_STOCK -> created + delivered;
- *      MANUAL -> chỉ created), settleBntPayDeposit -> deposit_success,
+ *      MANUAL -> chỉ created), settleBoltcoinDeposit -> deposit_success,
  *      buyPass -> pass_purchased, processPassAutoRenewals -> pass_auto_renew
  *      + pass_auto_renew_failed.
  * Bắt mail bằng transporter giả (vá nodemailer CJS qua createRequire như
@@ -48,7 +48,7 @@ async function main() {
   const { sendCustomerMail, renderMailTemplate, createMailCampaign, processMailCampaignBatch } = await import("../src/lib/customer-mail");
   const { recordLoginEvent, deviceHashOf } = await import("../src/lib/login-events");
   const { createPremiumOrder } = await import("../src/lib/orders");
-  const { settleBntPayDeposit } = await import("../src/lib/bntpay");
+  const { settleBoltcoinDeposit } = await import("../src/lib/boltcoin");
   const { buyPass, processPassAutoRenewals } = await import("../src/lib/pass");
 
   const waitFor = async (cond: () => Promise<boolean> | boolean, ms = 6000) => { const t0 = Date.now(); while (!(await cond())) { if (Date.now() - t0 > ms) return false; await sleep(60); } return true; };
@@ -166,11 +166,11 @@ async function main() {
     await sleep(500);
     check("(h1) đơn MANUAL: có order_created, chưa có delivered của đơn này", (await logsOf(buyer.id, "order_created")).filter((l) => l.subject.includes(oManual.code)).length === 1 && (await logsOf(buyer.id, "order_delivered")).length === 1);
 
-    // ---- (h2) móc deposit qua settleBntPayDeposit (BNT Pay) ----
+    // ---- (h2) móc deposit qua settleBoltcoinDeposit (Boltcoin) ----
     const depUser = await mkUser("dep");
-    const dep = await prisma.deposit.create({ data: { code: `NAPCM${suffix}`.slice(0, 16), userId: depUser.id, method: "USDT", amount: 1000, usdCents: 1000, status: "PENDING", auto: true, externalId: `BntPay:NAPCM${suffix}`, providerData: JSON.stringify({ rateVndPerUsd: 100, network: "TRON", currency: "USDT" }) } });
-    const cr = await settleBntPayDeposit(dep.id, { status: "CONFIRMED", paidAmount: 10 });
-    check("(h2) settleBntPayDeposit cộng tiền", cr.ok === true, cr.reason);
+    const dep = await prisma.deposit.create({ data: { code: `NAPCM${suffix}`.slice(0, 16), userId: depUser.id, method: "USDT", amount: 1000, usdCents: 1000, status: "PENDING", auto: true, externalId: `Boltcoin:NAPCM${suffix}`, providerData: JSON.stringify({ rateVndPerUsd: 100, network: "TRON", currency: "USDT" }) } });
+    const cr = await settleBoltcoinDeposit(dep.id, { status: "CONFIRMED", paidAmount: 10 });
+    check("(h2) settleBoltcoinDeposit cộng tiền", cr.ok === true, cr.reason);
     check("(h2) mail deposit_success đã gửi đúng mã + số tiền", await waitFor(async () => (await logsOf(depUser.id, "deposit_success")).some((l) => l.status === "SENT")) && mailsTo(depUser.email).some((m) => m.html.includes(dep.code) && m.html.includes("$10.00")));
     void dep;
 

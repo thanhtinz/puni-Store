@@ -1,5 +1,5 @@
 import { getSettings } from "./settings";
-import { getDiscordBntPayConfig, BntPayPing, BntPayError } from "./bntpay";
+import { getDiscordBoltcoinConfig, BoltcoinPing, BoltcoinError } from "./boltcoin";
 
 /**
  * TEST KẾT NỐI CỔNG THANH TOÁN KÊNH DISCORD (nút Test ở trang
@@ -7,7 +7,7 @@ import { getDiscordBntPayConfig, BntPayPing, BntPayError } from "./bntpay";
  *  - Chỉ dùng CẤU HÌNH ĐÃ LƯU (settings trong DB), không dùng giá
  *    trị đang gõ dở trên form.
  *  - Chỉ gọi API ĐỌC: SePay = GET danh sách giao dịch (API v2, cùng
- *    endpoint đối soát sepay-recon dùng); BNT Pay = BntPayPing (hỏi
+ *    endpoint đối soát sepay-recon dùng); Boltcoin = BoltcoinPing (hỏi
  *    trạng thái một mã đơn dò cố định — tài liệu không có endpoint
  *    ping; 404 = key + chữ ký được chấp nhận). KHÔNG tạo giao dịch,
  *    KHÔNG tạo đơn, KHÔNG trừ tiền.
@@ -71,31 +71,31 @@ export async function testDiscordSepayConnection(): Promise<GatewayTestResult> {
   return { ok: true, ms, summary: parts.join(", ") };
 }
 
-/** Test cổng BNT Pay kênh Discord bằng khoá ĐÃ LƯU qua BntPayPing
+/** Test cổng Boltcoin kênh Discord bằng khoá ĐÃ LƯU qua BoltcoinPing
  *  (đọc trạng thái đơn dò — không tạo đơn). Chưa đủ API key +
  *  webhook secret = chưa cấu hình, không gọi ra ngoài. */
-export async function testDiscordBntPayConnection(): Promise<GatewayTestResult> {
-  const cfg = await getDiscordBntPayConfig();
+export async function testDiscordBoltcoinConnection(): Promise<GatewayTestResult> {
+  const cfg = await getDiscordBoltcoinConfig();
   if (!cfg.configured) {
     return {
       ok: false,
-      error: "Chưa cấu hình: cổng BNT Pay Discord chưa đủ API Key + Webhook Secret — nhập đủ hai khoá rồi lưu trước khi test.",
+      error: "Chưa cấu hình: cổng Boltcoin Discord chưa đủ API Key + Webhook Secret — nhập đủ hai khoá rồi lưu trước khi test.",
     };
   }
   const t0 = Date.now();
   try {
-    const r = await BntPayPing(cfg);
-    return { ok: true, ms: Date.now() - t0, summary: String(r?.detail || "BNT Pay phản hồi — key + chữ ký hợp lệ") };
+    const r = await BoltcoinPing(cfg);
+    return { ok: true, ms: Date.now() - t0, summary: String(r?.detail || "Boltcoin phản hồi — key + chữ ký hợp lệ") };
   } catch (e: any) {
     const ms = Date.now() - t0;
-    if (e instanceof BntPayError) {
+    if (e instanceof BoltcoinError) {
       if (e.httpStatus === 401 || e.httpStatus === 403) {
-        return { ok: false, ms, error: `BNT Pay từ chối thông tin xác thực (HTTP ${e.httpStatus}) — kiểm tra lại API Key / Webhook Secret đã lưu.` };
+        return { ok: false, ms, error: `Boltcoin từ chối thông tin xác thực (HTTP ${e.httpStatus}) — kiểm tra lại API Key / Webhook Secret đã lưu.` };
       }
-      // Chỉ dùng thông điệp do chính BntPayFetch dựng (HTTP/code) —
+      // Chỉ dùng thông điệp do chính BoltcoinFetch dựng (HTTP/code) —
       // không chuyển tiếp nguyên văn payload lạ từ phía nhà cung cấp.
-      return { ok: false, ms, error: `BNT Pay trả lỗi (HTTP ${e.httpStatus || "mạng"}) — kiểm tra URL API và thử lại sau.` };
+      return { ok: false, ms, error: `Boltcoin trả lỗi (HTTP ${e.httpStatus || "mạng"}) — kiểm tra URL API và thử lại sau.` };
     }
-    return { ok: false, ms, error: "Không gọi được tới BNT Pay (lỗi mạng) — thử lại sau ít phút." };
+    return { ok: false, ms, error: "Không gọi được tới Boltcoin (lỗi mạng) — thử lại sau ít phút." };
   }
 }

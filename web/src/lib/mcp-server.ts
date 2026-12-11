@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { userByApiKey } from "@/lib/auth";
 import { createPremiumOrder } from "@/lib/orders";
 import { vnd, genCode } from "@/lib/format";
-import { getBntPayConfig, BntPayCreateOrder, BntPayEnabledNetworks, pollBntPayDeposit, parseBntPayData } from "@/lib/bntpay";
+import { getBoltcoinConfig, BoltcoinCreateOrder, BoltcoinEnabledNetworks, pollBoltcoinDeposit, parseBoltcoinData } from "@/lib/boltcoin";
 import { usdtDepositRate } from "@/lib/rates";
 import { failDeposit } from "@/lib/wallet";
 import { variantSoldOut } from "@/lib/variant-stock";
@@ -22,7 +22,7 @@ import QRCode from "qrcode";
 /** GĐ3 (lệnh Tín 2026-11-28): tiền lõi của shop là VNĐ NGUYÊN — mọi
  *  số tiền MCP phơi ra đều là VNĐ (price_vnd / balance_vnd / total_vnd /
  *  amount_vnd), định dạng qua vnd() của lib/format. Quy đổi ngoại tệ
- *  chỉ còn tại cổng BNT Pay (USDT) khi tạo lệnh nạp USDT. */
+ *  chỉ còn tại cổng Boltcoin (USDT) khi tạo lệnh nạp USDT. */
 
 /**
  * MCP SERVER CHO KHÁCH (lệnh Tín 2026-11-14 21:23, học theo mẫu dán-link): khách dán
@@ -62,7 +62,7 @@ const toolError = (message: string) => ({
 });
 
 /** Mã tài sản USDT trong Trust Wallet (deep link link.trustwallet.com/send)
- *  theo mạng nội bộ của cổng BNT Pay — hợp đồng USDT chuẩn trên từng mạng. */
+ *  theo mạng nội bộ của cổng Boltcoin — hợp đồng USDT chuẩn trên từng mạng. */
 const TRUST_USDT_ASSET: Record<string, string> = {
   TRON: "c195_tTR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
   ETHEREUM: "c60_t0xdAC17F958D2ee523a2206206994597C13D831ec7",
@@ -172,7 +172,7 @@ const TOOLS = [
   {
     name: "create_deposit",
     description:
-      "Create a deposit to top up the account wallet. Two methods: 'usdt' (default, via BNT Pay) returns a deposit code, the exact USDT amount, the payment address as copyable text, a QR code image of the address, a Trust Wallet deep link pre-filled with address + amount, and a payment page link (QR + address + wallet button) for clients that cannot show the QR inline — the wallet is credited once the payment is confirmed on-chain. 'sepay' (Vietnamese bank transfer via SePay) returns the bank account, the exact VND amount to transfer, a VietQR image link with the amount and content pre-filled, and the transfer content the user MUST include — the wallet is credited in VND automatically when the transfer arrives. Show the user the payment details from the result (QR, address/account, amount, network/content) and warn them to transfer the EXACT amount on the exact network/with the exact content, or the deposit goes to manual review. Confirm the amount with the user before calling, unless they already told you to top up.",
+      "Create a deposit to top up the account wallet. Two methods: 'usdt' (default, via Boltcoin) returns a deposit code, the exact USDT amount, the payment address as copyable text, a QR code image of the address, a Trust Wallet deep link pre-filled with address + amount, and a payment page link (QR + address + wallet button) for clients that cannot show the QR inline — the wallet is credited once the payment is confirmed on-chain. 'sepay' (Vietnamese bank transfer via SePay) returns the bank account, the exact VND amount to transfer, a VietQR image link with the amount and content pre-filled, and the transfer content the user MUST include — the wallet is credited in VND automatically when the transfer arrives. Show the user the payment details from the result (QR, address/account, amount, network/content) and warn them to transfer the EXACT amount on the exact network/with the exact content, or the deposit goes to manual review. Confirm the amount with the user before calling, unless they already told you to top up.",
     inputSchema: {
       type: "object",
       properties: {
@@ -363,8 +363,8 @@ async function runTool(name: ToolName, args: any, user: { id: number; username: 
       return toolText({ username: fresh.username, balance_vnd: fresh.balance, balance: vnd(fresh.balance), currency: "VND" });
     }
     case "create_deposit": {
-      // ĐÚNG luồng nạp web (createBntPayDepositAction): cùng bảng Deposit,
-      // cùng mã NAP, cùng cổng BNT Pay, cùng hạn mức tối thiểu và cùng
+      // ĐÚNG luồng nạp web (createBoltcoinDepositAction): cùng bảng Deposit,
+      // cùng mã NAP, cùng cổng Boltcoin, cùng hạn mức tối thiểu và cùng
       // khóa tốc độ dep|<user> — MCP không có đường nạp riêng.
       const amountVnd = Math.floor(Number(args?.amount_vnd));
       if (!Number.isFinite(amountVnd) || amountVnd <= 0) return toolError("Provide amount_vnd (e.g. 260000 for 260.000đ).");
@@ -401,9 +401,9 @@ async function runTool(name: ToolName, args: any, user: { id: number; username: 
           instructions: `Transfer EXACTLY ${r.vndAmount.toLocaleString("vi-VN")} VND to the bank account above with the EXACT transfer content shown — scan the QR image link (qr_image_url) or copy the account number. The wallet is credited with the locked VND amount automatically once the transfer arrives and matches this deposit order. A wrong amount or wrong transfer content cannot be matched automatically and the deposit goes to manual review instead. Check the status with get_deposit.`,
         });
       }
-      const cfg = await getBntPayConfig();
+      const cfg = await getBoltcoinConfig();
       if (!cfg.enabled) return toolError("USDT deposit is not available right now.");
-      const enabledNetworks = BntPayEnabledNetworks(settings);
+      const enabledNetworks = BoltcoinEnabledNetworks(settings);
       const networkRaw = String(args?.network || cfg.defaultNetwork).toUpperCase();
       const network = enabledNetworks.includes(networkRaw) ? networkRaw : enabledNetworks.includes(cfg.defaultNetwork) ? cfg.defaultNetwork : enabledNetworks[0];
       const minUsdt = parseFloat(settings.usdt_min || "") || 5;
@@ -419,13 +419,13 @@ async function runTool(name: ToolName, args: any, user: { id: number; username: 
         data: {
           code: "TMP", userId: user.id, method: "USDT", amount: amountVnd, bonus: 0, status: "PENDING", auto: true,
           content: network, usdCents: Math.round(amountUsdNum * 100),
-          providerData: JSON.stringify({ rateVndPerUsd: usdtRate, network, currency: "USDT", bntPayStatus: "CREATING" }),
+          providerData: JSON.stringify({ rateVndPerUsd: usdtRate, network, currency: "USDT", boltcoinStatus: "CREATING" }),
         },
       });
       const code = genCode("NAP", dep.id);
-      await prisma.deposit.update({ where: { id: dep.id }, data: { code, externalId: `BntPay:${code}` } });
+      await prisma.deposit.update({ where: { id: dep.id }, data: { code, externalId: `Boltcoin:${code}` } });
       try {
-        const order = await BntPayCreateOrder(cfg, { externalOrderId: code, amountUsd: amountUsdNum, network });
+        const order = await BoltcoinCreateOrder(cfg, { externalOrderId: code, amountUsd: amountUsdNum, network });
         const checkoutUrl = order.checkoutUrl || order.paymentUrl || null;
         await prisma.deposit.update({
           where: { id: dep.id },
@@ -437,7 +437,7 @@ async function runTool(name: ToolName, args: any, user: { id: number; username: 
               paymentAddress: order.paymentAddress || null,
               cryptoAmount: order.cryptoAmount != null ? String(order.cryptoAmount) : null,
               expiresAt: order.expiresAt || null,
-              bntPayStatus: order.status || "PENDING",
+              boltcoinStatus: order.status || "PENDING",
             }),
           },
         });
@@ -460,7 +460,7 @@ async function runTool(name: ToolName, args: any, user: { id: number; username: 
           instructions: `Pay this deposit in ONE of these ways: scan the attached QR code with your wallet app, copy the payment address and send the EXACT USDT amount on the ${network} network, tap the Trust Wallet link to open the wallet pre-filled, or open the payment page (payment_page_url) which shows the QR, the address and a wallet button. Transfer the EXACT amount shown (including any fractional part) on the ${network} network ONLY — a wrong amount or the wrong network cannot be matched automatically and the deposit goes to manual review. The wallet is credited automatically once the payment is confirmed. Check the status with get_deposit.`,
         }, address);
       } catch (e: any) {
-        await failDeposit(dep.id, `BNT Pay tạo đơn thất bại: ${String(e?.message || e).slice(0, 160)}`).catch(() => {});
+        await failDeposit(dep.id, `Boltcoin tạo đơn thất bại: ${String(e?.message || e).slice(0, 160)}`).catch(() => {});
         return toolError("The deposit gateway is busy. Please try again in a few minutes.");
       }
     }
@@ -472,16 +472,16 @@ async function runTool(name: ToolName, args: any, user: { id: number; username: 
       const dep = await prisma.deposit.findFirst({ where: { code, userId: user.id } });
       if (!dep) return toolError("Deposit not found.");
       if (dep.status === "PENDING" && dep.method === "USDT") {
-        const data = parseBntPayData(dep);
+        const data = parseBoltcoinData(dep);
         const last = Number(data.lastCheck || 0);
         if (Date.now() - last > 10000) {
           await prisma.deposit.update({ where: { id: dep.id }, data: { providerData: JSON.stringify({ ...data, lastCheck: Date.now() }) } }).catch(() => {});
-          await pollBntPayDeposit(dep.id).catch(() => {});
+          await pollBoltcoinDeposit(dep.id).catch(() => {});
         }
       }
       const fresh = await prisma.deposit.findUnique({ where: { id: dep.id } });
       if (!fresh) return toolError("Deposit not found.");
-      const data = parseBntPayData(fresh);
+      const data = parseBoltcoinData(fresh);
       const sData = sepayDataOf(fresh);
       const isSepay = sData.sepayIntent === true;
       const twLink = data.paymentAddress && data.cryptoAmount ? trustWalletLink(String(data.network || ""), String(data.paymentAddress), String(data.cryptoAmount)) : null;
@@ -791,7 +791,7 @@ export async function handleMcpPost(req: NextRequest, pathToken?: string) {
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
         instructions:
-          "Puni Store: browse the catalog with search_products / get_product, check the wallet with get_balance, top it up with create_deposit (USDT via BNT Pay, or Vietnamese bank transfer with method 'sepay'; check it with get_deposit), buy with create_order (charged to the wallet immediately), and track orders with list_orders / get_order. Prices are in Vietnamese dong (VND, integer amounts). Always confirm the package and total with the user before create_order unless they already asked to buy.",
+          "Puni Store: browse the catalog with search_products / get_product, check the wallet with get_balance, top it up with create_deposit (USDT via Boltcoin, or Vietnamese bank transfer with method 'sepay'; check it with get_deposit), buy with create_order (charged to the wallet immediately), and track orders with list_orders / get_order. Prices are in Vietnamese dong (VND, integer amounts). Always confirm the package and total with the user before create_order unless they already asked to buy.",
       });
     }
     case "ping":
@@ -858,7 +858,7 @@ export async function handleMcpGet(req: NextRequest, pathToken?: string) {
     "- search_products(query?, limit?) — search the catalog: products, packages, prices in VND, stock status.",
     "- get_product(product_id | slug) — full details of one product and its packages.",
     "- get_balance() — the account's wallet balance.",
-    "- create_deposit(amount_vnd, method?, network?) — create a deposit to top up the wallet: method 'usdt' (BNT Pay) returns a deposit code, a QR code image of the payment address, the address as copyable text, a Trust Wallet deep link pre-filled with address + amount, and a payment page link; method 'sepay' returns a VietQR image link, the bank account, the exact VND amount and the transfer content for a Vietnamese bank transfer. Always show the user the QR/address and warn them to transfer the EXACT amount (including any fractional part) on the exact network or with the exact transfer content — a wrong amount/network/content goes to manual review. The wallet is credited automatically once the payment is confirmed/arrives.",
+    "- create_deposit(amount_vnd, method?, network?) — create a deposit to top up the wallet: method 'usdt' (Boltcoin) returns a deposit code, a QR code image of the payment address, the address as copyable text, a Trust Wallet deep link pre-filled with address + amount, and a payment page link; method 'sepay' returns a VietQR image link, the bank account, the exact VND amount and the transfer content for a Vietnamese bank transfer. Always show the user the QR/address and warn them to transfer the EXACT amount (including any fractional part) on the exact network or with the exact transfer content — a wrong amount/network/content goes to manual review. The wallet is credited automatically once the payment is confirmed/arrives.",
     "- get_deposit(deposit_code) — one deposit's status (PENDING, then APPROVED once credited).",
     "- create_order(variant_id, quantity?, fields?, note?, promo_code?) — buy a package NOW; the wallet is charged immediately. No buyer-info fields are required (fields is optional free-form seller info). Confirm the package and total before buying unless they already told you to buy.",
     "- list_orders(limit?) — recent orders.",

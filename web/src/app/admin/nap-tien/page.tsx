@@ -68,7 +68,7 @@ export default async function AdminDeposits( { searchParams: searchParamsPromise
     id: d.id, code: d.code, username: d.user.username, email: d.user.email, method: d.method,
     amount: d.amount, bonus: d.bonus, content: d.content, auto: d.auto, status: d.status,
     timeLabel: dt(d.createdAt), relLabel: Ld(relTime(d.createdAt)),
-    BntPay: (d.externalId || "").startsWith("bntpay:") ? (() => { let data: any = {}; try { data = d.providerData ? JSON.parse(d.providerData) : {}; } catch { /* ignore */ } return { orderId: d.providerRef || null, network: data.network || d.content || "TRON", txHash: data.paidTxHash || null, settlement: data.settlementType || null, status: data.bntPayStatus || d.status }; })() : null,
+    Boltcoin: /^(boltcoin|bntpay):/i.test(d.externalId || "") ? (() => { let data: any = {}; try { data = d.providerData ? JSON.parse(d.providerData) : {}; } catch { /* ignore */ } return { orderId: d.providerRef || null, network: data.network || d.content || "TRON", txHash: data.paidTxHash || null, settlement: data.settlementType || null, status: data.boltcoinStatus || data.bntPayStatus || d.status }; })() : null,
   }));
 
   return (

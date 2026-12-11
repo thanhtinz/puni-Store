@@ -21,9 +21,9 @@ import { renderInvoice, type InvoiceLine } from "@/lib/invoice";
  */
 const METHOD_LABEL: Record<string, string> = {
   SEPAY: "Ngân hàng",
-  // Nhãn khách Phase C: cổng BNT Pay hiển thị với khách là "Crypto"
-  // (khoá kỹ thuật BNTPAY giữ nguyên trong code/settings/log).
-  BNTPAY: "Crypto",
+  // Nhãn khách Phase C: cổng Boltcoin hiển thị với khách là "Crypto"
+  // (khoá kỹ thuật BOLTCOIN giữ nguyên trong code/settings/log).
+  BOLTCOIN: "Crypto",
   STRIPE: "Thẻ quốc tế",
   PAYPAL: "PayPal",
   STARS: "Telegram Stars",

@@ -61,7 +61,7 @@ export interface SuccessInvoiceInput {
    * success: thời điểm thanh toán; các trạng thái còn lại: thời điểm tạo đơn.
    */
   paidAt: Date;
-  /** Nhãn phương thức, vd "Chuyển khoản" (SePay) / "Crypto (USDT)" (BNT Pay). */
+  /** Nhãn phương thức, vd "Chuyển khoản" (SePay) / "Crypto (USDT)" (Boltcoin). */
   methodLabel: string;
   lines: SuccessInvoiceLine[];
   /** Giảm giá VNĐ nguyên (mã giảm / reseller); 0 hoặc âm = không có dòng giảm. */

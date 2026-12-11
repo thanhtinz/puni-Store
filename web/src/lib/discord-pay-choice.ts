@@ -2,9 +2,9 @@ import { prisma } from "./db";
 import { getSettings } from "./settings";
 import { writeAudit } from "./audit";
 import { discordMetaOf, saveDiscordMeta, getOrCreateDiscordUser, reissueDiscordSession } from "./discord-shop";
-import { parsePurchaseData, settleBntPayPurchase, type DirectMethodId } from "./purchase";
+import { parsePurchaseData, settleBoltcoinPurchase, type DirectMethodId } from "./purchase";
 import { createSepayIntentFromVnd, resolveSepayGateway, sepayDataOf } from "./sepay";
-import { getDiscordBntPayConfig, BntPayCreateOrder, BntPayGetStatus } from "./bntpay";
+import { getDiscordBoltcoinConfig, BoltcoinCreateOrder, BoltcoinGetStatus } from "./boltcoin";
 import { fxDepositRate } from "./rates";
 import { genCode } from "./format";
 import { discordMoneyText } from "./discord-money";
@@ -34,16 +34,16 @@ import { discordMoneyText } from "./discord-money";
  *  cộng — ghi cờ chờ xử lý tay + audit.
  *
  *  NHÃN KHÁCH (luật cứng của phase): cổng SEPAY hiển thị với khách
- *  là "QR ngân hàng", cổng BNTPAY là "Crypto". Tên kỹ thuật chỉ
+ *  là "QR ngân hàng", cổng BOLTCOIN là "Crypto". Tên kỹ thuật chỉ
  *  sống trong code/settings/admin/log.
  *  ================================================================
  */
 
-export type PayGateway = "SEPAY" | "BNTPAY";
+export type PayGateway = "SEPAY" | "BOLTCOIN";
 
 export const PAY_GATEWAY_LABEL: Record<PayGateway, string> = {
   SEPAY: "QR ngân hàng",
-  BNTPAY: "Crypto",
+  BOLTCOIN: "Crypto",
 };
 
 export type PayChoice = { gateway: PayGateway; intentId: string; expiresAt: string };
@@ -52,13 +52,13 @@ const choiceAlive = (c?: PayChoice | null): boolean =>
   !!c && !!c.expiresAt && new Date(c.expiresAt).getTime() > Date.now();
 
 /** Cổng nào của kênh Discord đang dùng được lúc này (đủ cấu hình). */
-export async function discordGatewaysAvailable(): Promise<{ sepay: boolean; bntpay: boolean }> {
+export async function discordGatewaysAvailable(): Promise<{ sepay: boolean; boltcoin: boolean }> {
   const s = await getSettings();
   const gw = await resolveSepayGateway("discord", s);
-  const cfg = await getDiscordBntPayConfig();
+  const cfg = await getDiscordBoltcoinConfig();
   return {
     sepay: gw.enabled && !!gw.secret && !!gw.bank,
-    bntpay: cfg.enabled,
+    boltcoin: cfg.enabled,
   };
 }
 
@@ -209,7 +209,7 @@ export async function chooseDiscordGateway(orderCode: string, gateway: PayGatewa
   if (order.status !== "AWAITING_PAYMENT") return { ok: false, reason: "not_waiting", message: "Đơn không còn ở trạng thái chờ thanh toán." };
   const avail = await discordGatewaysAvailable();
   if (gateway === "SEPAY" && !avail.sepay) return { ok: false, reason: "gateway_unavailable", message: "Cổng QR ngân hàng chưa khả dụng — báo admin web." };
-  if (gateway === "BNTPAY" && !avail.bntpay) return { ok: false, reason: "gateway_unavailable", message: "Cổng Crypto chưa khả dụng — báo admin web." };
+  if (gateway === "BOLTCOIN" && !avail.boltcoin) return { ok: false, reason: "gateway_unavailable", message: "Cổng Crypto chưa khả dụng — báo admin web." };
 
   const meta = discordMetaOf(order);
   const cur = meta.payChoice as PayChoice | undefined;
@@ -239,7 +239,7 @@ export async function chooseDiscordGateway(orderCode: string, gateway: PayGatewa
   return { ok: true, order: fresh, pp: bundle.pp, payData: bundle.payData };
 }
 
-/* ---------------- Settle BNT Pay (Crypto) kênh Discord ---------------- */
+/* ---------------- Settle Boltcoin (Crypto) kênh Discord ---------------- */
 
 /** USDT -> VNĐ theo tỉ giá USDT trung tâm (chỉ dùng để GHI SỔ đối soát
  *  số USDT thật đã về ở cổng Crypto — quy đổi tại biên cổng, GĐ3). */
@@ -249,30 +249,30 @@ async function usdtToVnd(usdt: number): Promise<number> {
   return rate > 0 ? Math.round(usdt * rate) : 0;
 }
 
-const bntPayActualUsd = (payload: any): number | undefined =>
+const boltcoinActualUsd = (payload: any): number | undefined =>
   [payload?.paidAmount, payload?.merchantNetAmount, payload?.actualReceivedAmount]
     .map((x) => (x === undefined || x === null || x === "" ? NaN : Number(x)))
     .find((x) => Number.isFinite(x) && x > 0);
 
 /**
- * Xử lý MỘT sự kiện BNT Pay của KÊNH DISCORD (webhook
- * /api/webhooks/bntpay/discord đã xác thực chữ ký bằng khoá riêng
+ * Xử lý MỘT sự kiện Boltcoin của KÊNH DISCORD (webhook
+ * /api/webhooks/boltcoin/discord đã xác thực chữ ký bằng khoá riêng
  * của kênh + poll từ trạng thái phiếu nạp dùng chung hàm này).
  * Ba nhánh theo payChoice của đơn/phiếu mang externalOrderId:
  *  - ĐÚNG cổng đã chọn + đúng số tiền -> chốt như web (phiên mua:
- *    settleBntPayPurchase; phiếu nạp: cộng ví đúng 1 lần qua CAS).
+ *    settleBoltcoinPurchase; phiếu nạp: cộng ví đúng 1 lần qua CAS).
  *  - ĐÚNG cổng + SAI số tiền -> KHÔNG giao/không cộng, ghi cờ chờ
  *    xử lý tay + audit.
  *  - Cổng KHÔNG được chọn (phiên/intent cũ của cổng này, đơn đã
  *    khoá cổng kia) -> cộng ví Discord, KHÔNG giao đơn.
  */
-export async function settleDiscordBntPayEvent(payload: any): Promise<{ ok: boolean; reason: string }> {
+export async function settleDiscordBoltcoinEvent(payload: any): Promise<{ ok: boolean; reason: string }> {
   const externalOrderId = String(payload?.externalOrderId || "");
   if (!externalOrderId) return { ok: false, reason: "no_external_id" };
   const status = String(payload?.status || "").toUpperCase();
 
   /* ---- Phiên mua (đơn Discord) ---- */
-  const pp = await prisma.purchasePayment.findUnique({ where: { providerRef: `BntPayDiscord:${externalOrderId}` } });
+  const pp = await prisma.purchasePayment.findUnique({ where: { providerRef: `BoltcoinDiscord:${externalOrderId}` } });
   if (pp) {
     if (pp.status === "EXECUTED") return { ok: true, reason: "already" };
     const data = parsePurchaseData(pp);
@@ -287,7 +287,7 @@ export async function settleDiscordBntPayEvent(payload: any): Promise<{ ok: bool
     // nó sẽ sinh đơn trùng), KHÔNG cộng ví (Phase I: ví đã bỏ).
     // Dedupe theo ref trong AuditLog discord.pay.manual_review.
     if (pp.status === "CANCELED" || pp.status === "FAILED") {
-      const actualDead = bntPayActualUsd(payload);
+      const actualDead = boltcoinActualUsd(payload);
       const amountVnd = actualDead !== undefined ? await usdtToVnd(actualDead) : pp.amount;
       const r = await recordDiscordManualReview({
         userId: pp.userId, amountVnd, ref: `MISROUTE-${externalOrderId}`,
@@ -298,11 +298,11 @@ export async function settleDiscordBntPayEvent(payload: any): Promise<{ ok: bool
     }
     const order = await prisma.premiumOrder.findFirst({ where: { purchasePaymentId: pp.id, purchaseLineNo: 0 } });
     const choice = order ? (discordMetaOf(order).payChoice as PayChoice | undefined) : undefined;
-    const actualUsd = bntPayActualUsd(payload);
+    const actualUsd = boltcoinActualUsd(payload);
     // Cổng không được chọn: đơn đã khoá QR ngân hàng mà tiền crypto
     // vẫn về (intent cũ) -> ghi CHỜ ĐỐI SOÁT, tuyệt đối không giao
     // đơn, không cộng ví (Phase I: ví đã bỏ).
-    if (order && choice && choice.gateway !== "BNTPAY") {
+    if (order && choice && choice.gateway !== "BOLTCOIN") {
       const amountVnd = actualUsd !== undefined ? await usdtToVnd(actualUsd) : pp.amount;
       const r = await recordDiscordManualReview({
         userId: pp.userId, amountVnd, ref: `MISROUTE-${externalOrderId}`,
@@ -317,7 +317,7 @@ export async function settleDiscordBntPayEvent(payload: any): Promise<{ ok: bool
     if (actualUsd !== undefined && Math.abs(actualUsd - expectedUsd) > 0.01) {
       await prisma.purchasePayment.update({
         where: { id: pp.id },
-        data: { providerData: JSON.stringify({ ...data, manualReview: `Crypto báo ${actualUsd} USDT, phiên cần ${expectedUsd} USDT — chờ xử lý tay`, bntPayStatus: status }) },
+        data: { providerData: JSON.stringify({ ...data, manualReview: `Crypto báo ${actualUsd} USDT, phiên cần ${expectedUsd} USDT — chờ xử lý tay`, boltcoinStatus: status }) },
       });
       if (order) await saveDiscordMeta(order.id, { payManualReview: `Crypto sai số tiền: nhận ${actualUsd} USDT, cần ${expectedUsd} USDT` });
       await writeAudit({
@@ -327,11 +327,11 @@ export async function settleDiscordBntPayEvent(payload: any): Promise<{ ok: bool
       }).catch(() => {});
       return { ok: false, reason: "amount_mismatch" };
     }
-    return settleBntPayPurchase(pp.id, payload);
+    return settleBoltcoinPurchase(pp.id, payload);
   }
 
   /* ---- Phiếu nạp ví (Mini App) ---- */
-  const dep = await prisma.deposit.findUnique({ where: { externalId: `BntPayDiscord:${externalOrderId}` } });
+  const dep = await prisma.deposit.findUnique({ where: { externalId: `BoltcoinDiscord:${externalOrderId}` } });
   if (dep) {
     const data = sepayDataOf(dep);
     if (status === "EXPIRED" || status === "FAILED") {
@@ -344,7 +344,7 @@ export async function settleDiscordBntPayEvent(payload: any): Promise<{ ok: bool
     if (status !== "CONFIRMED" && status !== "COMPLETED") return { ok: false, reason: "not_final" };
     if (dep.status === "APPROVED") return { ok: true, reason: "already" };
     if (dep.status !== "PENDING") return { ok: false, reason: "not_pending" };
-    const actualUsd = bntPayActualUsd(payload);
+    const actualUsd = boltcoinActualUsd(payload);
     const expectedUsd = Number(data.cryptoAmount) > 0 ? Number(data.cryptoAmount) : (dep.usdCents != null ? dep.usdCents / 100 : NaN);
     if (actualUsd !== undefined && Number.isFinite(expectedUsd) && Math.abs(actualUsd - expectedUsd) > 0.01) {
       await prisma.deposit.update({

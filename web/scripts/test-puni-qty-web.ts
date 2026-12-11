@@ -49,7 +49,7 @@ async function main() {
     pay_bank_holder: "PUNI TEST SHOP",
     pay_session_minutes: "30",
     pay_webhook_secret: "test-sepay-secret-qty",
-    pay_bntpay_webhook_secret: "test-bntpay-secret-qty",
+    pay_boltcoin_webhook_secret: "test-boltcoin-secret-qty",
   };
   for (const [k, v] of Object.entries(settings)) {
     await pool.query(`INSERT INTO "Setting" (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [k, v]);

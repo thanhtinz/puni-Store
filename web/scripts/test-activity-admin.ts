@@ -22,7 +22,7 @@ import "./test-bootstrap";
  *     xoá) + audit ACTIVITY_SUPER; bot config whitelist (khoá lạ →
  *     lỗi, không ghi settings; 1 ô sai → không ghi gì); resend board
  *     xoá hash GIỮ msgId; payments secret để trống = giữ nguyên,
- *     GET không lộ giá trị secret, BNT Pay Discord validate mạng/URL.
+ *     GET không lộ giá trị secret, Boltcoin Discord validate mạng/URL.
  *  7. Sửa tên + xoá danh mục shop (Tín lệnh 2026-11-28): đổi tên giữ
  *     nguyên slug; tên trống/quá dài/trùng tên → lỗi; xoá gỡ gắn sản
  *     phẩm (categoryId = null, không xoá sản phẩm/gói); bộ sưu tập
@@ -422,8 +422,8 @@ async function main() {
   const B1_KEYS = [
     "discord_pay_enabled", "discord_pay_auth_type", "discord_pay_bank_name", "discord_pay_bank_account",
     "discord_pay_bank_holder", "discord_pay_bank_qr", "discord_pay_notify_channel", "discord_pay_secret",
-    "discord_pay_api_token", "discord_bntpay_enabled", "discord_bntpay_api_key", "discord_bntpay_webhook_secret",
-    "discord_bntpay_api_url", "discord_bntpay_network", "discord_bot_enabled", "discord_activity_enabled",
+    "discord_pay_api_token", "discord_boltcoin_enabled", "discord_boltcoin_api_key", "discord_boltcoin_webhook_secret",
+    "discord_boltcoin_api_url", "discord_boltcoin_network", "discord_bot_enabled", "discord_activity_enabled",
     "discord_guild_id", "discord_ch_orders", "discord_ch_flash", "discord_price_channels",
     "discord_board_resend_pass", "discord_board_resend_cashback", "discord_pass_faq_hash", "discord_rank_hash",
   ];
@@ -481,9 +481,9 @@ async function main() {
   // route/lib config/bot đã xoá như đợt ops; cấu hình bot ở web.)
 
   // 7d. Cổng thanh toán: secret để trống = giữ nguyên, GET không lộ secret.
-  check("7d1 plan payments: khoá lạ → lỗi", planPaymentsWrites({ bntpay_api_key: "x" }).ok === false);
-  check("7d2 plan payments: mạng lạ → lỗi", planPaymentsWrites({ discord_bntpay_network: "DOGE" }).ok === false);
-  check("7d3 plan payments: URL rác → lỗi", planPaymentsWrites({ discord_bntpay_api_url: "khong phai url" }).ok === false);
+  check("7d1 plan payments: khoá lạ → lỗi", planPaymentsWrites({ boltcoin_api_key: "x" }).ok === false);
+  check("7d2 plan payments: mạng lạ → lỗi", planPaymentsWrites({ discord_boltcoin_network: "DOGE" }).ok === false);
+  check("7d3 plan payments: URL rác → lỗi", planPaymentsWrites({ discord_boltcoin_api_url: "khong phai url" }).ok === false);
   check("7d4 plan payments: secret trống → không có trong writes", (() => { const p = planPaymentsWrites({ discord_pay_secret: "", discord_pay_bank_name: "VCB" }); return p.ok && !p.writes.some(([k]) => k === "discord_pay_secret"); })());
   const payBySub = await saveActivityPaymentsConfig(subAdmin, { discord_pay_bank_name: "VCB" });
   check("7d5 lib: admin phụ lưu cổng → lỗi", payBySub.ok === false);
@@ -495,34 +495,34 @@ async function main() {
   check("7d8 payments GET super → 200, secretSet=true, KHÔNG lộ giá trị secret", res.status === 200 && payGetText.includes('"secretSet":true') && !payGetText.includes("sepay-secret-b1"), res.status);
   const paySave2 = await saveActivityPaymentsConfig(superAdmin, { discord_pay_bank_name: "TCB", discord_pay_secret: "" });
   check("7d9 lưu secret trống → giữ nguyên secret cũ", paySave2.ok === true && (await getSettings()).discord_pay_secret === "sepay-secret-b1", paySave2);
-  const paySave3 = await saveActivityPaymentsConfig(superAdmin, { discord_bntpay_network: "BSC", discord_bntpay_api_key: "bp-key-b1", discord_bntpay_enabled: true });
-  check("7d10 lưu BNT Pay Discord (lib) → ok", paySave3.ok === true, paySave3);
+  const paySave3 = await saveActivityPaymentsConfig(superAdmin, { discord_boltcoin_network: "BSC", discord_boltcoin_api_key: "bp-key-b1", discord_boltcoin_enabled: true });
+  check("7d10 lưu Boltcoin Discord (lib) → ok", paySave3.ok === true, paySave3);
   const payCfg = await getActivityPaymentsConfig();
-  check("7d11 BNT Pay Discord: network BSC + apiKeySet + URL hiệu lực = mặc định", payCfg.bntpay.network === "BSC" && payCfg.bntpay.apiKeySet === true && payCfg.bntpay.effectiveApiUrl === payCfg.bntpay.defaultApiUrl && payCfg.bntpay.enabled === true, payCfg.bntpay);
-  const payBadNet = await saveActivityPaymentsConfig(superAdmin, { discord_bntpay_network: "DOGE" });
+  check("7d11 Boltcoin Discord: network BSC + apiKeySet + URL hiệu lực = mặc định", payCfg.boltcoin.network === "BSC" && payCfg.boltcoin.apiKeySet === true && payCfg.boltcoin.effectiveApiUrl === payCfg.boltcoin.defaultApiUrl && payCfg.boltcoin.enabled === true, payCfg.boltcoin);
+  const payBadNet = await saveActivityPaymentsConfig(superAdmin, { discord_boltcoin_network: "DOGE" });
   check("7d12 lib payments mạng lạ → lỗi (fail-closed)", payBadNet.ok === false, payBadNet);
 
-  /* 7d13+. Chọn NHIỀU mạng BNT Pay (Tín lệnh 2026-11-28): khoá danh
-   * sách discord_bntpay_networks + đồng bộ khoá đơn; intent dùng
+  /* 7d13+. Chọn NHIỀU mạng Boltcoin (Tín lệnh 2026-11-28): khoá danh
+   * sách discord_boltcoin_networks + đồng bộ khoá đơn; intent dùng
    * mạng ĐẦU danh sách (API mỗi đơn chỉ nhận 1 mạng — kiểm ở
-   * test-gateway-test qua getDiscordBntPayConfig). */
-  const networksSnap = (await getSettings()).discord_bntpay_networks ?? "";
-  const planList = planPaymentsWrites({ discord_bntpay_networks: ["TRON", "BSC", "TRON"] });
+   * test-gateway-test qua getDiscordBoltcoinConfig). */
+  const networksSnap = (await getSettings()).discord_boltcoin_networks ?? "";
+  const planList = planPaymentsWrites({ discord_boltcoin_networks: ["TRON", "BSC", "TRON"] });
   check("7d13 plan payments: danh sách mạng (mảng) → writes danh sách khử trùng + khoá đơn = phần tử đầu",
-    planList.ok === true && planList.ok && planList.writes.some(([k, v]) => k === "discord_bntpay_networks" && v === "TRON,BSC") && planList.writes.some(([k, v]) => k === "discord_bntpay_network" && v === "TRON"), planList);
-  const planListStr = planPaymentsWrites({ discord_bntpay_networks: "bsc, solana" });
+    planList.ok === true && planList.ok && planList.writes.some(([k, v]) => k === "discord_boltcoin_networks" && v === "TRON,BSC") && planList.writes.some(([k, v]) => k === "discord_boltcoin_network" && v === "TRON"), planList);
+  const planListStr = planPaymentsWrites({ discord_boltcoin_networks: "bsc, solana" });
   check("7d14 plan payments: danh sách mạng (chuỗi phẩy) → chuẩn hoá hoa + giữ thứ tự",
-    planListStr.ok === true && planListStr.ok && planListStr.writes.some(([k, v]) => k === "discord_bntpay_networks" && v === "BSC,SOLANA"), planListStr);
-  check("7d15 plan payments: danh sách có mạng lạ → lỗi", planPaymentsWrites({ discord_bntpay_networks: ["TRON", "DOGE"] }).ok === false);
-  check("7d16 plan payments: danh sách rỗng (bỏ chọn hết) → lỗi rõ ràng", planPaymentsWrites({ discord_bntpay_networks: [] }).ok === false);
-  const planSingleSync = planPaymentsWrites({ discord_bntpay_network: "BASE" });
+    planListStr.ok === true && planListStr.ok && planListStr.writes.some(([k, v]) => k === "discord_boltcoin_networks" && v === "BSC,SOLANA"), planListStr);
+  check("7d15 plan payments: danh sách có mạng lạ → lỗi", planPaymentsWrites({ discord_boltcoin_networks: ["TRON", "DOGE"] }).ok === false);
+  check("7d16 plan payments: danh sách rỗng (bỏ chọn hết) → lỗi rõ ràng", planPaymentsWrites({ discord_boltcoin_networks: [] }).ok === false);
+  const planSingleSync = planPaymentsWrites({ discord_boltcoin_network: "BASE" });
   check("7d17 plan payments: khoá đơn cũ → đồng bộ danh sách 1 phần tử",
-    planSingleSync.ok === true && planSingleSync.ok && planSingleSync.writes.some(([k, v]) => k === "discord_bntpay_networks" && v === "BASE"), planSingleSync);
-  const paySaveList = await saveActivityPaymentsConfig(superAdmin, { discord_bntpay_networks: ["BSC", "TRON"] });
+    planSingleSync.ok === true && planSingleSync.ok && planSingleSync.writes.some(([k, v]) => k === "discord_boltcoin_networks" && v === "BASE"), planSingleSync);
+  const paySaveList = await saveActivityPaymentsConfig(superAdmin, { discord_boltcoin_networks: ["BSC", "TRON"] });
   const payCfgList = await getActivityPaymentsConfig();
   check("7d18 lưu danh sách [BSC, TRON] → GET: enabledNetworks khớp + network (mặc định) = BSC",
-    paySaveList.ok === true && JSON.stringify(payCfgList.bntpay.enabledNetworks) === '["BSC","TRON"]' && payCfgList.bntpay.network === "BSC", payCfgList.bntpay);
-  await setSetting("discord_bntpay_networks", networksSnap);
+    paySaveList.ok === true && JSON.stringify(payCfgList.boltcoin.enabledNetworks) === '["BSC","TRON"]' && payCfgList.boltcoin.network === "BSC", payCfgList.boltcoin);
+  await setSetting("discord_boltcoin_networks", networksSnap);
 
   /* 7d19+. Tiền tố MÃ NẠP riêng của cổng Discord (Tín lệnh 2026-11-28
    * "Sepay thiếu mã nạp"): khoá discord_pay_prefix vào whitelist —

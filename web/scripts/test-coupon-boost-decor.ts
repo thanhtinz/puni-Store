@@ -65,7 +65,7 @@ async function main() {
     pay_bank_holder: "PUNI TEST SHOP",
     pay_session_minutes: "30",
     pay_webhook_secret: puniDb.encryptStockData(SEPAY_SECRET),
-    pay_bntpay_webhook_secret: puniDb.encryptStockData(BNT_SECRET),
+    pay_boltcoin_webhook_secret: puniDb.encryptStockData(BNT_SECRET),
   };
   for (const [k, v] of Object.entries(botSettings)) {
     await pool.query(`INSERT INTO "Setting" (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [k, v]);

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import type { CartLineInput } from "@/app/actions/cart";
 import {
-  availableDirectMethods, createPurchasePayment, settlePurchasePayment, settleBntPayPurchase,
+  availableDirectMethods, createPurchasePayment, settlePurchasePayment, settleBoltcoinPurchase,
   expireStalePurchases, parsePurchaseData, type DirectMethodId,
 } from "@/lib/purchase";
 
@@ -14,7 +14,7 @@ export async function createDirectPurchaseAction(lines: CartLineInput[], promoCo
   const user = await getCurrentUser();
   if (!user) return { needLogin: true as const };
   const m = String(method || "").toUpperCase() as DirectMethodId;
-  if (m !== "BNTPAY" && m !== "SEPAY") return { error: "Phương thức thanh toán không hợp lệ" };
+  if (m !== "BOLTCOIN" && m !== "SEPAY") return { error: "Phương thức thanh toán không hợp lệ" };
   try {
     const pp = await createPurchasePayment({
       userId: user.id, method: m,
@@ -51,7 +51,7 @@ export type PurchaseStatusResult = {
 };
 
 /** Poll trạng thái phiên (trang giỏ gọi mỗi vài giây ở bước Thanh toán):
- *  tự hết hạn phiên quá giờ, tự hỏi lại BNT Pay khi webhook
+ *  tự hết hạn phiên quá giờ, tự hỏi lại Boltcoin khi webhook
  *  chưa về — đối soát dự phòng như các luồng nạp hiện có. */
 export async function getPurchaseStatusAction(code: string): Promise<PurchaseStatusResult | null> {
   const user = await getCurrentUser();
@@ -64,12 +64,12 @@ export async function getPurchaseStatusAction(code: string): Promise<PurchaseSta
 
   if (cur.status === "PENDING") {
     try {
-      if (cur.method === "BNTPAY") {
-        const { getBntPayConfig, BntPayGetStatus } = await import("@/lib/bntpay");
-        const cfg = await getBntPayConfig();
+      if (cur.method === "BOLTCOIN") {
+        const { getBoltcoinConfig, BoltcoinGetStatus } = await import("@/lib/boltcoin");
+        const cfg = await getBoltcoinConfig();
         if (cfg.enabled) {
-          const st = await BntPayGetStatus(cfg, cur.code).catch(() => null);
-          if (st) await settleBntPayPurchase(cur.id, st);
+          const st = await BoltcoinGetStatus(cfg, cur.code).catch(() => null);
+          if (st) await settleBoltcoinPurchase(cur.id, st);
         }
       }
     } catch { /* lỗi hỏi cổng không chặn poll */ }

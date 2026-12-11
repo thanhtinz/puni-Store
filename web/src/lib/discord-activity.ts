@@ -182,7 +182,7 @@ async function activityKeyMaterial(settings: Record<string, string>): Promise<st
  *  Discord OAuth trên TRÌNH DUYỆT (luồng /api/web-auth) mới mang
  *  via = "web"; phiên cấp qua SDK trong Discord KHÔNG có trường
  *  này. Bề mặt MUA TRỰC TIẾP trên web (mục Mua hàng ở /user bản
- *  web — thanh toán TRỰC TIẾP TỪNG ĐƠN qua cổng SePay/BNT Pay,
+ *  web — thanh toán TRỰC TIẾP TỪNG ĐƠN qua cổng SePay/Boltcoin,
  *  KHÔNG ví, KHÔNG số dư khách ở bất kỳ bề mặt nào — Tín chốt
  *  2026-12-01 11:44) kiểm via === "web" ở tầng API, fail-closed:
  *  phiên Mini App (không via) gọi vào = bị chặn — phía bot/Mini

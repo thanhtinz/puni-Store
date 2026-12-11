@@ -37,7 +37,7 @@ async function main() {
   const makeStuckPP = async (startedAt: number) => {
     const pp0 = await prisma.purchasePayment.create({
       data: {
-        code: "TMP", userId: demo.id, method: "BNTPAY", amount: P, status: "PENDING",
+        code: "TMP", userId: demo.id, method: "BOLTCOIN", amount: P, status: "PENDING",
         snapshot: JSON.stringify({ lines: [{ variantId: variant.id, qty: 1, custom: {}, buyerInfo: demo.email, share: P }], promo: null }),
         expiresAt: new Date(Date.now() + 30 * 60 * 1000),
       },
@@ -58,7 +58,7 @@ async function main() {
   try {
     /* A) Đơn ĐÃ được tạo trước khi crash -> tiếp quản NHẬN LẠI, không tạo trùng */
     const startedA = Date.now();
-    const preOrder: any = await createPremiumOrder({ user: demo as any, variantId: variant.id, quantity: 1, buyerInfo: demo.email, externalPaid: { method: "BNTPAY", ref: "MUAR-A" } });
+    const preOrder: any = await createPremiumOrder({ user: demo as any, variantId: variant.id, quantity: 1, buyerInfo: demo.email, externalPaid: { method: "BOLTCOIN", ref: "MUAR-A" } });
     createdOrders.push(preOrder.code);
     const ppA = await makeStuckPP(startedA);
     const balA = await balance();

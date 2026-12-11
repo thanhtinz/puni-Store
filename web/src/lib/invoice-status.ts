@@ -59,7 +59,7 @@ const PAID_FAMILY = new Set(["PAID", "PENDING", "DELIVERED", "COMPLETED", "WARRA
  * Ánh xạ THUẦN: trạng thái hiện tại của đơn (+ cờ đối soát + trạng
  * thái phiên cổng) -> trạng thái ảnh phải hiển thị, hoặc null khi
  * trạng thái đơn không có ảnh. "failed" CHỈ khi phiên cổng đã
- * EXPIRED (sự kiện BNT Pay EXPIRED/FAILED ở tầng settle đặt phiên
+ * EXPIRED (sự kiện Boltcoin EXPIRED/FAILED ở tầng settle đặt phiên
  * EXPIRED trong khi đơn còn AWAITING_PAYMENT để khách chọn lại
  * cổng) và đơn KHÔNG ở nhánh chờ đối soát (tiền thật đã về thì
  * hiện "processing", không báo "thất bại"). Đơn bị huỷ vì hết hạn
@@ -245,11 +245,11 @@ export async function saveInvoiceSurfaceMsg(orderId: number, surface: InvoiceSur
 }
 
 /** Nhãn phương thức trên ảnh theo cổng THẬT của đơn (luật brief:
- *  SePay -> "Chuyển khoản", BNT Pay -> "Crypto (USDT)"; đơn chưa
+ *  SePay -> "Chuyển khoản", Boltcoin -> "Crypto (USDT)"; đơn chưa
  *  chọn cổng -> "—", không bịa). */
 export function invoiceMethodLabel(ppMethod?: string | null): string {
   if (ppMethod === "SEPAY") return "Chuyển khoản";
-  if (ppMethod === "BNTPAY") return "Crypto (USDT)";
+  if (ppMethod === "BOLTCOIN") return "Crypto (USDT)";
   return ppMethod ? String(ppMethod) : "—";
 }
 

@@ -12,25 +12,25 @@ import "./test-bootstrap";
  *  - CATALOG (createPuniWebOrder/selectPuniWebPayMethod —
  *    DB bot giả lập trong DB test như suite test-puni-qty-web):
  *    tạo không method -> payMethod null + không block + methods
- *    đủ 3 cổng; select SEPAY -> block CK; select BNTPAY (mock
- *    gateway) -> artefacts + gateways.BNTPAY; select lại -> mock
+ *    đủ 3 cổng; select SEPAY -> block CK; select BOLTCOIN (mock
+ *    gateway) -> artefacts + gateways.BOLTCOIN; select lại -> mock
  *    KHÔNG gọi thêm; select PAYMEGATE (mock fetch) -> artefacts;
- *    webhook BNT Pay ký đúng + đúng số USDT của artefacts cũ ->
+ *    webhook Boltcoin ký đúng + đúng số USDT của artefacts cũ ->
  *    PAID dù method hiện tại là PAYMEGATE; webhook trùng ->
  *    alreadyPaid.
  *  - BOOST (createPuniBoostOrder/selectPuniBoostPayMethod):
  *    tạo không method -> DB lưu sentinel NONE, pay info method
- *    null; select BNTPAY -> artefacts, chọn lại không trùng;
- *    đổi sang SEPAY rồi webhook BNT Pay -> method_mismatch (đơn
- *    CHƯA từng khởi tạo BNTPAY ở ca đối chứng riêng); ca chính:
- *    select BNTPAY -> đổi SEPAY -> webhook SEPAY đúng tiền ->
+ *    null; select BOLTCOIN -> artefacts, chọn lại không trùng;
+ *    đổi sang SEPAY rồi webhook Boltcoin -> method_mismatch (đơn
+ *    CHƯA từng khởi tạo BOLTCOIN ở ca đối chứng riêng); ca chính:
+ *    select BOLTCOIN -> đổi SEPAY -> webhook SEPAY đúng tiền ->
  *    PAID (không còn check method); đơn PMG: select PAYMEGATE
  *    (USD) -> settle sai tiền mismatch, đúng tiền paid.
  *  - DECOR (buyWebDecorOrder/selectWebDecorPayMethod — hệ
  *    purchase): tạo không method -> PremiumOrder AWAITING,
  *    purchasePaymentId null; select SEPAY -> phiên tạo + đơn
  *    trỏ sang phiên; select lại SEPAY -> ĐÚNG phiên cũ; đổi
- *    BNTPAY -> phiên cũ CANCELED + phiên mới; settle phiên mới
+ *    BOLTCOIN -> phiên cũ CANCELED + phiên mới; settle phiên mới
  *    -> đơn được NHẬN LẠI đúng 1 đơn (không tạo đơn trùng).
  *  - ĐỔI MẠNG USDT (lỗi Tín báo 2026-12-02 23:24 "chọn mạng
  *    nào cũng hiện vậy"): mock cổng giờ TRUNG THỰC — trùng
@@ -41,7 +41,7 @@ import "./test-bootstrap";
  *    "<mã>-TRON" chốt đơn dù đang chọn BSC; webhook cho mạng
  *    chưa khởi tạo -> network_mismatch (fail-closed); sai số
  *    -> amount_mismatch. Boost: TRON->BSC + webhook hậu tố
- *    chốt. Decor: select BNTPAY theo mạng -> phiên mang ĐÚNG
+ *    chốt. Decor: select BOLTCOIN theo mạng -> phiên mang ĐÚNG
  *    mạng đó, đổi mạng = phiên mới (phiên cũ CANCELED).
  *  - TRANG CHECKOUT + MỤC ĐƠN HÀNG (chuẩn hoá 2026-12-02
  *    23:27): pay-info của cả 3 hệ mang đủ dữ kiện cho trang
@@ -51,7 +51,7 @@ import "./test-bootstrap";
  *    đơn chờ đúng chủ); đơn quá hạn -> select bị ORDER_EXPIRED.
  *
  * CÁCH LY TUYỆT ĐỐI: DB TEST qua test-bootstrap (chặn
- * production); cổng ngoài đều mock (BNT Pay = HTTP server tại
+ * production); cổng ngoài đều mock (Boltcoin = HTTP server tại
  * chỗ, PayMeGate = thay global fetch) — không gọi cổng thật.
  *
  * Chạy qua runner chính thức: bash scripts/run-ci-tests.sh
@@ -67,13 +67,13 @@ const check = (n: string, c: boolean, x = "") => {
 };
 
 const SEPAY_SECRET = "SepayTestSecret_payflow";
-const BNT_SECRET = "BntPayTestSecret_payflow";
+const BNT_SECRET = "BoltcoinTestSecret_payflow";
 const PMG_UUID = "pmg-uuid-payflow-1";
 const PMG_CHECKOUT = "https://checkout.paymegate.example/payflow-session";
 
-/* ---------- Mock BNT Pay gateway (hợp đồng API của cổng) ---------- */
-// Mock TRUNG THỰC theo hợp đồng cổng thật (lib/bntpay.ts +
-// scripts/mock-bntpay.mjs): (1) mỗi externalOrderId chỉ tạo
+/* ---------- Mock Boltcoin gateway (hợp đồng API của cổng) ---------- */
+// Mock TRUNG THỰC theo hợp đồng cổng thật (lib/boltcoin.ts +
+// scripts/mock-boltcoin.mjs): (1) mỗi externalOrderId chỉ tạo
 // được ĐÚNG 1 order — tạo trùng bị HTTP 400 "externalOrderId
 // already exists" (đây chính là lớp gãy khiến đổi mạng crypto
 // không được trước 2026-12-02: externalOrderId = mã đơn trần
@@ -94,7 +94,7 @@ function mockBntAddress(network: unknown, externalOrderId: unknown): string {
   }
   return `0x${hex.slice(0, 40)}`;
 }
-function startMockBntPay(): Promise<{ server: Server; base: string }> {
+function startMockBoltcoin(): Promise<{ server: Server; base: string }> {
   const server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (c) => chunks.push(c as Buffer));
@@ -116,7 +116,7 @@ function startMockBntPay(): Promise<{ server: Server; base: string }> {
           code: 200,
           data: {
             orderToken: `mock-token-${n}`,
-            checkoutUrl: `https://bntpay.example/checkout/${n}`,
+            checkoutUrl: `https://boltcoin.example/checkout/${n}`,
             payment: { address: mockBntAddress(body.network, extId), amount: body.amount },
           },
         }));
@@ -150,7 +150,7 @@ async function main() {
   const { setSetting } = await import("../src/lib/settings");
   const { FX_SETTING_KEY } = await import("../src/lib/fx");
 
-  const { server: bntServer, base: bntBase } = await startMockBntPay();
+  const { server: bntServer, base: bntBase } = await startMockBoltcoin();
 
   /* ---------- Cấu hình cổng giả: bot (DB puni giả lập) ---------- */
   const pool = new Pool({ connectionString: dbUrl });
@@ -163,12 +163,12 @@ async function main() {
     pay_bank_holder: "PUNI TEST SHOP",
     pay_session_minutes: "30",
     pay_webhook_secret: puniDb.encryptStockData(SEPAY_SECRET),
-    pay_bntpay_enabled: "1",
-    pay_bntpay_api_url: bntBase,
-    pay_bntpay_api_key: puniDb.encryptStockData("BntPayApiKey_payflow"),
-    pay_bntpay_webhook_secret: puniDb.encryptStockData(BNT_SECRET),
-    pay_bntpay_networks: "TRON,BSC",
-    pay_bntpay_rate_vnd: "26000",
+    pay_boltcoin_enabled: "1",
+    pay_boltcoin_api_url: bntBase,
+    pay_boltcoin_api_key: puniDb.encryptStockData("BoltcoinApiKey_payflow"),
+    pay_boltcoin_webhook_secret: puniDb.encryptStockData(BNT_SECRET),
+    pay_boltcoin_networks: "TRON,BSC",
+    pay_boltcoin_rate_vnd: "26000",
   };
   for (const [k, v] of Object.entries(botSettings)) {
     await pool.query(`INSERT INTO "Setting" (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [k, v]);
@@ -201,7 +201,7 @@ async function main() {
       AED: 3.67, BRL: 6.05, TRY: 34.7,
     },
   }));
-  // Cổng trực tiếp của kênh Discord (cho decor): SePay + BNT Pay.
+  // Cổng trực tiếp của kênh Discord (cho decor): SePay + Boltcoin.
   await setSetting("direct_sepay_enabled", "1");
   await setSetting("sepay_enabled", "1");
   await setSetting("sepay_secret", "test-secret");
@@ -210,11 +210,11 @@ async function main() {
   await setSetting("discord_pay_bank_name", "TestBank");
   await setSetting("discord_pay_bank_account", "0123456789");
   await setSetting("discord_pay_bank_holder", "TEST HOLDER");
-  await setSetting("discord_bntpay_enabled", "1");
-  await setSetting("discord_bntpay_api_key", "BntPayApiKey_payflow");
-  await setSetting("discord_bntpay_webhook_secret", BNT_SECRET);
-  await setSetting("discord_bntpay_api_url", bntBase);
-  await setSetting("discord_bntpay_networks", "TRON,BSC");
+  await setSetting("discord_boltcoin_enabled", "1");
+  await setSetting("discord_boltcoin_api_key", "BoltcoinApiKey_payflow");
+  await setSetting("discord_boltcoin_webhook_secret", BNT_SECRET);
+  await setSetting("discord_boltcoin_api_url", bntBase);
+  await setSetting("discord_boltcoin_networks", "TRON,BSC");
   await setSetting("fx_manual_usd", "26000");
   await setSetting("fx_lock_usdt", "1");
   await setSetting("usd_rate", "26000");
@@ -243,8 +243,8 @@ async function main() {
       discordId: USER, username: "khach_pf", variantId: "var-pf", quantity: 1, memberRoleIds: [],
     });
     check("catalog: tạo đơn KHÔNG method -> payMethod null", c1.payMethod === null, `payMethod=${c1.payMethod}`);
-    check("catalog: chưa chọn cổng -> không block nào", c1.sepay === null && c1.bntpay === null && c1.paymegate === null);
-    check("catalog: methods đủ 3 cổng sẵn sàng", !!c1.methods && c1.methods.sepay && c1.methods.bntpay && c1.methods.paymegate && c1.methods.networks.includes("BSC"));
+    check("catalog: chưa chọn cổng -> không block nào", c1.sepay === null && c1.boltcoin === null && c1.paymegate === null);
+    check("catalog: methods đủ 3 cổng sẵn sàng", !!c1.methods && c1.methods.sepay && c1.methods.boltcoin && c1.methods.paymegate && c1.methods.networks.includes("BSC"));
     const c1row = await pool.query(`SELECT "payMethod" FROM "Order" WHERE code = $1`, [c1.orderCode]);
     check("catalog: DB lưu sentinel NONE", c1row.rows[0]?.payMethod === "NONE", `db=${c1row.rows[0]?.payMethod}`);
 
@@ -255,14 +255,14 @@ async function main() {
     check("catalog: select SEPAY -> block CK, nội dung = mã đơn", !!c1sepay && c1sepay.payMethod === "SEPAY" && c1sepay.sepay?.content === c1.orderCode);
 
     const bntBefore = bntCreateCalls;
-    const c1bnt = await puniDb.selectPuniWebPayMethod({ discordId: USER, code: c1.orderCode, method: "BNTPAY", network: "BSC" });
-    check("catalog: select BNTPAY -> artefacts USDT mạng BSC", !!c1bnt && c1bnt.payMethod === "BNTPAY" && !!c1bnt.bntpay?.paymentAddress && c1bnt.bntpay?.network === "BSC", `calls=${bntCreateCalls - bntBefore}`);
-    check("catalog: select BNTPAY gọi cổng đúng 1 lần", bntCreateCalls - bntBefore === 1);
-    const c1bnt2 = await puniDb.selectPuniWebPayMethod({ discordId: USER, code: c1.orderCode, method: "BNTPAY", network: "BSC" });
-    check("catalog: select LẠI BNTPAY -> dùng lại artefacts, cổng không gọi thêm", bntCreateCalls - bntBefore === 1 && c1bnt2?.bntpay?.paymentAddress === c1bnt?.bntpay?.paymentAddress);
+    const c1bnt = await puniDb.selectPuniWebPayMethod({ discordId: USER, code: c1.orderCode, method: "BOLTCOIN", network: "BSC" });
+    check("catalog: select BOLTCOIN -> artefacts USDT mạng BSC", !!c1bnt && c1bnt.payMethod === "BOLTCOIN" && !!c1bnt.boltcoin?.paymentAddress && c1bnt.boltcoin?.network === "BSC", `calls=${bntCreateCalls - bntBefore}`);
+    check("catalog: select BOLTCOIN gọi cổng đúng 1 lần", bntCreateCalls - bntBefore === 1);
+    const c1bnt2 = await puniDb.selectPuniWebPayMethod({ discordId: USER, code: c1.orderCode, method: "BOLTCOIN", network: "BSC" });
+    check("catalog: select LẠI BOLTCOIN -> dùng lại artefacts, cổng không gọi thêm", bntCreateCalls - bntBefore === 1 && c1bnt2?.boltcoin?.paymentAddress === c1bnt?.boltcoin?.paymentAddress);
     const c1meta = await pool.query(`SELECT "payMeta" FROM "Order" WHERE code = $1`, [c1.orderCode]);
-    const c1metaJ = JSON.parse(c1meta.rows[0]?.payMeta || "{}") as { gateways?: { BNTPAY?: { network?: string } } };
-    check("catalog: payMeta có kho gateways.BNTPAY", c1metaJ.gateways?.BNTPAY?.network === "BSC");
+    const c1metaJ = JSON.parse(c1meta.rows[0]?.payMeta || "{}") as { gateways?: { BOLTCOIN?: { network?: string } } };
+    check("catalog: payMeta có kho gateways.BOLTCOIN", c1metaJ.gateways?.BOLTCOIN?.network === "BSC");
 
     const pmgBefore = pmgCreateCalls;
     const c1pmg = await puniDb.selectPuniWebPayMethod({ discordId: USER, code: c1.orderCode, method: "PAYMEGATE" });
@@ -270,16 +270,16 @@ async function main() {
     const c1pmg2 = await puniDb.selectPuniWebPayMethod({ discordId: USER, code: c1.orderCode, method: "PAYMEGATE" });
     check("catalog: select LẠI PAYMEGATE -> dùng lại order ở cổng, không tạo trùng", pmgCreateCalls - pmgBefore === 1 && c1pmg2?.paymegate?.checkoutUrl === PMG_CHECKOUT);
 
-    // Webhook BNT Pay cho đơn đang chọn PAYMEGATE: tiền về cổng
+    // Webhook Boltcoin cho đơn đang chọn PAYMEGATE: tiền về cổng
     // cũ (đã có artefacts) KHỚP số USDT -> vẫn chốt PAID.
-    const usdtAmt = Number(c1bnt?.bntpay?.cryptoAmount);
+    const usdtAmt = Number(c1bnt?.boltcoin?.cryptoAmount);
     const whBody = { eventId: "evt-pf-1", externalOrderId: c1.orderCode, status: "CONFIRMED", paidAmount: usdtAmt, txHash: "txpf1" };
     const whRaw = JSON.stringify(whBody);
     const whTs = String(Date.now());
     const whSig = crypto.createHmac("sha256", BNT_SECRET).update(`${whTs}.${whRaw}`).digest("hex");
-    const wh1 = await puniDb.handlePuniBntPayWebhook({ timestamp: whTs, signature: whSig, rawBody: whRaw, body: whBody });
-    check("catalog: webhook BNT Pay chốt đơn đang chọn cổng khác (artefacts khớp)", wh1.payload.ok === true && wh1.payload.paid === true, JSON.stringify(wh1.payload));
-    const wh2 = await puniDb.handlePuniBntPayWebhook({ timestamp: whTs, signature: whSig, rawBody: whRaw, body: whBody });
+    const wh1 = await puniDb.handlePuniBoltcoinWebhook({ timestamp: whTs, signature: whSig, rawBody: whRaw, body: whBody });
+    check("catalog: webhook Boltcoin chốt đơn đang chọn cổng khác (artefacts khớp)", wh1.payload.ok === true && wh1.payload.paid === true, JSON.stringify(wh1.payload));
+    const wh2 = await puniDb.handlePuniBoltcoinWebhook({ timestamp: whTs, signature: whSig, rawBody: whRaw, body: whBody });
     check("catalog: webhook trùng -> alreadyPaid", wh2.payload.alreadyPaid === true);
 
     const cWrongUser = await puniDb.selectPuniWebPayMethod({ discordId: "111", code: c1.orderCode, method: "SEPAY" }).catch((e) => e);
@@ -293,35 +293,35 @@ async function main() {
       !!c2.methods && c2.methods.networks.includes("TRON") && c2.methods.networks.includes("BSC") && !c2.methods.networks.includes("SOLANA"),
       JSON.stringify(c2.methods?.networks));
     const netBefore = bntCreateCalls;
-    const c2tron = await puniDb.selectPuniWebPayMethod({ discordId: USER, code: c2.orderCode, method: "BNTPAY", network: "TRON" });
-    const tronAddr = c2tron?.bntpay?.paymentAddress || "";
+    const c2tron = await puniDb.selectPuniWebPayMethod({ discordId: USER, code: c2.orderCode, method: "BOLTCOIN", network: "TRON" });
+    const tronAddr = c2tron?.boltcoin?.paymentAddress || "";
     check("mạng: select TRON -> artefacts mạng TRON, địa chỉ họ T…",
-      !!c2tron && c2tron.bntpay?.network === "TRON" && tronAddr.startsWith("T"), tronAddr);
-    const c2bsc = await puniDb.selectPuniWebPayMethod({ discordId: USER, code: c2.orderCode, method: "BNTPAY", network: "BSC" });
-    const bscAddr = c2bsc?.bntpay?.paymentAddress || "";
+      !!c2tron && c2tron.boltcoin?.network === "TRON" && tronAddr.startsWith("T"), tronAddr);
+    const c2bsc = await puniDb.selectPuniWebPayMethod({ discordId: USER, code: c2.orderCode, method: "BOLTCOIN", network: "BSC" });
+    const bscAddr = c2bsc?.boltcoin?.paymentAddress || "";
     check("mạng: ĐỔI sang BSC trên cùng đơn -> cổng tạo THÊM đúng 1 order (không đụng externalOrderId của TRON)",
       bntCreateCalls - netBefore === 2, `calls=${bntCreateCalls - netBefore}`);
     check("mạng: artefacts BSC khác TRON + đúng họ 0x…",
-      !!c2bsc && c2bsc.bntpay?.network === "BSC" && bscAddr.startsWith("0x") && bscAddr !== tronAddr, bscAddr);
+      !!c2bsc && c2bsc.boltcoin?.network === "BSC" && bscAddr.startsWith("0x") && bscAddr !== tronAddr, bscAddr);
     const c2meta = await pool.query(`SELECT "payMeta" FROM "Order" WHERE code = $1`, [c2.orderCode]);
     const c2metaJ = JSON.parse(c2meta.rows[0]?.payMeta || "{}") as {
-      gateways?: { BNTPAY?: { network?: string }; BNTPAY_NETWORKS?: Record<string, { paymentAddress?: string }> };
+      gateways?: { BOLTCOIN?: { network?: string }; BOLTCOIN_NETWORKS?: Record<string, { paymentAddress?: string }> };
     };
-    check("mạng: payMeta giữ artefacts CẢ 2 mạng, BNTPAY = mạng đang chọn (BSC)",
-      c2metaJ.gateways?.BNTPAY_NETWORKS?.TRON?.paymentAddress === tronAddr
-      && c2metaJ.gateways?.BNTPAY_NETWORKS?.BSC?.paymentAddress === bscAddr
-      && c2metaJ.gateways?.BNTPAY?.network === "BSC");
-    const c2tron2 = await puniDb.selectPuniWebPayMethod({ discordId: USER, code: c2.orderCode, method: "BNTPAY", network: "TRON" });
+    check("mạng: payMeta giữ artefacts CẢ 2 mạng, BOLTCOIN = mạng đang chọn (BSC)",
+      c2metaJ.gateways?.BOLTCOIN_NETWORKS?.TRON?.paymentAddress === tronAddr
+      && c2metaJ.gateways?.BOLTCOIN_NETWORKS?.BSC?.paymentAddress === bscAddr
+      && c2metaJ.gateways?.BOLTCOIN?.network === "BSC");
+    const c2tron2 = await puniDb.selectPuniWebPayMethod({ discordId: USER, code: c2.orderCode, method: "BOLTCOIN", network: "TRON" });
     check("mạng: chọn LẠI TRON -> dùng lại order TRON đã tạo, cổng không gọi thêm",
-      bntCreateCalls - netBefore === 2 && c2tron2?.bntpay?.paymentAddress === tronAddr);
+      bntCreateCalls - netBefore === 2 && c2tron2?.boltcoin?.paymentAddress === tronAddr);
     // Đang chọn BSC mà tiền về order TRON: webhook mang hậu tố
     // mạng TRON + đúng số USDT của order TRON -> vẫn chốt.
-    await puniDb.selectPuniWebPayMethod({ discordId: USER, code: c2.orderCode, method: "BNTPAY", network: "BSC" });
-    const c2whBody = { eventId: "evt-pf-net1", externalOrderId: `${c2.orderCode}-TRON`, status: "CONFIRMED", paidAmount: Number(c2tron?.bntpay?.cryptoAmount), txHash: "txpfnet1" };
+    await puniDb.selectPuniWebPayMethod({ discordId: USER, code: c2.orderCode, method: "BOLTCOIN", network: "BSC" });
+    const c2whBody = { eventId: "evt-pf-net1", externalOrderId: `${c2.orderCode}-TRON`, status: "CONFIRMED", paidAmount: Number(c2tron?.boltcoin?.cryptoAmount), txHash: "txpfnet1" };
     const c2whRaw = JSON.stringify(c2whBody);
     const c2whTs = String(Date.now());
     const c2whSig = crypto.createHmac("sha256", BNT_SECRET).update(`${c2whTs}.${c2whRaw}`).digest("hex");
-    const c2wh = await puniDb.handlePuniBntPayWebhook({ timestamp: c2whTs, signature: c2whSig, rawBody: c2whRaw, body: c2whBody });
+    const c2wh = await puniDb.handlePuniBoltcoinWebhook({ timestamp: c2whTs, signature: c2whSig, rawBody: c2whRaw, body: c2whBody });
     check("mạng: webhook <mã>-TRON đúng số của order TRON -> PAID dù mạng đang chọn là BSC",
       c2wh.payload.ok === true && c2wh.payload.paid === true, JSON.stringify(c2wh.payload));
 
@@ -330,16 +330,16 @@ async function main() {
     const c3 = await puniDb.createPuniWebOrder({
       discordId: USER, username: "khach_pf", variantId: "var-pf", quantity: 1, memberRoleIds: [],
     });
-    const c3bsc = await puniDb.selectPuniWebPayMethod({ discordId: USER, code: c3.orderCode, method: "BNTPAY", network: "BSC" });
+    const c3bsc = await puniDb.selectPuniWebPayMethod({ discordId: USER, code: c3.orderCode, method: "BOLTCOIN", network: "BSC" });
     const signWh = (b: Record<string, unknown>) => {
       const raw = JSON.stringify(b);
       const ts = String(Date.now());
       return { rawBody: raw, timestamp: ts, signature: crypto.createHmac("sha256", BNT_SECRET).update(`${ts}.${raw}`).digest("hex"), body: b };
     };
-    const c3whNet = await puniDb.handlePuniBntPayWebhook(signWh({ eventId: "evt-pf-net2", externalOrderId: `${c3.orderCode}-TRON`, status: "CONFIRMED", paidAmount: Number(c3bsc?.bntpay?.cryptoAmount), txHash: "txpfnet2" }));
+    const c3whNet = await puniDb.handlePuniBoltcoinWebhook(signWh({ eventId: "evt-pf-net2", externalOrderId: `${c3.orderCode}-TRON`, status: "CONFIRMED", paidAmount: Number(c3bsc?.boltcoin?.cryptoAmount), txHash: "txpfnet2" }));
     check("mạng: webhook cho mạng CHƯA khởi tạo -> network_mismatch, KHÔNG chốt",
       c3whNet.payload.ok === false && c3whNet.payload.error === "network_mismatch", JSON.stringify(c3whNet.payload));
-    const c3whAmt = await puniDb.handlePuniBntPayWebhook(signWh({ eventId: "evt-pf-net3", externalOrderId: `${c3.orderCode}-BSC`, status: "CONFIRMED", paidAmount: 999, txHash: "txpfnet3" }));
+    const c3whAmt = await puniDb.handlePuniBoltcoinWebhook(signWh({ eventId: "evt-pf-net3", externalOrderId: `${c3.orderCode}-BSC`, status: "CONFIRMED", paidAmount: 999, txHash: "txpfnet3" }));
     check("mạng: webhook đúng mạng nhưng SAI số USDT -> amount_mismatch, KHÔNG chốt",
       c3whAmt.payload.ok === false && c3whAmt.payload.error === "amount_mismatch", JSON.stringify(c3whAmt.payload));
     const c3row = await pool.query(`SELECT status FROM "Order" WHERE code = $1`, [c3.orderCode]);
@@ -354,15 +354,15 @@ async function main() {
       discordId: USER, username: "khach_pf", packageId: pkg.id, invite: "discord.gg/testserver",
     });
     check("boost: tạo đơn KHÔNG method -> payMethod null", b1.payMethod === null);
-    check("boost: chưa chọn cổng -> không block + methods có", b1.sepay === null && b1.bntpay === null && b1.paymegate === null && !!b1.methods);
+    check("boost: chưa chọn cổng -> không block + methods có", b1.sepay === null && b1.boltcoin === null && b1.paymegate === null && !!b1.methods);
     const b1row = await prisma.puniBoostOrder.findUnique({ where: { code: b1.orderCode } });
     check("boost: DB lưu sentinel NONE", b1row?.payMethod === "NONE", `db=${b1row?.payMethod}`);
 
     const bntBeforeB = bntCreateCalls;
-    const b1bnt = await boost.selectPuniBoostPayMethod({ discordId: USER, code: b1.orderCode, method: "BNTPAY" });
-    check("boost: select BNTPAY -> artefacts", !!b1bnt && b1bnt.payMethod === "BNTPAY" && !!b1bnt.bntpay?.paymentAddress && bntCreateCalls - bntBeforeB === 1);
-    const b1bnt2 = await boost.selectPuniBoostPayMethod({ discordId: USER, code: b1.orderCode, method: "BNTPAY" });
-    check("boost: select LẠI BNTPAY -> không tạo trùng ở cổng", bntCreateCalls - bntBeforeB === 1 && b1bnt2?.bntpay?.paymentAddress === b1bnt?.bntpay?.paymentAddress);
+    const b1bnt = await boost.selectPuniBoostPayMethod({ discordId: USER, code: b1.orderCode, method: "BOLTCOIN" });
+    check("boost: select BOLTCOIN -> artefacts", !!b1bnt && b1bnt.payMethod === "BOLTCOIN" && !!b1bnt.boltcoin?.paymentAddress && bntCreateCalls - bntBeforeB === 1);
+    const b1bnt2 = await boost.selectPuniBoostPayMethod({ discordId: USER, code: b1.orderCode, method: "BOLTCOIN" });
+    check("boost: select LẠI BOLTCOIN -> không tạo trùng ở cổng", bntCreateCalls - bntBeforeB === 1 && b1bnt2?.boltcoin?.paymentAddress === b1bnt?.boltcoin?.paymentAddress);
 
     const b1sepay = await boost.selectPuniBoostPayMethod({ discordId: USER, code: b1.orderCode, method: "SEPAY" });
     check("boost: đổi sang SEPAY -> block CK theo mã BST", !!b1sepay && b1sepay.payMethod === "SEPAY" && b1sepay.sepay?.content === b1.orderCode);
@@ -371,7 +371,7 @@ async function main() {
     });
     check("boost: webhook SEPAY chốt đơn (không check method)", bSepayWh.payload.ok === true && bSepayWh.payload.paid === true, JSON.stringify(bSepayWh.payload));
 
-    // Đối chứng: đơn CHƯA từng khởi tạo BNTPAY -> webhook BNT
+    // Đối chứng: đơn CHƯA từng khởi tạo BOLTCOIN -> webhook BNT
     // Pay vẫn method_mismatch như luật cũ.
     const b2 = await boost.createPuniBoostOrder({
       discordId: USER, username: "khach_pf", packageId: pkg.id, invite: "discord.gg/testserver",
@@ -380,8 +380,8 @@ async function main() {
     const b2raw = JSON.stringify(b2body);
     const b2ts = String(Date.now());
     const b2sig = crypto.createHmac("sha256", BNT_SECRET).update(`${b2ts}.${b2raw}`).digest("hex");
-    const b2wh = await boost.handleBoostBntPayWebhook({ timestamp: b2ts, signature: b2sig, rawBody: b2raw, body: b2body });
-    check("boost: webhook BNT Pay khi chưa từng khởi tạo BNTPAY -> method_mismatch", b2wh.payload.ok === false && b2wh.payload.error === "method_mismatch", JSON.stringify(b2wh.payload));
+    const b2wh = await boost.handleBoostBoltcoinWebhook({ timestamp: b2ts, signature: b2sig, rawBody: b2raw, body: b2body });
+    check("boost: webhook Boltcoin khi chưa từng khởi tạo BOLTCOIN -> method_mismatch", b2wh.payload.ok === false && b2wh.payload.error === "method_mismatch", JSON.stringify(b2wh.payload));
 
     // PMG: chọn ở bước thanh toán bằng USD (tỉ giá seed 26.170).
     const b3 = await boost.createPuniBoostOrder({
@@ -405,21 +405,21 @@ async function main() {
       discordId: USER, username: "khach_pf", packageId: pkg.id, invite: "discord.gg/testserver",
     });
     const bNetBefore = bntCreateCalls;
-    const b4tron = await boost.selectPuniBoostPayMethod({ discordId: USER, code: b4.orderCode, method: "BNTPAY", network: "TRON" });
-    const b4bsc = await boost.selectPuniBoostPayMethod({ discordId: USER, code: b4.orderCode, method: "BNTPAY", network: "BSC" });
-    const b4tronAddr = b4tron?.bntpay?.paymentAddress || "";
-    const b4bscAddr = b4bsc?.bntpay?.paymentAddress || "";
+    const b4tron = await boost.selectPuniBoostPayMethod({ discordId: USER, code: b4.orderCode, method: "BOLTCOIN", network: "TRON" });
+    const b4bsc = await boost.selectPuniBoostPayMethod({ discordId: USER, code: b4.orderCode, method: "BOLTCOIN", network: "BSC" });
+    const b4tronAddr = b4tron?.boltcoin?.paymentAddress || "";
+    const b4bscAddr = b4bsc?.boltcoin?.paymentAddress || "";
     check("boost mạng: TRON -> BSC trên cùng đơn -> 2 order riêng, địa chỉ khác họ (T…/0x…)",
       bntCreateCalls - bNetBefore === 2 && b4tronAddr.startsWith("T") && b4bscAddr.startsWith("0x") && b4tronAddr !== b4bscAddr,
       `tron=${b4tronAddr} bsc=${b4bscAddr}`);
-    const b4tron2 = await boost.selectPuniBoostPayMethod({ discordId: USER, code: b4.orderCode, method: "BNTPAY", network: "TRON" });
+    const b4tron2 = await boost.selectPuniBoostPayMethod({ discordId: USER, code: b4.orderCode, method: "BOLTCOIN", network: "TRON" });
     check("boost mạng: chọn LẠI TRON -> dùng lại order TRON, cổng không gọi thêm",
-      bntCreateCalls - bNetBefore === 2 && b4tron2?.bntpay?.paymentAddress === b4tronAddr);
-    const b4whBody = { eventId: "evt-pf-net4", externalOrderId: `${b4.orderCode}-BSC`, status: "CONFIRMED", paidAmount: Number(b4bsc?.bntpay?.cryptoAmount), txHash: "txpfnet4" };
+      bntCreateCalls - bNetBefore === 2 && b4tron2?.boltcoin?.paymentAddress === b4tronAddr);
+    const b4whBody = { eventId: "evt-pf-net4", externalOrderId: `${b4.orderCode}-BSC`, status: "CONFIRMED", paidAmount: Number(b4bsc?.boltcoin?.cryptoAmount), txHash: "txpfnet4" };
     const b4whRaw = JSON.stringify(b4whBody);
     const b4whTs = String(Date.now());
     const b4whSig = crypto.createHmac("sha256", BNT_SECRET).update(`${b4whTs}.${b4whRaw}`).digest("hex");
-    const b4wh = await boost.handleBoostBntPayWebhook({ timestamp: b4whTs, signature: b4whSig, rawBody: b4whRaw, body: b4whBody });
+    const b4wh = await boost.handleBoostBoltcoinWebhook({ timestamp: b4whTs, signature: b4whSig, rawBody: b4whRaw, body: b4whBody });
     check("boost mạng: webhook <mã>-BSC đúng số của order BSC -> PAID (dù mạng đang chọn là TRON)",
       b4wh.payload.ok === true && b4wh.payload.paid === true, JSON.stringify(b4wh.payload));
 
@@ -468,16 +468,16 @@ async function main() {
     check("decor: select LẠI SEPAY -> dùng lại phiên, không tạo phiên mới", ppCountAfter === ppCountBefore && (d1sel2?.payData as { content?: string })?.content === d1pd.content);
     const sepayPpId = d1order2!.purchasePaymentId!;
 
-    const d1bnt = await decorWeb.selectWebDecorPayMethod({ discordId: DUSER, code: d1.code, method: "BNTPAY" });
+    const d1bnt = await decorWeb.selectWebDecorPayMethod({ discordId: DUSER, code: d1.code, method: "BOLTCOIN" });
     const d1bntPd = (d1bnt?.payData || {}) as { paymentAddress?: string };
-    check("decor: đổi sang BNTPAY -> phiên mới có địa chỉ USDT", !!d1bnt && d1bnt.method === "BNTPAY" && !!d1bntPd.paymentAddress, JSON.stringify(d1bntPd).slice(0, 120));
+    check("decor: đổi sang BOLTCOIN -> phiên mới có địa chỉ USDT", !!d1bnt && d1bnt.method === "BOLTCOIN" && !!d1bntPd.paymentAddress, JSON.stringify(d1bntPd).slice(0, 120));
     const oldPp = await prisma.purchasePayment.findUnique({ where: { id: sepayPpId } });
     check("decor: phiên SEPAY cũ bị CANCELED khi đổi cổng", oldPp?.status === "CANCELED", `status=${oldPp?.status}`);
     const d1order3 = await prisma.premiumOrder.findFirst({ where: { code: d1.code } });
     const bntPpId = d1order3!.purchasePaymentId!;
-    check("decor: đơn trỏ sang phiên BNTPAY mới", bntPpId !== sepayPpId);
+    check("decor: đơn trỏ sang phiên BOLTCOIN mới", bntPpId !== sepayPpId);
 
-    // Settle phiên BNTPAY: đơn phải được NHẬN LẠI theo khoá
+    // Settle phiên BOLTCOIN: đơn phải được NHẬN LẠI theo khoá
     // (không tạo đơn trùng) và phiên EXECUTED; kích hoạt kiểu
     // Discord (activateSettledDiscordOrders — poller/webhook
     // gọi ngoài đời thật) mới lật đơn sang PAID.
@@ -496,23 +496,23 @@ async function main() {
     check("decor: kích hoạt sau settle -> đơn PAID (giao tay)", !!mine && mine.status === "PAID", `status=${mine?.status}`);
 
     const dInfo = await decorWeb.getWebDecorPayInfo(DUSER, d1.code);
-    check("decor: pay-info trả method của phiên + methods", !!dInfo && dInfo.method === "BNTPAY" && dInfo.methods.paymegate === true);
+    check("decor: pay-info trả method của phiên + methods", !!dInfo && dInfo.method === "BOLTCOIN" && dInfo.methods.paymegate === true);
 
     /* ---- DECOR: CHỌN/ĐỔI MẠNG USDT (phiên mang đúng mạng) ---- */
     const d2 = await decorWeb.buyWebDecorOrder({ discordId: DUSER, username: "khach_pf", variantId: dvar.id, qty: 1 });
     check("decor mạng: methods.networks = mạng đang bật của cổng Discord (TRON+BSC)",
       d2.methods.networks.includes("TRON") && d2.methods.networks.includes("BSC"), JSON.stringify(d2.methods.networks));
-    const d2bsc = await decorWeb.selectWebDecorPayMethod({ discordId: DUSER, code: d2.code, method: "BNTPAY", network: "BSC" });
+    const d2bsc = await decorWeb.selectWebDecorPayMethod({ discordId: DUSER, code: d2.code, method: "BOLTCOIN", network: "BSC" });
     const d2bscPd = (d2bsc?.payData || {}) as { network?: string; paymentAddress?: string };
-    check("decor mạng: select BNTPAY mạng BSC -> phiên mang mạng BSC + địa chỉ họ 0x…",
+    check("decor mạng: select BOLTCOIN mạng BSC -> phiên mang mạng BSC + địa chỉ họ 0x…",
       d2bscPd.network === "BSC" && String(d2bscPd.paymentAddress || "").startsWith("0x"), JSON.stringify(d2bscPd).slice(0, 140));
     const d2order1 = await prisma.premiumOrder.findFirst({ where: { code: d2.code } });
     const d2bscPpId = d2order1!.purchasePaymentId!;
-    const d2selAgain = await decorWeb.selectWebDecorPayMethod({ discordId: DUSER, code: d2.code, method: "BNTPAY", network: "BSC" });
+    const d2selAgain = await decorWeb.selectWebDecorPayMethod({ discordId: DUSER, code: d2.code, method: "BOLTCOIN", network: "BSC" });
     const d2order1b = await prisma.premiumOrder.findFirst({ where: { code: d2.code } });
     check("decor mạng: chọn LẠI BSC -> dùng lại ĐÚNG phiên BSC",
       d2order1b!.purchasePaymentId === d2bscPpId && (d2selAgain?.payData as { paymentAddress?: string })?.paymentAddress === d2bscPd.paymentAddress);
-    const d2tron = await decorWeb.selectWebDecorPayMethod({ discordId: DUSER, code: d2.code, method: "BNTPAY", network: "TRON" });
+    const d2tron = await decorWeb.selectWebDecorPayMethod({ discordId: DUSER, code: d2.code, method: "BOLTCOIN", network: "TRON" });
     const d2tronPd = (d2tron?.payData || {}) as { network?: string; paymentAddress?: string };
     check("decor mạng: ĐỔI sang TRON -> phiên mang mạng TRON + địa chỉ họ T… khác địa chỉ BSC",
       d2tronPd.network === "TRON" && String(d2tronPd.paymentAddress || "").startsWith("T") && d2tronPd.paymentAddress !== d2bscPd.paymentAddress,

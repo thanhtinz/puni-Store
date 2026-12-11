@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getPuniCardStats, getPuniPayConfig, puniBntpayReady, puniSepayReady } from "@/lib/puni-store-db";
+import { getPuniCardStats, getPuniPayConfig, puniBoltcoinReady, puniSepayReady } from "@/lib/puni-store-db";
 import { getShopCardStats, listShopCatalog } from "@/lib/shop-catalog";
 import { listPuniBoostPackages } from "@/lib/puni-boost";
 import { listWebDecorCollections, getWebDecorPriceRange } from "@/lib/puni-decor-web";
@@ -39,7 +39,7 @@ async function decorAllOutOfStock(collectionIds: number[]): Promise<boolean> {
  * ở /user BẢN WEB: catalog HỢP NHẤT của shop (listShopCatalog —
  * cùng nguồn /tinklh, web công khai và bot đọc) lọc còn
  * đang bán, kèm trạng thái 2 đường thanh toán trực tiếp của CỔNG
- * DUY NHẤT (SePay / BNT Pay) để UI khoá lựa chọn chưa sẵn sàng.
+ * DUY NHẤT (SePay / Boltcoin) để UI khoá lựa chọn chưa sẵn sàng.
  * Chỉ cửa web (xem _guard).
  */
 export async function GET(req: NextRequest) {
@@ -154,11 +154,11 @@ export async function GET(req: NextRequest) {
       },
       pay: {
         sepayReady: puniSepayReady(cfg),
-        bntpayReady: puniBntpayReady(cfg),
+        boltcoinReady: puniBoltcoinReady(cfg),
         // PayMeGate (thẻ/crypto, cổng của WEB): chỉ hiện lựa chọn
         // khi đã bật + có API key — chưa cấu hình là ẨN hẳn.
         paymegateReady: !!pmgCfg?.configured,
-        bntpayNetworks: cfg.bntpay.networks,
+        boltcoinNetworks: cfg.boltcoin.networks,
         sessionMinutes: cfg.sessionMinutes,
       },
       // Đa tiền tệ: tiền tệ hiển thị khách đã chọn (cookie) + snapshot

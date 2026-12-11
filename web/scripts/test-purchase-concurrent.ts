@@ -1,6 +1,6 @@
 import "./test-bootstrap";
 /**
- * Full-audit 6750109 P2-02 — hai giao dịch BNT Pay một phần tới ĐỒNG THỜI
+ * Full-audit 6750109 P2-02 — hai giao dịch Boltcoin một phần tới ĐỒNG THỜI
  * cho cùng một phiên mua không được ghi đè số tiền đã nhận. Trước bản
  * vá receivedVnd nằm trong providerData JSON (đọc–cộng–ghi cả object)
  * nên hai lượt cùng đọc 0 và cùng ghi 50%. Nay cộng nguyên tử ở cột
@@ -27,7 +27,7 @@ async function main() {
   const P = variant.price;
   const snap = () => JSON.stringify({ lines: [{ variantId: variant.id, qty: 1, custom: {}, buyerInfo: demo.email, share: P }], promo: null });
   const mk = async () => {
-    const pp0 = await prisma.purchasePayment.create({ data: { code: "TMP", userId: demo.id, method: "BNTPAY", amount: P, status: "PENDING", snapshot: snap(), expiresAt: new Date(Date.now() + 30 * 60000) } });
+    const pp0 = await prisma.purchasePayment.create({ data: { code: "TMP", userId: demo.id, method: "BOLTCOIN", amount: P, status: "PENDING", snapshot: snap(), expiresAt: new Date(Date.now() + 30 * 60000) } });
     return prisma.purchasePayment.update({ where: { id: pp0.id }, data: { code: `MUAC${pp0.id}` } }) as any;
   };
   const pp: any = await mk();

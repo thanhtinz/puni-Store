@@ -120,7 +120,7 @@ export type BoostPkg = { id: number; name: string; boosts: number; months: numbe
  *  20:30): còn hàng / hết hàng / tạm ngưng — nguồn phân loại ở
  *  lib boost-stock (Boost) và tồn kho StockItem (catalog). */
 export type StockState = "in" | "out" | "paused";
-export type PayCfg = { sepayReady: boolean; bntpayReady: boolean; paymegateReady?: boolean; bntpayNetworks: string[]; sessionMinutes: number };
+export type PayCfg = { sepayReady: boolean; boltcoinReady: boolean; paymegateReady?: boolean; boltcoinNetworks: string[]; sessionMinutes: number };
 type Catalog = { products: Product[]; categories: Category[]; boostPackages: BoostPkg[]; decor: { collectionCount: number; productCount: number; minPrice?: number | null; maxPrice?: number | null; allOutOfStock?: boolean }; pay: PayCfg; supportEmail?: string; inviteUrl?: string; fx?: { currency: CurrencyCode; lang: Lang; rates: Record<string, number> | null }; /** Thống kê THẬT cho thân thẻ công khai (sao TB + đã bán) — chỉ API catalog web trả; Mini App không có thì thẻ giữ thân cũ. */ stats?: { products: Record<string, { avg: number | null; rated: number; sold: number }>; boost: { avg: number | null; rated: number; sold: number }; decor: { avg: number | null; rated: number; sold: number } } | null };
 
 type SepayView = { bankCode?: string; bankName?: string; bankAccount?: string; accountNumber?: string; bankHolder?: string; holder?: string; content: string; qrUrl?: string | null; qr?: string | null; vndAmount?: number | string };
@@ -128,7 +128,7 @@ type BntView = { checkoutUrl: string | null; paymentAddress: string | null; cryp
 /** Cổng đang sẵn sàng để khách CHỌN Ở MÀN THANH TOÁN (luồng
  *  mới: form mua không chọn cổng — server trả kèm trong pay
  *  info; decor có đủ 3 cổng từ 2026-12-03). */
-type PayMethods = { sepay: boolean; bntpay: boolean; paymegate: boolean; networks: string[] };
+type PayMethods = { sepay: boolean; boltcoin: boolean; paymegate: boolean; networks: string[] };
 
 /** Panel thanh toán đã chuẩn hoá cho cả 3 loại đơn. */
 type PayView = {
@@ -140,7 +140,7 @@ type PayView = {
   payMethod: string | null;
   methods: PayMethods | null;
   sepay: SepayView | null;
-  bntpay: BntView | null;
+  boltcoin: BntView | null;
   paymegate: { checkoutUrl: string | null; currency: string; amount: string } | null;
   kind: "catalog" | "boost" | "decor";
   /** Hạn chờ thanh toán (ISO) từ pay-info — TRANG CHECKOUT
@@ -153,7 +153,7 @@ function payViewFromOrder(order: any, kind: PayView["kind"]): PayView {
   if (kind === "decor") {
     const pd = order?.payData || {};
     // Phiên PayMeGate cũng có checkoutUrl — phải nhận diện
-    // bằng dấu provider TRƯỚC khi suy BNT Pay theo checkoutUrl.
+    // bằng dấu provider TRƯỚC khi suy Boltcoin theo checkoutUrl.
     const isPmg = pd.provider === "paymegate";
     const isBnt = !isPmg && !!(pd.paymentAddress || pd.checkoutUrl || pd.cryptoAmount);
     return {
@@ -161,11 +161,11 @@ function payViewFromOrder(order: any, kind: PayView["kind"]): PayView {
       status: String(order?.status || "AWAITING_PAYMENT"),
       payableText: order?.total != null ? vnd(order.total) : undefined,
       // method server báo là nguồn sự thật; thiếu thì suy từ
-      // payData (phiên SePay có content/qr, BNT Pay có địa chỉ).
-      payMethod: order?.method ?? (isPmg ? "PAYMEGATE" : isBnt ? "BNTPAY" : (pd.content || pd.qr) ? "SEPAY" : null),
+      // payData (phiên SePay có content/qr, Boltcoin có địa chỉ).
+      payMethod: order?.method ?? (isPmg ? "PAYMEGATE" : isBnt ? "BOLTCOIN" : (pd.content || pd.qr) ? "SEPAY" : null),
       methods: order?.methods ?? null,
       sepay: !isBnt && !isPmg && (pd.content || pd.qr) ? { bankName: pd.bankName, accountNumber: pd.accountNumber, holder: pd.holder, content: pd.content, qr: pd.qr, vndAmount: pd.vndAmount } : null,
-      bntpay: isBnt ? { checkoutUrl: pd.checkoutUrl || null, paymentAddress: pd.paymentAddress || null, cryptoAmount: pd.cryptoAmount != null ? String(pd.cryptoAmount) : null, network: pd.network || null, qrPayload: pd.checkoutUrl || pd.paymentAddress || null } : null,
+      boltcoin: isBnt ? { checkoutUrl: pd.checkoutUrl || null, paymentAddress: pd.paymentAddress || null, cryptoAmount: pd.cryptoAmount != null ? String(pd.cryptoAmount) : null, network: pd.network || null, qrPayload: pd.checkoutUrl || pd.paymentAddress || null } : null,
       paymegate: isPmg ? { checkoutUrl: pd.checkoutUrl || null, currency: String(pd.currency || "VND"), amount: String(pd.amount || "") } : null,
       kind,
       expiresAt: order?.expiresAt ?? null,
@@ -182,7 +182,7 @@ function payViewFromOrder(order: any, kind: PayView["kind"]): PayView {
     payMethod: order?.payMethod ?? null,
     methods: order?.methods ?? null,
     sepay: order?.sepay || null,
-    bntpay: order?.bntpay || null,
+    boltcoin: order?.boltcoin || null,
     paymegate: order?.paymegate || null,
     kind,
     expiresAt: order?.expiresAt ?? null,
@@ -271,7 +271,7 @@ function PaymentPanel({ api, pay, onClose }: { api: Api; pay: PayView; onClose: 
   // Chip mạng bám theo MẠNG THẬT của artefacts đang hiện (server
   // là nguồn sự thật) — không để chip mặc định ở mạng đầu danh
   // sách trong khi địa chỉ/QR là của mạng khác.
-  useEffect(() => { if (cur.bntpay?.network) setBntNet(cur.bntpay.network); }, [cur.bntpay?.network]);
+  useEffect(() => { if (cur.boltcoin?.network) setBntNet(cur.boltcoin.network); }, [cur.boltcoin?.network]);
   useEffect(() => { if (cur.payMethod) setChooseOpen(false); }, [cur.payMethod]);
   const showChooser = cur.status === "AWAITING_PAYMENT" && (!cur.payMethod || chooseOpen);
 
@@ -287,7 +287,7 @@ function PaymentPanel({ api, pay, onClose }: { api: Api; pay: PayView; onClose: 
           // chip đang chọn -> mạng của artefacts đang hiện.
           // Chỉ đổi state hiển thị mà không gửi mạng là gốc lỗi
           // "chọn mạng nào cũng hiện vậy" ở phía UI.
-          network: m === "BNTPAY" ? (netOverride || bntNet || cur.bntpay?.network || cur.methods?.networks?.[0] || undefined) : undefined,
+          network: m === "BOLTCOIN" ? (netOverride || bntNet || cur.boltcoin?.network || cur.methods?.networks?.[0] || undefined) : undefined,
         }),
       });
       const next = cur.kind === "decor"
@@ -320,7 +320,7 @@ function PaymentPanel({ api, pay, onClose }: { api: Api; pay: PayView; onClose: 
             if (next.payMethod !== prev.payMethod) {
               return { ...prev, ...next, payableText: next.payableText ?? prev.payableText };
             }
-            return { ...prev, status: next.status, methods: next.methods ?? prev.methods, sepay: next.sepay || prev.sepay, bntpay: next.bntpay || prev.bntpay, paymegate: next.paymegate || prev.paymegate };
+            return { ...prev, status: next.status, methods: next.methods ?? prev.methods, sepay: next.sepay || prev.sepay, boltcoin: next.boltcoin || prev.boltcoin, paymegate: next.paymegate || prev.paymegate };
           });
         })
         .catch(() => { /* vòng sau hỏi tiếp */ });
@@ -328,8 +328,8 @@ function PaymentPanel({ api, pay, onClose }: { api: Api; pay: PayView; onClose: 
     return () => clearInterval(iv);
   }, [api]);
 
-  // QR cho BNT Pay bằng thư viện qrcode (repo đã có dependency).
-  const payload = cur.bntpay?.qrPayload || cur.bntpay?.paymentAddress || cur.bntpay?.checkoutUrl || "";
+  // QR cho Boltcoin bằng thư viện qrcode (repo đã có dependency).
+  const payload = cur.boltcoin?.qrPayload || cur.boltcoin?.paymentAddress || cur.boltcoin?.checkoutUrl || "";
   useEffect(() => {
     if (!payload) { setQrImg(""); return; }
     let alive = true;
@@ -410,7 +410,7 @@ function PaymentPanel({ api, pay, onClose }: { api: Api; pay: PayView; onClose: 
               <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-200" style={{ borderTopColor: "#0B8BD4" }} />
               {t("Đang tải phương thức thanh toán…", "Loading payment methods…")}
             </p>
-          ) : (!cur.methods.sepay && !cur.methods.bntpay && !cur.methods.paymegate) ? (
+          ) : (!cur.methods.sepay && !cur.methods.boltcoin && !cur.methods.paymegate) ? (
             <p className="mt-2.5 rounded-xl px-3.5 py-2.5" style={{ background: "#FBF3DF", color: "#7A6414", fontSize: 13, fontWeight: 600 }}>
               {t("Cổng thanh toán đang tạm đóng — quay lại sau ít phút nhé.", "Payment gateways are temporarily closed — check back shortly.")}
             </p>
@@ -428,9 +428,9 @@ function PaymentPanel({ api, pay, onClose }: { api: Api; pay: PayView; onClose: 
                   sub={t("Trả bằng thẻ quốc tế", "Pay with an international card")}
                   visual={<><PayMark kind="visa" height={10} /><PayMark kind="mastercard" height={22} /></>} />
               )}
-              {cur.methods.bntpay && (
+              {cur.methods.boltcoin && (
                 <>
-                  <MethodRow m="BNTPAY"
+                  <MethodRow m="BOLTCOIN"
                     name="USDT (Crypto)"
                     sub={t("Trả bằng tiền mã hoá", "Pay with cryptocurrency")}
                     visual={<PayMark kind="usdt" height={30} />} />
@@ -438,7 +438,7 @@ function PaymentPanel({ api, pay, onClose }: { api: Api; pay: PayView; onClose: 
                     <div className="flex flex-wrap items-center gap-2 px-0.5">
                       <span style={{ fontSize: 12, fontWeight: 700, color: MUTED }}>{t("Mạng:", "Network:")}</span>
                       {cur.methods.networks.map((n) => {
-                        const on = (bntNet || cur.bntpay?.network || cur.methods!.networks[0]) === n;
+                        const on = (bntNet || cur.boltcoin?.network || cur.methods!.networks[0]) === n;
                         return (
                           <button key={n} type="button" disabled={!!selBusy} className="disabled:opacity-50"
                             onClick={() => {
@@ -449,7 +449,7 @@ function PaymentPanel({ api, pay, onClose }: { api: Api; pay: PayView; onClose: 
                               // state hiển thị, khách phải bấm lại
                               // hàng USDT mới áp, không bấm thì panel
                               // cứ hiện artefacts của mạng cũ.
-                              if (cur.payMethod === "BNTPAY" && n !== cur.bntpay?.network) chooseMethod("BNTPAY", n);
+                              if (cur.payMethod === "BOLTCOIN" && n !== cur.boltcoin?.network) chooseMethod("BOLTCOIN", n);
                             }}
                             style={{ padding: "6px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, background: on ? "#EEF4FF" : "#fff", color: on ? "#1D4ED8" : INK, boxShadow: `inset 0 0 0 1px ${on ? "#2563EB" : LINE}` }}>{n}</button>
                         );
@@ -485,7 +485,7 @@ function PaymentPanel({ api, pay, onClose }: { api: Api; pay: PayView; onClose: 
         </div>
       )}
 
-      {cur.status === "AWAITING_PAYMENT" && !showChooser && cur.bntpay && (
+      {cur.status === "AWAITING_PAYMENT" && !showChooser && cur.boltcoin && (
         <div className="mt-4 space-y-3">
           {selErr && <p className="rounded-xl px-3 py-2" style={{ background: "#FDECEA", color: "#B3261E", fontSize: 13, fontWeight: 600, lineHeight: 1.5 }}>{selErr}</p>}
           {/* ĐỔI MẠNG NGAY TRONG BLOCK: bấm mạng khác là gọi lại
@@ -497,27 +497,27 @@ function PaymentPanel({ api, pay, onClose }: { api: Api; pay: PayView; onClose: 
             <div className="flex flex-wrap items-center gap-2">
               <span style={{ fontSize: 12, fontWeight: 700, color: MUTED }}>{t("Mạng:", "Network:")}</span>
               {cur.methods.networks.map((n) => {
-                const on = (cur.bntpay?.network || "") === n;
+                const on = (cur.boltcoin?.network || "") === n;
                 return (
-                  <button key={n} type="button" disabled={!!selBusy || on} onClick={() => chooseMethod("BNTPAY", n)}
+                  <button key={n} type="button" disabled={!!selBusy || on} onClick={() => chooseMethod("BOLTCOIN", n)}
                     className="disabled:opacity-60"
                     style={{ padding: "6px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, background: on ? "#EEF4FF" : "#fff", color: on ? "#1D4ED8" : INK, boxShadow: `inset 0 0 0 1px ${on ? "#2563EB" : LINE}` }}>{n}</button>
                 );
               })}
-              {selBusy === "BNTPAY" && <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-200" style={{ borderTopColor: "#0B8BD4" }} />}
+              {selBusy === "BOLTCOIN" && <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-200" style={{ borderTopColor: "#0B8BD4" }} />}
             </div>
           )}
           <div className="grid grid-cols-2 gap-3">
-            <Field label="USDT" value={cur.bntpay.cryptoAmount ? `${cur.bntpay.cryptoAmount} USDT` : "—"} copyable={!!cur.bntpay.cryptoAmount} />
-            <Field label={t("Mạng", "Network")} value={cur.bntpay.network || "—"} />
+            <Field label="USDT" value={cur.boltcoin.cryptoAmount ? `${cur.boltcoin.cryptoAmount} USDT` : "—"} copyable={!!cur.boltcoin.cryptoAmount} />
+            <Field label={t("Mạng", "Network")} value={cur.boltcoin.network || "—"} />
           </div>
-          {cur.bntpay.paymentAddress && <Field label={t("Địa chỉ ví", "Wallet address")} value={cur.bntpay.paymentAddress} copyable />}
+          {cur.boltcoin.paymentAddress && <Field label={t("Địa chỉ ví", "Wallet address")} value={cur.boltcoin.paymentAddress} copyable />}
           {qrImg && (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={qrImg} alt="QR USDT" className="mx-auto w-52 rounded-xl ring-1 ring-[#E7ECF3]" />
           )}
-          {cur.bntpay.checkoutUrl && (
-            <a href={cur.bntpay.checkoutUrl} target="_blank" rel="noreferrer" className="inline-block text-white" style={{ background: KK_BTN_BG, color: "#fff", borderRadius: 999, padding: "11px 20px", fontSize: 14, fontWeight: 700 }}>
+          {cur.boltcoin.checkoutUrl && (
+            <a href={cur.boltcoin.checkoutUrl} target="_blank" rel="noreferrer" className="inline-block text-white" style={{ background: KK_BTN_BG, color: "#fff", borderRadius: 999, padding: "11px 20px", fontSize: 14, fontWeight: 700 }}>
               {t("Mở trang thanh toán USDT", "Open USDT checkout")}
             </a>
           )}
@@ -543,7 +543,7 @@ function PaymentPanel({ api, pay, onClose }: { api: Api; pay: PayView; onClose: 
       {/* ĐỔI CỔNG: đơn còn chờ thanh toán + chưa có tiền về thì
           đổi được; artefacts của cổng cũ vẫn giữ trong đơn nên
           tiền về cổng nào khớp vẫn chốt cổng đó. */}
-      {cur.status === "AWAITING_PAYMENT" && !showChooser && cur.payMethod && cur.methods && (cur.methods.sepay || cur.methods.bntpay || cur.methods.paymegate) && (
+      {cur.status === "AWAITING_PAYMENT" && !showChooser && cur.payMethod && cur.methods && (cur.methods.sepay || cur.methods.boltcoin || cur.methods.paymegate) && (
         <button type="button" onClick={() => { setSelErr(""); setChooseOpen(true); }} className="mt-4 w-full bg-white" style={{ padding: "10px 0", borderRadius: 999, fontSize: 13, fontWeight: 700, boxShadow: `inset 0 0 0 1px ${LINE}` }}>
           {t("Đổi phương thức thanh toán", "Change payment method")}
         </button>
@@ -994,7 +994,7 @@ export function useBuyActions(api: Api, target: BuyTarget, pay: PayCfg, onPay: (
    * tính cả PayMeGate từ 2026-12-03 (đã nối qua phiên
    * PurchasePayment — trước đó decor chỉ có 2 cổng kênh Discord
    * chưa cấu hình nên panel báo tạm đóng oan). */
-  const anyReady = pay.sepayReady || pay.bntpayReady || !!pay.paymegateReady;
+  const anyReady = pay.sepayReady || pay.boltcoinReady || !!pay.paymegateReady;
   const [invite, setInvite] = useState("");
   /* REVIEW SERVER từ invite (Tín lệnh 2026-12-02 22:26): dán
    * link -> tự tra (debounce 700ms + khi rời ô) qua route
@@ -3036,7 +3036,7 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
 
   // Shop chỉ "tạm đóng" khi MỌI cổng đều chưa sẵn sàng — gồm cả
   // PayMeGate (cổng thẻ/crypto của web) trong phép tính này.
-  const noGateway = !catalog.pay.sepayReady && !catalog.pay.bntpayReady && !catalog.pay.paymegateReady;
+  const noGateway = !catalog.pay.sepayReady && !catalog.pay.boltcoinReady && !catalog.pay.paymegateReady;
   const showDecorPin = (featuredActive && featuredPins
     ? featuredPins.decor && catalog.decor.collectionCount > 0
     : (pill === "all" || pill === "discord") && !search.trim() && catalog.decor.collectionCount > 0)
@@ -3528,7 +3528,7 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
  * (middleware rewrite sang /w/user/shop/<key>, shell trao key
  * xuống đây qua prop detailKey). Form mua là BuyNowPanel ở chế
  * độ pageMode — TOÀN BỘ logic cũ (chọn gói/số lượng/phương thức
- * SePay/BNT Pay/PayMeGate theo cổng sẵn sàng, link invite Boost,
+ * SePay/Boltcoin/PayMeGate theo cổng sẵn sàng, link invite Boost,
  * khoá khi hết hàng) chuyển nguyên vẹn, chỉ đổi nơi đặt; khối
  * Đánh giá do BuyNowPanel nối tiếp ngay sau form như ở panel.
  * Back của trình duyệt từ route này về đúng lưới shop (điều

@@ -682,42 +682,42 @@ export async function adminPremiumOrderAction(formData: FormData) {
 /** Ghi log lần kiểm tra cổng gần nhất vào Settings — mở lại trang cấu hình
  *  là thấy lần test cuối (giờ + đạt/không + chi tiết). */
 async function recordGatewayTest(ok: boolean, detail: string) {
-  await setSetting("gateway_test_bntpay", JSON.stringify({ at: new Date().toISOString(), ok, detail: detail.slice(0, 250) }));
+  await setSetting("gateway_test_boltcoin", JSON.stringify({ at: new Date().toISOString(), ok, detail: detail.slice(0, 250) }));
 }
 
-/** Kiểm tra kết nối BNT Pay — tài liệu không có endpoint ping nên BntPayPing
+/** Kiểm tra kết nối Boltcoin — tài liệu không có endpoint ping nên BoltcoinPing
  *  dò bằng POST /api/v1/order/status (404 = xác thực hợp lệ). Nút nằm TRONG
- *  thẻ BntPay, ưu tiên API key/secret admin vừa gõ trong form (chưa lưu)
+ *  thẻ Boltcoin, ưu tiên API key/secret admin vừa gõ trong form (chưa lưu)
  *  như các cổng khác. */
-export async function adminBntPayPingAction(formData?: FormData) {
+export async function adminBoltcoinPingAction(formData?: FormData) {
   await requireAdmin();
   const s = await getSettings();
-  const { getBntPayConfig, BntPayPing } = await import("@/lib/bntpay");
-  const base = await getBntPayConfig();
-  const cfg: Awaited<ReturnType<typeof getBntPayConfig>> = { ...base };
+  const { getBoltcoinConfig, BoltcoinPing } = await import("@/lib/boltcoin");
+  const base = await getBoltcoinConfig();
+  const cfg: Awaited<ReturnType<typeof getBoltcoinConfig>> = { ...base };
   if (formData) {
-    const k = pickSubmitted(formData, "bntpay_api_key", base.apiKey);
+    const k = pickSubmitted(formData, "boltcoin_api_key", base.apiKey);
     if (k) cfg.apiKey = k;
-    const w = pickSubmitted(formData, "bntpay_webhook_secret", base.webhookSecret);
+    const w = pickSubmitted(formData, "boltcoin_webhook_secret", base.webhookSecret);
     if (w) cfg.webhookSecret = w;
-    const u = String(formData.get("bntpay_api_url") || "").trim();
+    const u = String(formData.get("boltcoin_api_url") || "").trim();
     if (u) cfg.apiUrl = u;
   }
   if (!cfg.apiKey || !cfg.webhookSecret) {
     await recordGatewayTest(false, "Chưa nhập API key / webhook secret");
-    back("/admin/cau-hinh-nap-tien", "err", "Chưa nhập API key / webhook secret của BNT Pay");
+    back("/admin/cau-hinh-nap-tien", "err", "Chưa nhập API key / webhook secret của Boltcoin");
   }
   // KHÔNG gọi back() trong try: back() ném NEXT_REDIRECT, catch sẽ nuốt mất
   // và biến kết quả thành công thành "thất bại: NEXT_REDIRECT".
   let pingErr = "";
   try {
-    await BntPayPing(cfg);
+    await BoltcoinPing(cfg);
   } catch (e: any) {
     pingErr = String(e?.message || e).slice(0, 160);
   }
   await recordGatewayTest(!pingErr, pingErr || "API key và chữ ký hợp lệ (ping)");
-  if (pingErr) back("/admin/cau-hinh-nap-tien", "err", `Kết nối BNT Pay thất bại: ${pingErr}`);
-  back("/admin/cau-hinh-nap-tien", "msg", "Kết nối BNT Pay OK — API key và chữ ký hợp lệ");
+  if (pingErr) back("/admin/cau-hinh-nap-tien", "err", `Kết nối Boltcoin thất bại: ${pingErr}`);
+  back("/admin/cau-hinh-nap-tien", "msg", "Kết nối Boltcoin OK — API key và chữ ký hợp lệ");
 }
 
 /** Ưu tiên giá trị admin VỪA GÕ trong form (chưa lưu) để test trước khi lưu;
@@ -733,13 +733,13 @@ export async function adminDepositAction(formData: FormData) {
   const kind = String(formData.get("kind"));
   const dep = await prisma.deposit.findUnique({ where: { id }, include: { user: true } });
   if (!dep || dep.status !== "PENDING") back("/admin/nap-tien", "err", "Yêu cầu nạp không còn chờ duyệt");
-  if (kind === "BntPay-sync") {
-    // Đồng bộ trạng thái 1 yêu cầu nạp BntPay ngay (hỏi cổng + đối soát cộng tiền)
-    const { pollBntPayDeposit } = await import("@/lib/bntpay");
-    const r = await pollBntPayDeposit(id).catch((e: any) => ({ ok: false, reason: String(e?.message || e) }));
-    await auditAdmin(actor, "deposit.BntPay_sync", "deposit", id, `${dep.code} — ${r.reason}`);
-    if (r.ok && r.reason === "credited") done("/admin/nap-tien", `Đã cộng tiền cho ${dep.code} từ BNT Pay`);
-    back("/admin/nap-tien", r.ok ? "msg" : "err", `BNT Pay: ${r.reason}`);
+  if (kind === "Boltcoin-sync") {
+    // Đồng bộ trạng thái 1 yêu cầu nạp Boltcoin ngay (hỏi cổng + đối soát cộng tiền)
+    const { pollBoltcoinDeposit } = await import("@/lib/boltcoin");
+    const r = await pollBoltcoinDeposit(id).catch((e: any) => ({ ok: false, reason: String(e?.message || e) }));
+    await auditAdmin(actor, "deposit.Boltcoin_sync", "deposit", id, `${dep.code} — ${r.reason}`);
+    if (r.ok && r.reason === "credited") done("/admin/nap-tien", `Đã cộng tiền cho ${dep.code} từ Boltcoin`);
+    back("/admin/nap-tien", r.ok ? "msg" : "err", `Boltcoin: ${r.reason}`);
   }
   if (kind === "reject") {
     // Claim PENDING -> REJECTED nguyên tử: đã có người duyệt trước thì không ghi đè
@@ -943,7 +943,7 @@ export async function adminDeleteDepositsAction(formData: FormData) {
  *  Chỉ lưu key có mặt trong form; secret để trống = giữ nguyên giá trị cũ. */
 export async function adminSaveMethodsAction(formData: FormData) {
   const actor = await requireAdmin();
-  const SECRET_KEYS = ["bntpay_api_key", "bntpay_webhook_secret", "sepay_secret", "sepay_api_token"];
+  const SECRET_KEYS = ["boltcoin_api_key", "boltcoin_webhook_secret", "sepay_secret", "sepay_api_token"];
   if (SECRET_KEYS.some((k) => { const v = formData.get(k); return v !== null && String(v).trim() !== ""; })) {
     await assertStepUp(actor.id, "/admin/cau-hinh-nap-tien");
   }
@@ -969,7 +969,7 @@ export async function adminSaveMethodsAction(formData: FormData) {
   const keys = [
     "deposit_min", "deposit_bonus_tiers", "affiliate_percent", "affiliate_withdraw_min", "flash_max_percent",
     "usdt_min", "purchase_payment_expires_minutes",
-    "bntpay_enabled", "bntpay_api_key", "bntpay_webhook_secret", "bntpay_api_url", "bntpay_default_network", "bntpay_expires_minutes", "bntpay_payment_method",
+    "boltcoin_enabled", "boltcoin_api_key", "boltcoin_webhook_secret", "boltcoin_api_url", "boltcoin_default_network", "boltcoin_expires_minutes", "boltcoin_payment_method",
     "sepay_secret", "deposit_prefix", "sepay_auth_type", "sepay_api_token",
   ];
   for (const k of keys) {
@@ -979,24 +979,24 @@ export async function adminSaveMethodsAction(formData: FormData) {
     if (!val && SECRET_KEYS.includes(k)) continue;
     await setSetting(k, k === "deposit_prefix" ? normalizeDepositPrefix(val) : k === "sepay_auth_type" ? normalizeSepayAuthType(val) : settingMoneyValue(k, val));
   }
-  // Mạng BntPay là CHIP chọn sẵn (không gõ tay): nhiều checkbox cùng tên —
-  // gom lại thành đúng định dạng cũ "TRON,BSC", chỉ nhận mã trong BNTPAY_NETWORKS.
-  if (formData.get("bntpay_networks_present") === "1") {
-    const { BNTPAY_NETWORKS } = await import("@/lib/bntpay");
-    const nets = formData.getAll("bntpay_networks").map(String).filter((n) => (BNTPAY_NETWORKS as readonly string[]).includes(n));
-    await setSetting("bntpay_networks", nets.filter((n, i) => nets.indexOf(n) === i).join(","));
+  // Mạng Boltcoin là CHIP chọn sẵn (không gõ tay): nhiều checkbox cùng tên —
+  // gom lại thành đúng định dạng cũ "TRON,BSC", chỉ nhận mã trong BOLTCOIN_NETWORKS.
+  if (formData.get("boltcoin_networks_present") === "1") {
+    const { BOLTCOIN_NETWORKS } = await import("@/lib/boltcoin");
+    const nets = formData.getAll("boltcoin_networks").map(String).filter((n) => (BOLTCOIN_NETWORKS as readonly string[]).includes(n));
+    await setSetting("boltcoin_networks", nets.filter((n, i) => nets.indexOf(n) === i).join(","));
   }
   // Tick "thanh toán trực tiếp khi mua hàng" từng cổng: form của cổng nào có
   // field ẩn *_present thì mới ghi (cả khi bỏ tick -> "0"), tránh form cổng
   // này ghi đè tick của cổng khác.
-  for (const k of ["direct_bntpay_enabled", "direct_sepay_enabled"]) {
+  for (const k of ["direct_boltcoin_enabled", "direct_sepay_enabled"]) {
     if (formData.get(`${k}_present`) === "1") {
       await setSetting(k, formData.get(k) === "1" ? "1" : "0");
     }
   }
   // Tick mục đích "Nạp vào ví" (= setting *_enabled của cổng) — cùng cơ
   // chế *_present như tick trực tiếp.
-  for (const k of ["bntpay_enabled", "sepay_enabled"]) {
+  for (const k of ["boltcoin_enabled", "sepay_enabled"]) {
     if (formData.get(`${k}_present`) === "1") {
       await setSetting(k, formData.get(k) === "1" ? "1" : "0");
     }

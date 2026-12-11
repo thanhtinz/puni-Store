@@ -3,7 +3,7 @@ import { prisma } from "./db";
 import { getSettings, setSetting } from "./settings";
 import { getActivitySession } from "./discord-activity";
 import { DASH_SUPER_ADMIN_ID, dashAccessFor, parseDashAdmins } from "./discord-dash";
-import { BNTPAY_DEFAULT_API_URL, BNTPAY_NETWORKS, discordBntPayNetworks } from "./bntpay";
+import { BOLTCOIN_DEFAULT_API_URL, BOLTCOIN_NETWORKS, discordBoltcoinNetworks } from "./boltcoin";
 import { sepayPrefixFor } from "./sepay";
 import { writeAudit } from "./audit";
 import { parseVnd } from "./format";
@@ -1462,7 +1462,7 @@ export async function getActivityStats() {
  * activityAudit → role ACTIVITY_SUPER. Mọi khoá settings đều là
  * khoá HIỆN HÀNH của dashboard (discord_dash_admins, discord_bot_*,
  * discord_ch_*, discord_pay_*) — không chế khoá mới, trừ bộ
- * discord_bntpay_* đã thêm vào DEFAULT_SETTINGS (chỉ cấu hình,
+ * discord_boltcoin_* đã thêm vào DEFAULT_SETTINGS (chỉ cấu hình,
  * luồng tiền ở Phase C). Secret KHÔNG BAO GIỜ trả về client: GET
  * chỉ trả cờ đã-điền/chưa + giá trị không nhạy cảm. */
 
@@ -1556,7 +1556,7 @@ export const DISCORD_SEPAY_PLAIN_KEYS = [
 ] as const;
 /** Khoá bí mật: chỉ ghi khi có giá trị mới, GET chỉ trả cờ đã-điền. */
 export const DISCORD_PAY_SECRET_KEYS = ["discord_pay_secret", "discord_pay_api_token"] as const;
-export const DISCORD_BNTPAY_SECRET_KEYS = ["discord_bntpay_api_key", "discord_bntpay_webhook_secret"] as const;
+export const DISCORD_BOLTCOIN_SECRET_KEYS = ["discord_boltcoin_api_key", "discord_boltcoin_webhook_secret"] as const;
 
 export type PaymentsPlan =
   | { ok: true; writes: [string, string][]; secretsUpdated: string[] }
@@ -1572,8 +1572,8 @@ export function planPaymentsWrites(input: Record<string, unknown>): PaymentsPlan
   const allowed = new Set<string>([
     "discord_pay_enabled", "discord_pay_auth_type", "discord_pay_prefix",
     ...DISCORD_SEPAY_PLAIN_KEYS, ...DISCORD_PAY_SECRET_KEYS,
-    "discord_bntpay_enabled", "discord_bntpay_api_url", "discord_bntpay_network", "discord_bntpay_networks",
-    ...DISCORD_BNTPAY_SECRET_KEYS,
+    "discord_boltcoin_enabled", "discord_boltcoin_api_url", "discord_boltcoin_network", "discord_boltcoin_networks",
+    ...DISCORD_BOLTCOIN_SECRET_KEYS,
   ]);
   for (const k of Object.keys(input)) {
     if (!allowed.has(k)) return { ok: false, error: `Khoá cấu hình không được phép: ${k}` };
@@ -1587,7 +1587,7 @@ export function planPaymentsWrites(input: Record<string, unknown>): PaymentsPlan
     if (v === false || v === "0" || v === 0) return "0";
     return "ERR";
   };
-  for (const k of ["discord_pay_enabled", "discord_bntpay_enabled"]) {
+  for (const k of ["discord_pay_enabled", "discord_boltcoin_enabled"]) {
     const v = boolKey(k);
     if (v === "ERR") return { ok: false, error: `Công tắc ${k} phải là bật/tắt.` };
     if (v !== null) writes.push([k, v]);
@@ -1620,9 +1620,9 @@ export function planPaymentsWrites(input: Record<string, unknown>): PaymentsPlan
     else v = v.slice(0, 80);
     writes.push([k, v]);
   }
-  // Mạng BNT Pay: khoá DANH SÁCH discord_bntpay_networks (chọn nhiều
+  // Mạng Boltcoin: khoá DANH SÁCH discord_boltcoin_networks (chọn nhiều
   // mạng, Tín lệnh 2026-11-28) được ưu tiên; khoá ĐƠN cũ
-  // discord_bntpay_network (Mini App đang gửi) vẫn nhận. Mỗi lần ghi
+  // discord_boltcoin_network (Mini App đang gửi) vẫn nhận. Mỗi lần ghi
   // một trong hai khoá đều đồng bộ khoá còn lại (đơn = phần tử đầu
   // của danh sách) để mọi đường đọc cũ/mới luôn khớp nhau. Nhận cả
   // mảng (form web getAll / JSON) lẫn chuỗi phẩy ngăn cách.
@@ -1632,41 +1632,41 @@ export function planPaymentsWrites(input: Record<string, unknown>): PaymentsPlan
     for (const p of parts) {
       const v = p.trim().toUpperCase();
       if (!v) continue;
-      if (!(BNTPAY_NETWORKS as readonly string[]).includes(v)) return "ERR";
+      if (!(BOLTCOIN_NETWORKS as readonly string[]).includes(v)) return "ERR";
       if (!out.includes(v)) out.push(v);
     }
     return out;
   };
-  if (input.discord_bntpay_networks !== undefined) {
-    const list = normNetworks(input.discord_bntpay_networks);
+  if (input.discord_boltcoin_networks !== undefined) {
+    const list = normNetworks(input.discord_boltcoin_networks);
     if (list === "ERR") {
-      return { ok: false, error: `Mạng BNT Pay không hợp lệ (chọn trong: ${BNTPAY_NETWORKS.join(", ")}).` };
+      return { ok: false, error: `Mạng Boltcoin không hợp lệ (chọn trong: ${BOLTCOIN_NETWORKS.join(", ")}).` };
     }
     if (!list.length) {
-      return { ok: false, error: "BNT Pay: chọn ít nhất một mạng — bật cổng mà không có mạng nào thì khách không thanh toán được." };
+      return { ok: false, error: "Boltcoin: chọn ít nhất một mạng — bật cổng mà không có mạng nào thì khách không thanh toán được." };
     }
-    writes.push(["discord_bntpay_networks", list.join(",")]);
-    writes.push(["discord_bntpay_network", list[0]]);
-  } else if (input.discord_bntpay_network !== undefined) {
-    const v = String(input.discord_bntpay_network ?? "").trim().toUpperCase();
-    if (!(BNTPAY_NETWORKS as readonly string[]).includes(v)) {
-      return { ok: false, error: `Mạng BNT Pay không hợp lệ (chọn một trong: ${BNTPAY_NETWORKS.join(", ")}).` };
+    writes.push(["discord_boltcoin_networks", list.join(",")]);
+    writes.push(["discord_boltcoin_network", list[0]]);
+  } else if (input.discord_boltcoin_network !== undefined) {
+    const v = String(input.discord_boltcoin_network ?? "").trim().toUpperCase();
+    if (!(BOLTCOIN_NETWORKS as readonly string[]).includes(v)) {
+      return { ok: false, error: `Mạng Boltcoin không hợp lệ (chọn một trong: ${BOLTCOIN_NETWORKS.join(", ")}).` };
     }
-    writes.push(["discord_bntpay_network", v]);
-    writes.push(["discord_bntpay_networks", v]);
+    writes.push(["discord_boltcoin_network", v]);
+    writes.push(["discord_boltcoin_networks", v]);
   }
-  if (input.discord_bntpay_api_url !== undefined) {
-    const v = String(input.discord_bntpay_api_url ?? "").trim().replace(/\/+$/, "");
+  if (input.discord_boltcoin_api_url !== undefined) {
+    const v = String(input.discord_boltcoin_api_url ?? "").trim().replace(/\/+$/, "");
     if (v) {
       let u: URL;
-      try { u = new URL(v); } catch { return { ok: false, error: "URL API BNT Pay không hợp lệ (để trống = dùng mặc định)." }; }
+      try { u = new URL(v); } catch { return { ok: false, error: "URL API Boltcoin không hợp lệ (để trống = dùng mặc định)." }; }
       if (u.protocol !== "https:" && u.protocol !== "http:") {
-        return { ok: false, error: "URL API BNT Pay phải bắt đầu bằng http:// hoặc https://." };
+        return { ok: false, error: "URL API Boltcoin phải bắt đầu bằng http:// hoặc https://." };
       }
     }
-    writes.push(["discord_bntpay_api_url", v]);
+    writes.push(["discord_boltcoin_api_url", v]);
   }
-  for (const k of [...DISCORD_PAY_SECRET_KEYS, ...DISCORD_BNTPAY_SECRET_KEYS]) {
+  for (const k of [...DISCORD_PAY_SECRET_KEYS, ...DISCORD_BOLTCOIN_SECRET_KEYS]) {
     if (input[k] === undefined) continue;
     const v = String(input[k] ?? "").trim();
     if (!v) continue; // để trống = giữ nguyên secret cũ
@@ -1697,18 +1697,18 @@ export async function getActivityPaymentsConfig() {
       secretSet: !!s.discord_pay_secret,
       apiTokenSet: !!s.discord_pay_api_token,
     },
-    bntpay: {
-      enabled: s.discord_bntpay_enabled === "1",
-      apiUrl: s.discord_bntpay_api_url || "",
-      effectiveApiUrl: (s.discord_bntpay_api_url || BNTPAY_DEFAULT_API_URL).replace(/\/+$/, ""),
-      defaultApiUrl: BNTPAY_DEFAULT_API_URL,
+    boltcoin: {
+      enabled: s.discord_boltcoin_enabled === "1",
+      apiUrl: s.discord_boltcoin_api_url || "",
+      effectiveApiUrl: (s.discord_boltcoin_api_url || BOLTCOIN_DEFAULT_API_URL).replace(/\/+$/, ""),
+      defaultApiUrl: BOLTCOIN_DEFAULT_API_URL,
       // network = mạng mặc định (đầu danh sách đang bật) — giữ cho
       // các bề mặt cũ; enabledNetworks = toàn bộ danh sách đang bật.
-      network: discordBntPayNetworks(s)[0],
-      enabledNetworks: discordBntPayNetworks(s),
-      networks: [...BNTPAY_NETWORKS],
-      apiKeySet: !!s.discord_bntpay_api_key,
-      webhookSecretSet: !!s.discord_bntpay_webhook_secret,
+      network: discordBoltcoinNetworks(s)[0],
+      enabledNetworks: discordBoltcoinNetworks(s),
+      networks: [...BOLTCOIN_NETWORKS],
+      apiKeySet: !!s.discord_boltcoin_api_key,
+      webhookSecretSet: !!s.discord_boltcoin_webhook_secret,
     },
   };
 }

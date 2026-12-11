@@ -130,7 +130,7 @@ export async function startChatAiTestJobAction(): Promise<JobStartResult> {
 
 /** ── Cổng thanh toán kênh Discord: ĐÃ GỠ 2026-11-30 ──
  * Các action lưu/test cổng của BOT CŨ (discord_pay_* /
- * discord_bntpay_*) đã gỡ cùng trang /gateway — bot cũ đã xoá
+ * discord_boltcoin_*) đã gỡ cùng trang /gateway — bot cũ đã xoá
  * hẳn khi tách puni-Store, Tín chốt chỉ còn 1 cổng của bot ở
  * /puni-gateway. Hàm planPaymentsWrites trong lib/activity-admin
  * vẫn giữ cho các bề mặt cũ khác đọc/ghi nếu cần. */

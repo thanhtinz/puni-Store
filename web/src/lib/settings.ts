@@ -160,7 +160,7 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   recaptcha_login: "0",
   recaptcha_register: "0",
   recaptcha_forgot: "0", // bổ sung cùng đợt Turnstile 2026-11-15: trước đây trang quên mật khẩu chưa hề áp captcha dù chữ trong admin có nhắc
-  // Cloudflare Turnstile (bổ sung 2026-11-15, mẫu BNT Pay — Cài đặt → Bảo
+  // Cloudflare Turnstile (bổ sung 2026-11-15, mẫu Boltcoin — Cài đặt → Bảo
   // mật): chạy song song với reCAPTCHA, form nào bật cả hai thì phải qua
   // cả hai. turnstile_secret khớp regex khoá bí mật nên tự mã hoá khi lưu.
   turnstile_enabled: "0",
@@ -556,10 +556,10 @@ If this wasn't you, change your password immediately and enable two-factor authe
   // nút ở trang login và tab cấu hình đều đã gỡ; các dòng setting cũ trong
   // DB nếu còn cũng vô hiệu.)
   // Log lần kiểm tra kết nối gần nhất của từng cổng nạp (JSON {at, ok, detail})
-  gateway_test_bntpay: "",
-  // BntPay thay nạp USDT thủ công (2026-11-07): cổng stablecoin không giữ tiền,
-  // tiền về thẳng ví nhận của shop cấu hình trong dashboard BntPay.
-  bntpay_enabled: "0",
+  gateway_test_boltcoin: "",
+  // Boltcoin thay nạp USDT thủ công (2026-11-07): cổng stablecoin không giữ tiền,
+  // tiền về thẳng ví nhận của shop cấu hình trong dashboard Boltcoin.
+  boltcoin_enabled: "0",
   // SePay — nạp VNĐ qua QR ngân hàng (khôi phục 2026-11-15 theo lệnh Tín:
   // web vẫn tính bằng USD, khách chuyển VNĐ theo tỉ giá này, webhook cộng
   // USD = floor(VNĐ × 100 / tỉ giá)). secret để trống = webhook khoá cứng.
@@ -589,23 +589,23 @@ If this wasn't you, change your password immediately and enable two-factor authe
   discord_pay_bank_qr: "", // URL ảnh QR admin tự tải lên cho tài khoản Discord (có thì dùng thay VietQR sinh tự động)
   discord_pay_notify_channel: "", // kênh Discord nhận thông báo thanh toán của cổng Discord; trống = dùng kênh đơn hàng (discord_ch_orders)
   discord_pay_prefix: "", // tiền tố MÃ NẠP (nội dung chuyển khoản) RIÊNG của cổng Discord — nội dung khách ghi là "<TIỀN TỐ> <mã>"; trống = dùng tiền tố chung deposit_prefix như trước (bổ sung 2026-11-28: trước đây thẻ SePay trên web không có ô này, cổng Discord âm thầm mượn tiền tố chung)
-  // BNT PAY RIÊNG CỦA KÊNH DISCORD (Phase B1 — 2026-11-28, chỉ CẤU
-  // HÌNH, luồng tiền làm ở Phase C): bộ khoá discord_bntpay_* tách
-  // hẳn bộ bntpay_* của web — KHÔNG dùng chung, KHÔNG sửa hành vi
-  // web (lib/bntpay.ts getBntPayConfig vẫn đọc bntpay_*). Khoá chứa
+  // BOLTCOIN RIÊNG CỦA KÊNH DISCORD (Phase B1 — 2026-11-28, chỉ CẤU
+  // HÌNH, luồng tiền làm ở Phase C): bộ khoá discord_boltcoin_* tách
+  // hẳn bộ boltcoin_* của web — KHÔNG dùng chung, KHÔNG sửa hành vi
+  // web (lib/boltcoin.ts getBoltcoinConfig vẫn đọc boltcoin_*). Khoá chứa
   // "api_key"/"secret" tự được mã hoá khi lưu (secret-box). Cấu hình
   // ở Mini App admin (khu Cấu hình → Cổng thanh toán, chỉ super-admin)
   // và dashboard Discord.
-  discord_bntpay_enabled: "0", // công tắc cổng BNT Pay của kênh Discord
-  discord_bntpay_api_key: "", // X-BntPay-Key của kênh Discord (mã hoá secret-box qua setSetting)
-  discord_bntpay_webhook_secret: "", // khoá ký HMAC webhook + gọi API của kênh Discord (mã hoá secret-box)
-  discord_bntpay_api_url: "", // để trống = BNTPAY_DEFAULT_API_URL trong src/lib/bntpay.ts (chỉ đổi khi test mock)
-  discord_bntpay_network: "TRON", // mạng mặc định của kênh Discord (mã nội bộ: TRON/BSC/ETHEREUM/POLYGON/SOLANA/BASE) — KHOÁ ĐƠN CŨ: giữ đồng bộ = phần tử đầu của discord_bntpay_networks mỗi lần lưu
-  discord_bntpay_networks: "", // các mạng BNT Pay đang bật của kênh Discord (phẩy ngăn cách, thứ tự = ưu tiên; Tín lệnh 2026-11-28 chọn NHIỀU mạng). Trống = chưa đặt -> lùi về khoá đơn discord_bntpay_network. Intent dùng mạng ĐẦU danh sách (API mỗi đơn chỉ nhận 1 mạng)
+  discord_boltcoin_enabled: "0", // công tắc cổng Boltcoin của kênh Discord
+  discord_boltcoin_api_key: "", // X-Boltcoin-Key của kênh Discord (mã hoá secret-box qua setSetting)
+  discord_boltcoin_webhook_secret: "", // khoá ký HMAC webhook + gọi API của kênh Discord (mã hoá secret-box)
+  discord_boltcoin_api_url: "", // để trống = BOLTCOIN_DEFAULT_API_URL trong src/lib/boltcoin.ts (chỉ đổi khi test mock)
+  discord_boltcoin_network: "TRON", // mạng mặc định của kênh Discord (mã nội bộ: TRON/BSC/ETHEREUM/POLYGON/SOLANA/BASE) — KHOÁ ĐƠN CŨ: giữ đồng bộ = phần tử đầu của discord_boltcoin_networks mỗi lần lưu
+  discord_boltcoin_networks: "", // các mạng Boltcoin đang bật của kênh Discord (phẩy ngăn cách, thứ tự = ưu tiên; Tín lệnh 2026-11-28 chọn NHIỀU mạng). Trống = chưa đặt -> lùi về khoá đơn discord_boltcoin_network. Intent dùng mạng ĐẦU danh sách (API mỗi đơn chỉ nhận 1 mạng)
   // CỔNG THANH TOÁN RIÊNG CỦA TELEGRAM (tách kênh 2026-11-20, lệnh
   // Tín — đợt 2 sau cổng Discord): bot Telegram dùng bộ telegram_pay_*
   // này cho SePay — tài khoản nhận riêng, tỉ giá riêng, webhook riêng
-  // (/api/webhooks/sepay/telegram), đối soát riêng. USDT (BNT Pay) và
+  // (/api/webhooks/sepay/telegram), đối soát riêng. USDT (Boltcoin) và
   // Telegram Stars là đường riêng của nền tảng, không qua bộ này. Chưa
   // bật (telegram_pay_enabled != "1") = bot Telegram không bán qua
   // SePay. Khoá chứa "secret"/"token" tự được mã hoá khi lưu.
@@ -705,7 +705,7 @@ If this wasn't you, change your password immediately and enable two-factor authe
   tgbot_admin_ids: "", // danh sách Telegram user ID được bấm nút quản lý đơn, cách nhau dấu phẩy
   tgbot_stars_usd: "0.013", // giá trị thực nhận của 1 Star (USD) — giá Stars tự tính ngược để shop nhận đúng giá web
   tgbot_pay_sepay: "1", // cho khách trả bằng QR ngân hàng SePay trong bot
-  tgbot_pay_usdt: "1", // cho khách trả bằng USDT (BNT Pay) trong bot
+  tgbot_pay_usdt: "1", // cho khách trả bằng USDT (Boltcoin) trong bot
   tgbot_pay_stars: "1", // cho khách trả bằng Telegram Stars trong bot
   tgbot_bot_status_json: "", // tiến trình bot tự báo về (online/uptime/tên bot)
   tgbot_restart_nonce: "0", // admin bấm Reset -> tăng số này, bot thấy đổi thì tự thoát để systemd khởi động lại
@@ -713,7 +713,7 @@ If this wasn't you, change your password immediately and enable two-factor authe
   // (tgbot_ch_flash đã bỏ 2026-11-16: flash sale đăng thẳng vào nhóm quản lý
   // đơn tgbot_ch_orders — Telegram chỉ có 1 nhóm chung, không kênh riêng.)
   tgbot_flash_posted_id: "", // GĐ2: id flash sale đã đăng lên kênh (chống đăng trùng)
-  direct_bntpay_enabled: "0",
+  direct_boltcoin_enabled: "0",
   purchase_payment_expires_minutes: "30", // hạn chờ của 1 phiên thanh toán trực tiếp ở giỏ (phút)
   // Phân trang danh sách (rà soát hardcode 2026-11-08): cỡ trang của các danh
   // mục/lịch sử phía khách + trang sản phẩm phía admin — sửa ở Cấu hình → Chung/Bảo mật.
@@ -731,13 +731,13 @@ If this wasn't you, change your password immediately and enable two-factor authe
   email_verify_ttl_hours: "24", // link xác thực email sống bao nhiêu giờ
   email_code_ttl_minutes: "10", // mã xác thực email khi đăng ký sống bao nhiêu phút (đợt auth 2026-11-15)
   flash_max_percent: "90", // trần % giảm của một đợt flash sale (áp ở getActiveFlashSale)
-  bntpay_api_key: "", // X-BntPay-Key (mã hoá secret-box qua setSetting)
-  bntpay_webhook_secret: "", // khoá ký HMAC webhook + gọi API (mã hoá secret-box)
-  bntpay_api_url: "", // để trống = https://api.bntpay.com (chỉ đổi khi test mock)
-  bntpay_default_network: "TRON",
-  bntpay_networks: "TRON", // các mạng được phép chọn khi nạp (phẩy ngăn cách)
-  bntpay_expires_minutes: "30",
-  bntpay_payment_method: "MANUAL_TRANSFER", // MANUAL_TRANSFER = phí 0% vĩnh viễn, hợp thói quen chuyển tay của khách
+  boltcoin_api_key: "", // X-Boltcoin-Key (mã hoá secret-box qua setSetting)
+  boltcoin_webhook_secret: "", // khoá ký HMAC webhook + gọi API (mã hoá secret-box)
+  boltcoin_api_url: "", // để trống = https://api.boltcoin.co (chỉ đổi khi test mock)
+  boltcoin_default_network: "TRON",
+  boltcoin_networks: "TRON", // các mạng được phép chọn khi nạp (phẩy ngăn cách)
+  boltcoin_expires_minutes: "30",
+  boltcoin_payment_method: "MANUAL_TRANSFER", // MANUAL_TRANSFER = phí 0% vĩnh viễn, hợp thói quen chuyển tay của khách
   usdt_min: "5", // số USDT tối thiểu mỗi lần khai nạp
   provider_low_balance_default: "260000", // ngưỡng cảnh báo số dư nhà cung cấp (VNĐ nguyên, GĐ3) khi nhà cung cấp chưa đặt riêng
   subscription_max_active: "10", // tối đa gói định kỳ đang chạy của mỗi khách

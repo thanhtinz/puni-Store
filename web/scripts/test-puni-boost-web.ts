@@ -2,7 +2,7 @@ import "./test-bootstrap";
 /**
  * Kiểm chứng BOOST BÁN TRÊN WEB (lib puni-boost — Tín lệnh
  * 2026-12-01: gói boost tự đặt giá ở /tinklh, khách trả tiền trực
- * tiếp qua cổng SePay/BNT Pay của bot, web fulfil qua API Veyra +
+ * tiếp qua cổng SePay/Boltcoin của bot, web fulfil qua API Veyra +
  * SubSavr; KHO TOKEN ĐÃ BỎ 2026-12-02 21:31 — fulfil chỉ mua qua
  * API, không bao giờ chạm kho).
  *
@@ -23,7 +23,7 @@ import "./test-bootstrap";
  * nguyên AVAILABLE); fulfil mua đúng số đúng 1 lần; lỗi MẠNG lúc
  * tạo boost -> FAILED_PENDING + chunk unknown + retry bị chặn
  * RECONCILE_REQUIRED; lỗi HTTP lúc tạo -> FAILED_PENDING + retry
- * được -> FULFILLED; webhook trùng -> idempotent; webhook BNT Pay
+ * được -> FULFILLED; webhook trùng -> idempotent; webhook Boltcoin
  * (chữ ký HMAC đúng -> PAID, sai chữ ký 401, sai số USDT không PAID).
  *
  * Chạy qua runner chính thức: bash scripts/run-ci-tests.sh
@@ -40,7 +40,7 @@ const check = (n: string, c: boolean, x = "") => {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const SEPAY_SECRET = "test-sepay-secret-boost";
-const BNT_SECRET = "test-bntpay-webhook-secret";
+const BNT_SECRET = "test-boltcoin-webhook-secret";
 const VEYRA_KEY = "vb_live_TESTKEY_boost_web";
 
 /* ---------------- Mock Veyra ---------------- */
@@ -157,7 +157,7 @@ async function main() {
     pay_bank_holder: "PUNI TEST SHOP",
     pay_session_minutes: "30",
     pay_webhook_secret: puniDb.encryptStockData(SEPAY_SECRET),
-    pay_bntpay_webhook_secret: puniDb.encryptStockData(BNT_SECRET),
+    pay_boltcoin_webhook_secret: puniDb.encryptStockData(BNT_SECRET),
   };
   for (const [k, v] of Object.entries(settings)) {
     await pool.query(`INSERT INTO "Setting" (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value`, [k, v]);
@@ -327,28 +327,28 @@ async function main() {
     const row4b = await prisma.puniBoostOrder.findUnique({ where: { code: created4.orderCode } });
     check("retry sau lỗi HTTP -> FULFILLED", r4b.done === true && row4b?.status === "FULFILLED", `reason=${r4b.reason} status=${row4b?.status}`);
 
-    /* ---- 10. Webhook BNT Pay ---- */
+    /* ---- 10. Webhook Boltcoin ---- */
     const created5 = await boost.createPuniBoostOrder({
       discordId: USER, username: "khach_test", packageId: pkg.id, invite: "discord.gg/testserver", payMethod: "SEPAY",
     });
     await prisma.puniBoostOrder.update({
       where: { code: created5.orderCode },
-      data: { payMethod: "BNTPAY", payMeta: JSON.stringify({ cryptoAmount: "5.25", network: "TRON" }) },
+      data: { payMethod: "BOLTCOIN", payMeta: JSON.stringify({ cryptoAmount: "5.25", network: "TRON" }) },
     });
     const bntCall = async (paidAmount: number, secret: string) => {
       const rawBody = JSON.stringify({ externalOrderId: created5.orderCode, status: "CONFIRMED", paidAmount, eventId: "evt-test-9" });
       const ts = String(Date.now());
       const sig = crypto.createHmac("sha256", secret).update(`${ts}.${rawBody}`).digest("hex");
-      return boost.handleBoostBntPayWebhook({ timestamp: ts, signature: sig, rawBody, body: JSON.parse(rawBody) as Record<string, unknown> });
+      return boost.handleBoostBoltcoinWebhook({ timestamp: ts, signature: sig, rawBody, body: JSON.parse(rawBody) as Record<string, unknown> });
     };
     const bntBadSig = await bntCall(5.25, "secret-sai");
-    check("BNT Pay sai chữ ký -> 401", bntBadSig.httpStatus === 401);
+    check("Boltcoin sai chữ ký -> 401", bntBadSig.httpStatus === 401);
     const bntBadAmount = await bntCall(4.0, BNT_SECRET);
-    check("BNT Pay sai số USDT -> amount_mismatch", bntBadAmount.payload.error === "amount_mismatch");
+    check("Boltcoin sai số USDT -> amount_mismatch", bntBadAmount.payload.error === "amount_mismatch");
     const bntOk = await bntCall(5.25, BNT_SECRET);
-    check("BNT Pay đúng -> paid", bntOk.payload.paid === true);
+    check("Boltcoin đúng -> paid", bntOk.payload.paid === true);
     const row5 = await prisma.puniBoostOrder.findUnique({ where: { code: created5.orderCode } });
-    check("đơn BNT Pay ghi paymentRef + paidAt", row5?.paymentRef === "BNTPAY:evt-test-9" && !!row5?.paidAt && row5.status !== "AWAITING_PAYMENT",
+    check("đơn Boltcoin ghi paymentRef + paidAt", row5?.paymentRef === "BOLTCOIN:evt-test-9" && !!row5?.paidAt && row5.status !== "AWAITING_PAYMENT",
       `status=${row5?.status} ref=${row5?.paymentRef ?? ""}`);
 
     /* ---- 11. Gói tắt bán ---- */

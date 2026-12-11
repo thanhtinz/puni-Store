@@ -68,7 +68,7 @@ export type DiscordMeta = {
   /** Khoá chọn cổng thanh toán (Phase C — lib/discord-pay-choice):
    *  khách bấm chọn cổng nào trước thì đơn khoá cổng đó cho tới khi
    *  intent hết hạn; tiền về cổng còn lại KHÔNG giao đơn mà cộng ví. */
-  payChoice?: { gateway: "SEPAY" | "BNTPAY"; intentId: string; expiresAt: string };
+  payChoice?: { gateway: "SEPAY" | "BOLTCOIN"; intentId: string; expiresAt: string };
   /** % discount RESELLER đã áp cho đơn này (Phase G — đối soát):
    *  đơn có resellerPercent > 0 thì không ăn mã giảm giá (chống cộng
    *  dồn, lib/reseller-pricing). */
@@ -169,7 +169,7 @@ export async function getOrCreateDiscordUser(discordId: string, discordName: str
 export type DiscordOrderBundle = {
   order: any;
   pp: any;
-  payData: any; // providerData của phiên: SePay { bankName, accountNumber, holder, content, qr, vndAmount } | BNT Pay { paymentAddress, cryptoAmount, checkoutUrl, network }
+  payData: any; // providerData của phiên: SePay { bankName, accountNumber, holder, content, qr, vndAmount } | Boltcoin { paymentAddress, cryptoAmount, checkoutUrl, network }
   share: number;
 };
 
@@ -183,8 +183,8 @@ export async function createDiscordOrder(input: {
   variantId: number;
   qty: number;
   method: DirectMethodId;
-  /** Mạng USDT khách chọn (phiên BNT Pay) — trống = mặc định. */
-  bntpayNetwork?: string | null;
+  /** Mạng USDT khách chọn (phiên Boltcoin) — trống = mặc định. */
+  boltcoinNetwork?: string | null;
   custom?: Record<string, unknown> | null;
 }): Promise<DiscordOrderBundle> {
   const variant = await prisma.premiumVariant.findUnique({
@@ -225,7 +225,7 @@ export async function createDiscordOrder(input: {
   let heldFlashSaleId = await holdFlashUnitForNewOrder(flashDeal, variant.product.id);
   let pp: Awaited<ReturnType<typeof createPurchasePayment>>;
   try {
-    pp = (await createPurchasePayment({ userId: user.id, method: input.method, lines, promoCode: "", gateway: "discord", bntpayNetwork: input.bntpayNetwork }))!;
+    pp = (await createPurchasePayment({ userId: user.id, method: input.method, lines, promoCode: "", gateway: "discord", boltcoinNetwork: input.boltcoinNetwork }))!;
   } catch (e) {
     if (heldFlashSaleId) await releaseFlashQuota(heldFlashSaleId, variant.product.id);
     throw e;
@@ -440,7 +440,7 @@ export const createDiscordWalletOrder = createDiscordPendingOrder;
  *  lượng/trường tuỳ chỉnh của phiên cũ): huỷ phiên PENDING cũ, tạo
  *  phiên mới với cổng + mã chỉ định, cập nhật đơn trỏ sang phiên mới
  *  với tổng tính lại từ giá gốc. Dùng cho áp mã giảm giá VÀ đổi cổng. */
-export async function reissueDiscordSession(order: any, opts: { method: DirectMethodId; promoCode: string; bntpayNetwork?: string | null }): Promise<DiscordOrderBundle & { discount: number }> {
+export async function reissueDiscordSession(order: any, opts: { method: DirectMethodId; promoCode: string; boltcoinNetwork?: string | null }): Promise<DiscordOrderBundle & { discount: number }> {
   const prevSnap = order.purchasePaymentId
     ? await prisma.purchasePayment.findUnique({ where: { id: order.purchasePaymentId }, select: { snapshot: true } })
     : null;
@@ -452,7 +452,7 @@ export async function reissueDiscordSession(order: any, opts: { method: DirectMe
   if (order.purchasePaymentId) {
     await prisma.purchasePayment.updateMany({ where: { id: order.purchasePaymentId, status: "PENDING" }, data: { status: "CANCELED" } });
   }
-  const pp = (await createPurchasePayment({ userId: order.userId, method: opts.method, lines, promoCode: opts.promoCode, gateway: "discord", bntpayNetwork: opts.bntpayNetwork }))!;
+  const pp = (await createPurchasePayment({ userId: order.userId, method: opts.method, lines, promoCode: opts.promoCode, gateway: "discord", boltcoinNetwork: opts.boltcoinNetwork }))!;
   const freshTotal = pp.amount;
   const promoDiscount = Math.max(0, base.total - promoOnly.total);
   const updated = await prisma.premiumOrder.update({

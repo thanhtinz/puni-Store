@@ -2,7 +2,7 @@ import "./test-bootstrap";
 /**
  * Test MCP server cho khách (/api/mcp) — cần server chạy ở :3000.
  * Phủ: initialize, tools/list, search_products, get_product, get_balance,
- * create_deposit (USDT qua mock BNT Pay + SePay trả thông tin chuyển khoản),
+ * create_deposit (USDT qua mock Boltcoin + SePay trả thông tin chuyển khoản),
  * get_deposit (hỏi cổng -> APPROVED cộng ví), create_order (trừ ví thật qua
  * createPremiumOrder), get_order, list_orders
  * + các chốt chặn: thiếu key 401, key sai 401, tool lạ -32602, GET 405,
@@ -168,20 +168,20 @@ async function main() {
       const j: any = await res.json().catch(() => null);
       ok(res.status === 200 && (j?.result?.tools || []).length === 12, "POST ?key= (dán link) → tools/list chạy");
     }
-    // NẠP TIỀN qua MCP: USDT (mock BNT Pay) + SePay (thông tin chuyển khoản)
+    // NẠP TIỀN qua MCP: USDT (mock Boltcoin) + SePay (thông tin chuyển khoản)
     {
       const { spawn } = await import("node:child_process");
       const { setSetting } = await import("../src/lib/settings");
-      const depKeys = ["bntpay_enabled", "bntpay_api_key", "bntpay_webhook_secret", "bntpay_api_url", "sepay_enabled", "sepay_usd_vnd_rate", "fx_manual_usd", "usd_rate", "sepay_secret", "deposit_bonus_tiers", "deposit_min"];
+      const depKeys = ["boltcoin_enabled", "boltcoin_api_key", "boltcoin_webhook_secret", "boltcoin_api_url", "sepay_enabled", "sepay_usd_vnd_rate", "fx_manual_usd", "usd_rate", "sepay_secret", "deposit_bonus_tiers", "deposit_min"];
       const savedS: Record<string, string | null> = {};
       for (const k of depKeys) { const row = await prisma.setting.findUnique({ where: { key: k } }); savedS[k] = row ? row.value : null; }
-      const mock = spawn("node", ["scripts/mock-bntpay.mjs"], { stdio: "ignore" });
+      const mock = spawn("node", ["scripts/mock-boltcoin.mjs"], { stdio: "ignore" });
       const bank = await prisma.bankAccount.create({ data: { bankName: "Vietcombank", accountNumber: "0123456789", holder: "BNT SHOP", active: true, sort: 0 } });
       try {
         await new Promise((r) => setTimeout(r, 600));
         await setSetting("deposit_min", "500"); // chốt tối thiểu 500đ cho hermetic
         // (a) USDT chưa cấu hình -> lỗi khả dụng; SePay GĐ3 KHÔNG cần tỉ giá nữa -> tạo lệnh được kể cả khi fx trống
-        await setSetting("bntpay_api_key", "");
+        await setSetting("boltcoin_api_key", "");
         r = await call(apiKey, "create_deposit", { amount_vnd: 257390 });
         ok(r.json?.result?.isError === true, "create_deposit USDT chưa cấu hình -> toolError");
         await setSetting("sepay_enabled", "1"); await setSetting("sepay_secret", "sepay_test_secret_mcp"); await setSetting("fx_manual_usd", "");
@@ -205,8 +205,8 @@ async function main() {
         ok(whj?.matched === true && gdS?.status === "APPROVED" && gdS?.credited === true && balSepay1 - balSepay0 === 257390, `webhook khớp lệnh MCP -> APPROVED + ví +257.390đ (delta=${balSepay1 - balSepay0})`);
         ok(gdS?.amount_vnd === 257390 && gdS?.account_number === "0123456789" && String(gdS?.qr_image_url || "").includes("amount=257390"), "get_deposit SePay: trả lại đủ số VNĐ + ngân hàng + QR của lệnh");
         // (c) USDT qua mock: tạo phiên -> PENDING; cổng CONFIRMED -> get_deposit APPROVED + ví +257.390đ
-        await setSetting("bntpay_enabled", "1"); await setSetting("bntpay_api_key", "BntPay_test_key");
-        await setSetting("bntpay_webhook_secret", "BntPaywhsec_test"); await setSetting("bntpay_api_url", "http://127.0.0.1:3997");
+        await setSetting("boltcoin_enabled", "1"); await setSetting("boltcoin_api_key", "Boltcoin_test_key");
+        await setSetting("boltcoin_webhook_secret", "Boltcoinwhsec_test"); await setSetting("boltcoin_api_url", "http://127.0.0.1:3997");
         const bal0 = (await prisma.user.findUnique({ where: { id: user.id }, select: { balance: true } }))!.balance;
         r = await call(apiKey, "create_deposit", { amount_vnd: 257390 });
         const dd = toolJson(r);

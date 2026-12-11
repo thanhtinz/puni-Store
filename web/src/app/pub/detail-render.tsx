@@ -264,18 +264,18 @@ export async function resolveSlug(slug: string): Promise<Resolved | null> {
  *  khoá/mở cổng khớp hệt trong shop. Lỗi -> mọi cổng đóng. */
 async function pubPayCfg(): Promise<PayCfg> {
   try {
-    const { getPuniPayConfig, puniSepayReady, puniBntpayReady } = await import("@/lib/puni-store-db");
+    const { getPuniPayConfig, puniSepayReady, puniBoltcoinReady } = await import("@/lib/puni-store-db");
     const cfg = await getPuniPayConfig();
     const pmgCfg = await (await import("@/lib/paymegate")).getPaymegateConfig().catch(() => null);
     return {
       sepayReady: puniSepayReady(cfg),
-      bntpayReady: puniBntpayReady(cfg),
+      boltcoinReady: puniBoltcoinReady(cfg),
       paymegateReady: !!pmgCfg?.configured,
-      bntpayNetworks: cfg.bntpay.networks,
+      boltcoinNetworks: cfg.boltcoin.networks,
       sessionMinutes: cfg.sessionMinutes,
     };
   } catch {
-    return { sepayReady: false, bntpayReady: false, paymegateReady: false, bntpayNetworks: [], sessionMinutes: 15 };
+    return { sepayReady: false, boltcoinReady: false, paymegateReady: false, boltcoinNetworks: [], sessionMinutes: 15 };
   }
 }
 

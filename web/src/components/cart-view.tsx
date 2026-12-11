@@ -215,7 +215,7 @@ export function CartView({ loggedIn, balance, flash, directMethods = [], initial
     return () => clearInterval(iv);
   }, [step, purchase?.code, purchase?.expiresAt]);
 
-  // Quay về từ cổng (BNT Pay cùng tab): khôi phục theo mã phiên trên URL
+  // Quay về từ cổng (Boltcoin cùng tab): khôi phục theo mã phiên trên URL
   useEffect(() => {
     if (!initialPurchase || restoredRef.current) return;
     restoredRef.current = true;
@@ -354,7 +354,7 @@ export function CartView({ loggedIn, balance, flash, directMethods = [], initial
             </div>
           )}
 
-          {purchase.method === "BNTPAY" && (
+          {purchase.method === "BOLTCOIN" && (
             <div className="mt-4 space-y-3">
               <div className="space-y-1.5 rounded-xl border border-slate-200 px-4 py-3.5 text-[15px]">
                 <div className="flex justify-between gap-3"><span className="text-slate-500">{t("Mạng")}</span><b className="text-slate-900">{d.network || ""}</b></div>

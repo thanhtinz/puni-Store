@@ -8,7 +8,7 @@ import { MINIAPP_CARD } from "./activity-app";
  * render mục này khi door="web"; API shop còn chặn fail-closed
  * theo via="web" phía server). Tín lệnh 2026-12-01: trên web,
  * khách MUA TRỰC TIẾP + THANH TOÁN TRỰC TIẾP TỪNG ĐƠN qua cổng
- * duy nhất của bot (SePay chuyển khoản / BNT Pay USDT) — KHÔNG
+ * duy nhất của bot (SePay chuyển khoản / Boltcoin USDT) — KHÔNG
  * ví, KHÔNG số dư. Đơn tạo ra là đơn THẬT trong hệ đơn của bot
  * (DB puni_store) nên hiện ở tab Đơn hàng + mọi bề mặt bot/
  * staff/admin; bot giao hàng khi cổng xác nhận tiền như đơn bot
@@ -38,13 +38,13 @@ const vCap = (v: Variant): number =>
 type Product = { id: string; name: string; description: string | null; categoryName: string | null; variants: Variant[] };
 type Catalog = {
   products: Product[];
-  pay: { sepayReady: boolean; bntpayReady: boolean; paymegateReady?: boolean; bntpayNetworks: string[]; sessionMinutes: number };
+  pay: { sepayReady: boolean; boltcoinReady: boolean; paymegateReady?: boolean; boltcoinNetworks: string[]; sessionMinutes: number };
 };
 type PayInfo = {
   orderCode: string; status: string; payMethod: string | null;
   totalVnd: string; discountVnd: string; payableVnd: string; expiresAt: string | null;
   sepay: { bankCode: string; bankAccount: string; bankHolder: string; content: string; qrUrl: string | null } | null;
-  bntpay: { checkoutUrl: string | null; paymentAddress: string | null; cryptoAmount: string | null; network: string | null; qrPayload: string | null } | null;
+  boltcoin: { checkoutUrl: string | null; paymentAddress: string | null; cryptoAmount: string | null; network: string | null; qrPayload: string | null } | null;
   paymegate: { checkoutUrl: string | null; currency: string; amount: string } | null;
 };
 
@@ -64,7 +64,7 @@ export default function WebShopView({ api }: { api: Api }) {
   const [variantId, setVariantId] = useState("");
   const [qty, setQty] = useState(1);
   const [coupon, setCoupon] = useState("");
-  const [method, setMethod] = useState<"SEPAY" | "BNTPAY" | "PAYMEGATE">("SEPAY");
+  const [method, setMethod] = useState<"SEPAY" | "BOLTCOIN" | "PAYMEGATE">("SEPAY");
   const [network, setNetwork] = useState("");
   const [buying, setBuying] = useState(false);
   const [buyErr, setBuyErr] = useState("");
@@ -82,9 +82,9 @@ export default function WebShopView({ api }: { api: Api }) {
           setProductId(first.id);
           setVariantId(first.variants[0]?.id || "");
         }
-        if (!d.pay.sepayReady && d.pay.bntpayReady) setMethod("BNTPAY");
-        else if (!d.pay.sepayReady && !d.pay.bntpayReady && d.pay.paymegateReady) setMethod("PAYMEGATE");
-        if (d.pay.bntpayNetworks?.length) setNetwork(d.pay.bntpayNetworks[0]);
+        if (!d.pay.sepayReady && d.pay.boltcoinReady) setMethod("BOLTCOIN");
+        else if (!d.pay.sepayReady && !d.pay.boltcoinReady && d.pay.paymegateReady) setMethod("PAYMEGATE");
+        if (d.pay.boltcoinNetworks?.length) setNetwork(d.pay.boltcoinNetworks[0]);
       })
       .catch((e: any) => { if (alive) setLoadErr(String(e?.message || "Không tải được danh sách sản phẩm.")); });
     return () => { alive = false; };
@@ -107,7 +107,7 @@ export default function WebShopView({ api }: { api: Api }) {
   const total = variant ? Number(variant.priceVnd) * qty : 0;
   // Shop chỉ "tạm đóng" khi MỌI cổng đều chưa sẵn sàng — gồm cả
   // PayMeGate (cổng thẻ/crypto của web) trong phép tính này.
-  const noGateway = catalog && !catalog.pay.sepayReady && !catalog.pay.bntpayReady && !catalog.pay.paymegateReady;
+  const noGateway = catalog && !catalog.pay.sepayReady && !catalog.pay.boltcoinReady && !catalog.pay.paymegateReady;
 
   async function buy() {
     if (!variant || buying) return;
@@ -121,7 +121,7 @@ export default function WebShopView({ api }: { api: Api }) {
           quantity: qty,
           couponCode: coupon.trim() || undefined,
           payMethod: method,
-          network: method === "BNTPAY" ? network || undefined : undefined,
+          network: method === "BOLTCOIN" ? network || undefined : undefined,
         }),
       });
       setPay(d.order as PayInfo);
@@ -187,15 +187,15 @@ export default function WebShopView({ api }: { api: Api }) {
                   <p className="text-[12px] leading-5 text-slate-500">Chuyển ĐÚNG số tiền và nội dung ở trên — hệ thống xác nhận tiền tự động, trang này tự cập nhật khi tiền về.</p>
                 </div>
               )}
-              {pay.bntpay && (
+              {pay.boltcoin && (
                 <div className="mt-4 space-y-3">
                   <div className="grid grid-cols-2 gap-3">
-                    <Field label="Số USDT phải chuyển">{pay.bntpay.cryptoAmount ? `${pay.bntpay.cryptoAmount} USDT` : "—"}</Field>
-                    <Field label="Mạng">{pay.bntpay.network || "—"}</Field>
+                    <Field label="Số USDT phải chuyển">{pay.boltcoin.cryptoAmount ? `${pay.boltcoin.cryptoAmount} USDT` : "—"}</Field>
+                    <Field label="Mạng">{pay.boltcoin.network || "—"}</Field>
                   </div>
-                  {pay.bntpay.paymentAddress && <Field label="Địa chỉ ví">{pay.bntpay.paymentAddress}</Field>}
-                  {pay.bntpay.checkoutUrl && (
-                    <a href={pay.bntpay.checkoutUrl} target="_blank" rel="noreferrer" className="inline-block rounded-xl px-4 py-2.5 text-sm font-bold text-white" style={{ background: BRAND, color: "#fff" }}>
+                  {pay.boltcoin.paymentAddress && <Field label="Địa chỉ ví">{pay.boltcoin.paymentAddress}</Field>}
+                  {pay.boltcoin.checkoutUrl && (
+                    <a href={pay.boltcoin.checkoutUrl} target="_blank" rel="noreferrer" className="inline-block rounded-xl px-4 py-2.5 text-sm font-bold text-white" style={{ background: BRAND, color: "#fff" }}>
                       Mở trang thanh toán USDT
                     </a>
                   )}
@@ -312,10 +312,10 @@ export default function WebShopView({ api }: { api: Api }) {
                 QR thanh toán
               </button>
               <button
-                disabled={!catalog.pay.bntpayReady}
-                onClick={() => setMethod("BNTPAY")}
+                disabled={!catalog.pay.boltcoinReady}
+                onClick={() => setMethod("BOLTCOIN")}
                 className="flex-1 rounded-xl px-3 py-2.5 text-sm font-bold ring-1 disabled:opacity-40"
-                style={{ background: method === "BNTPAY" ? BRAND : "#fff", color: method === "BNTPAY" ? "#fff" : INK, ["--tw-ring-color" as string]: method === "BNTPAY" ? BRAND : "#E7ECF3" }}
+                style={{ background: method === "BOLTCOIN" ? BRAND : "#fff", color: method === "BOLTCOIN" ? "#fff" : INK, ["--tw-ring-color" as string]: method === "BOLTCOIN" ? BRAND : "#E7ECF3" }}
               >
                 Crypto (USDT)
               </button>
@@ -329,9 +329,9 @@ export default function WebShopView({ api }: { api: Api }) {
                 </button>
               )}
             </div>
-            {method === "BNTPAY" && catalog.pay.bntpayNetworks.length > 1 && (
+            {method === "BOLTCOIN" && catalog.pay.boltcoinNetworks.length > 1 && (
               <div className="mt-2 flex flex-wrap gap-2">
-                {catalog.pay.bntpayNetworks.map((n) => (
+                {catalog.pay.boltcoinNetworks.map((n) => (
                   <button
                     key={n}
                     onClick={() => setNetwork(n)}

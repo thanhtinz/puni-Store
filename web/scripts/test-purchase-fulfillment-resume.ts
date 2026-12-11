@@ -121,7 +121,7 @@ async function main() {
       seq++;
       const pp0 = await prisma.purchasePayment.create({
         data: {
-          code: "TMP", userId: demo.id, method: "BNTPAY", amount: price, status: "PENDING",
+          code: "TMP", userId: demo.id, method: "BOLTCOIN", amount: price, status: "PENDING",
           snapshot: JSON.stringify({ lines: [{ variantId, qty: 1, custom: {}, buyerInfo: demo.email, share: price }], promo: null }),
           expiresAt: new Date(Date.now() + 30 * 60000),
         },

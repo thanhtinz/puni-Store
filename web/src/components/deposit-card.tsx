@@ -2,20 +2,20 @@
 import { useEffect, useState } from "react";
 import { CopyBtn } from "@/components/client";
 import { I } from "@/components/ui";
-import { createBntPayDepositAction } from "@/app/actions/user";
+import { createBoltcoinDepositAction } from "@/app/actions/user";
 import { useLang } from "@/components/lang";
 
 /** Thẻ Nạp tiền hợp nhất: chọn 1 phương thức — QR ngân hàng VNĐ qua SePay
  *  (GĐ3 — lệnh Tín 2026-11-28: tiền lõi là VNĐ nguyên, khách nhập thẳng
- *  số VNĐ muốn nạp; webhook cộng đúng số VNĐ của lệnh) / USDT qua BNT Pay
+ *  số VNĐ muốn nạp; webhook cộng đúng số VNĐ của lệnh) / USDT qua Boltcoin
  *  (khách nhập VNĐ, quy đổi sang USDT CHỈ tại cổng theo tỉ giá USDT).
  *  Bố cục 2 THẺ TÁCH HẲN (lệnh Tín 2026-11-10): thẻ trái = lưới phương thức
  *  + form của phương thức đang chọn, thẻ phải = panel của phương thức đó.
  *  Riêng QR ngân hàng là luồng 2 BƯỚC: nhập số tiền + bấm "Nạp tiền" ở thẻ
  *  trái thì panel QR (kèm đúng số VNĐ phải chuyển) mới hiện ở thẻ phải. */
 type BankInfo = { name: string; account: string; holder: string; qr: string; content: string; min: number };
-type BntPayPending = { code: string; checkoutUrl: string | null; paymentAddress: string | null; cryptoAmount: string | null; network: string; expiresAt: string | null; status: string };
-type UsdtInfo = { minUsd: number; rate: number; defaultNetwork: string; networks: string[]; pending: BntPayPending | null };
+type BoltcoinPending = { code: string; checkoutUrl: string | null; paymentAddress: string | null; cryptoAmount: string | null; network: string; expiresAt: string | null; status: string };
+type UsdtInfo = { minUsd: number; rate: number; defaultNetwork: string; networks: string[]; pending: BoltcoinPending | null };
 type MethodKey = "sepay" | "usdt";
 type BonusTier = { from: number; percent: number };
 
@@ -50,7 +50,7 @@ export function DepositCard({ bank, banks, usdt, tiers }: { bank?: BankInfo | nu
   const curBank: BankInfo | null = bankList[Math.min(bankIdx, Math.max(0, bankList.length - 1))] || null;
   const methods: { key: MethodKey; brand: React.ReactNode; desc: string }[] = [
     ...(curBank ? [{ key: "sepay" as const, brand: <span className="text-slate-800">{t("QR ngân hàng")}</span>, desc: t("Ngân hàng · cộng tự động") }] : []),
-    ...(usdt ? [{ key: "usdt" as const, brand: <span className="text-slate-800">USDT (BNT Pay)</span>, desc: t("Stablecoin · cộng tự động") }] : []),
+    ...(usdt ? [{ key: "usdt" as const, brand: <span className="text-slate-800">Crypto (USDT)</span>, desc: t("Stablecoin · cộng tự động") }] : []),
   ];
   const [method, setMethod] = useState<MethodKey>(methods[0]?.key || "sepay");
   const [vndAmt, setVndAmt] = useState("260000");
@@ -166,7 +166,7 @@ export function DepositCard({ bank, banks, usdt, tiers }: { bank?: BankInfo | nu
             </div>
           )}
           {isUsdt && usdt && !usdt.pending && (
-            <form action={createBntPayDepositAction} className="mt-5 border-t border-dashed pt-5">
+            <form action={createBoltcoinDepositAction} className="mt-5 border-t border-dashed pt-5">
               <div>
                 <label className="lbl">{t("Số tiền nạp (VNĐ)")}</label>
                 <input className="inp" name="vnd" type="number" min={0} step="1000" required value={vndAmt} onChange={(e) => setVndAmt(e.target.value)} />
@@ -252,9 +252,9 @@ export function DepositCard({ bank, banks, usdt, tiers }: { bank?: BankInfo | nu
           )}
           {isUsdt && usdt && (
             usdt.pending ? (
-              <BntPayPendingPanel p={usdt.pending} />
+              <BoltcoinPendingPanel p={usdt.pending} />
             ) : (
-              <p className="text-sm leading-relaxed text-slate-500">{t("Nhập số VNĐ muốn nạp — hệ thống quy đổi sang USDT tại cổng BNT Pay theo tỉ giá USDT hiện tại, tiền cộng tự động khi giao dịch được xác nhận.")}{t(" · Tối thiểu ")}{usdt.minUsd} USDT.</p>
+              <p className="text-sm leading-relaxed text-slate-500">{t("Nhập số VNĐ muốn nạp — hệ thống quy đổi sang USDT theo tỉ giá USDT hiện tại, tiền cộng tự động khi giao dịch được xác nhận.")}{t(" · Tối thiểu ")}{usdt.minUsd} USDT.</p>
             )
           )}
         </div>
@@ -286,9 +286,9 @@ function Row({ k, v, copy, strong, mono }: { k: string; v: string; copy?: boolea
   );
 }
 
-/** Phiên nạp USDT đang chờ: nút mở trang thanh toán BNT Pay, địa chỉ + số lượng
+/** Phiên nạp USDT đang chờ: nút mở trang thanh toán Boltcoin, địa chỉ + số lượng
  *  chính xác cho chuyển tay, đếm ngược hết hạn và tự hỏi trạng thái mỗi 10 giây. */
-function BntPayPendingPanel({ p }: { p: BntPayPending }) {
+function BoltcoinPendingPanel({ p }: { p: BoltcoinPending }) {
   const { t } = useLang();
   const [remain, setRemain] = useState("");
   const [done, setDone] = useState(false);
@@ -308,7 +308,7 @@ function BntPayPendingPanel({ p }: { p: BntPayPending }) {
     if (done) return;
     const iv = setInterval(async () => {
       try {
-        const r = await fetch(`/api/deposits/bntpay-status?code=${encodeURIComponent(p.code)}`);
+        const r = await fetch(`/api/deposits/boltcoin-status?code=${encodeURIComponent(p.code)}`);
         const j = await r.json();
         if (j.status === "APPROVED") { setDone(true); setTimeout(() => window.location.reload(), 1500); }
       } catch { /* thử lại ở chu kỳ sau */ }
@@ -324,7 +324,7 @@ function BntPayPendingPanel({ p }: { p: BntPayPending }) {
         {remain && !done && <span className="text-sm font-semibold text-slate-500">{t("Hết hạn sau")} {remain}</span>}
       </div>
       {p.checkoutUrl && !done && (
-        <a href={p.checkoutUrl} target="_blank" rel="noreferrer" className="btn-primary mb-4 inline-block">{t("Mở trang thanh toán BNT Pay")}</a>
+        <a href={p.checkoutUrl} target="_blank" rel="noreferrer" className="btn-primary mb-4 inline-block">{t("Mở trang thanh toán Crypto")}</a>
       )}
       <dl className="space-y-3 text-sm max-w-xl">
         <Row k={t("Mạng")} v={p.network} />

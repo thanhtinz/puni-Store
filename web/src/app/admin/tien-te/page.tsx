@@ -46,7 +46,7 @@ export default async function AdminRatesPage({ searchParams: searchParamsPromise
             const eff = effectiveFxRate(s, code);
             const autoAt = s[`fx_auto_at_${code.toLowerCase()}`];
             const stored = s[`fx_manual_${code.toLowerCase()}`];
-            const note = code === "USD" ? L("Nạp SePay · hiển thị") : L("Nạp BNT Pay");
+            const note = code === "USD" ? L("Nạp SePay · hiển thị") : L("Nạp Boltcoin");
             return (
               <div key={code} className="grid gap-3 border-b border-slate-100 py-3 md:grid-cols-[110px_1fr_1fr_90px_1fr] md:items-center">
                 <div>

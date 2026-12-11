@@ -78,7 +78,7 @@ function renderedTotal(m: { unitVnd: number; discountVnd: number }, qty: number)
 /* ---------- 3) Nhãn phương thức ---------- */
 
 ok("nhãn: SEPAY -> Chuyển khoản", invoiceMethodLabel("SEPAY") === "Chuyển khoản");
-ok("nhãn: BNTPAY -> Crypto (USDT)", invoiceMethodLabel("BNTPAY") === "Crypto (USDT)");
+ok("nhãn: BOLTCOIN -> Crypto (USDT)", invoiceMethodLabel("BOLTCOIN") === "Crypto (USDT)");
 ok("nhãn: chưa chọn cổng -> —", invoiceMethodLabel(null) === "—" && invoiceMethodLabel(undefined) === "—");
 
 /* ---------- 4) Mô hình sửa tin: plan + claim CAS ---------- */

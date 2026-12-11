@@ -167,7 +167,7 @@ export async function createSepayIntent(
   // Bản chụp ngân hàng + QR lưu vào providerData để get_deposit (MCP) dựng
   // lại đúng thông tin thanh toán của lệnh này kể cả khi admin đổi ngân
   // hàng mặc định sau đó. Webhook chỉ đọc sepayIntent + vndAmount + gw.
-  // usdCents để trống: cột đó chỉ còn là dấu vết cổng quốc tế (BNT Pay).
+  // usdCents để trống: cột đó chỉ còn là dấu vết cổng quốc tế (Boltcoin).
   const qr = sepayQrFor(bank, content);
   const dep = await prisma.deposit.create({
     data: {

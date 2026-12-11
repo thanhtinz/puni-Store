@@ -106,7 +106,7 @@ for t in \
   test-refund-ledger \
   test-admin-order-cas \
   test-stock-import-dedupe \
-  test-bntpay \
+  test-boltcoin \
   test-discord-shop \
   test-discord-pay-choice \
   test-discord-direct-pay \

@@ -1,6 +1,6 @@
 import { requireDashSession } from "@/lib/discord-dash";
 import {
-  getPuniPayConfig, puniStoreConfigured, PUNI_BNTPAY_NETWORKS, type PuniPayConfig,
+  getPuniPayConfig, puniStoreConfigured, PUNI_BOLTCOIN_NETWORKS, type PuniPayConfig,
 } from "@/lib/puni-store-db";
 import { getPaymegateConfig } from "@/lib/paymegate";
 import { getLatestDashJob } from "@/lib/dash-jobs";
@@ -27,7 +27,7 @@ function PanelSwitch({ name, defaultChecked }: { name: string; defaultChecked?: 
 }
 
 const SEPAY_WEBHOOK_URL = "https://store.puni.bot/api/puni-store/webhooks/sepay";
-const BNTPAY_WEBHOOK_URL = "https://store.puni.bot/api/puni-store/webhooks/bntpay";
+const BOLTCOIN_WEBHOOK_URL = "https://store.puni.bot/api/puni-store/webhooks/boltcoin";
 const PAYMEGATE_WEBHOOK_URL = "https://punistore.com/api/puni-store/webhooks/paymegate";
 
 const hintCls = "mt-1 text-xs leading-5 text-slate-400";
@@ -35,11 +35,11 @@ const hintCls = "mt-1 text-xs leading-5 text-slate-400";
 /**
  * Cổng thanh toán — MỘT cổng duy nhất của bot Puni Store (Tín chốt
  * 2026-11-30: "Chỉ có 1 cổng thanh toán của bot thôi gồm sepay và
- * bntpay"), gồm HAI nhà cung cấp bật/tắt độc lập:
+ * boltcoin"), gồm HAI nhà cung cấp bật/tắt độc lập:
  *  - SePay: khách chuyển khoản ngân hàng theo mã đơn, tiền về xác
  *    nhận qua webhook SePay (hoặc admin bấm xác nhận trong Mini App).
- *  - BNT Pay: cổng stablecoin tự host của shop — khách trả USDT qua
- *    trang thanh toán BNT Pay, webhook ký HMAC xác nhận về đây.
+ *  - Boltcoin: cổng stablecoin tự host của shop — khách trả USDT qua
+ *    trang thanh toán Boltcoin, webhook ký HMAC xác nhận về đây.
  * Cấu hình lưu vào bảng Setting của DB puni_store qua lib
  * puni-store-db; secret/API key chỉ ghi khi nhập mới, lưu MÃ HOÁ,
  * trang này không bao giờ hiện lại giá trị. Trang nằm ở WEB VẬN HÀNH
@@ -67,7 +67,7 @@ export default async function DashPuniGatewayPage({ searchParams }: { searchPara
     <div>
       <DashHead
         title="Cổng thanh toán"
-        desc="Một cổng thanh toán duy nhất của bot bán hàng Puni Store, gồm hai nhà cung cấp: SePay (chuyển khoản ngân hàng) và BNT Pay (Crypto USDT). Bật/tắt và cấu hình từng nhà cung cấp độc lập. Mini App chỉ xem lịch sử thanh toán — cấu hình cổng làm tại trang này."
+        desc="Một cổng thanh toán duy nhất của bot bán hàng Puni Store, gồm hai nhà cung cấp: SePay (chuyển khoản ngân hàng) và Boltcoin (Crypto USDT). Bật/tắt và cấu hình từng nhà cung cấp độc lập. Mini App chỉ xem lịch sử thanh toán — cấu hình cổng làm tại trang này."
       />
       <DashFlash msg={sp.msg} err={sp.err} />
 
@@ -115,7 +115,7 @@ export default async function DashPuniGatewayPage({ searchParams }: { searchPara
               <div>
                 <label className={labelCls}>Thời hạn phiên thanh toán (phút)</label>
                 <input className={inputCls} name="pay_session_minutes" type="number" min={1} max={1440} defaultValue={cfg.sessionMinutes} />
-                <p className={hintCls}>Dùng cho cả hai nhà cung cấp — quá hạn đơn tự huỷ và kho được nhả lại. Với BNT Pay, hạn gửi cho cổng được kẹp trong khung 15–60 phút theo tài liệu của cổng.</p>
+                <p className={hintCls}>Dùng cho cả hai nhà cung cấp — quá hạn đơn tự huỷ và kho được nhả lại. Với Boltcoin, hạn gửi cho cổng được kẹp trong khung 15–60 phút theo tài liệu của cổng.</p>
               </div>
               <div>
                 <label className={labelCls}>Secret webhook SePay (chỉ ghi — để trống nếu giữ nguyên)</label>
@@ -130,68 +130,68 @@ export default async function DashPuniGatewayPage({ searchParams }: { searchPara
             </div>
           </div>
 
-          {/* ─────────────── BNT Pay ─────────────── */}
+          {/* ─────────────── Boltcoin ─────────────── */}
           <div className={cardCls}>
-            <div className="mb-1 text-sm font-bold text-slate-800">BNT Pay — Crypto USDT</div>
+            <div className="mb-1 text-sm font-bold text-slate-800">Boltcoin — Crypto USDT</div>
             <p className="mb-4 text-[13px] leading-6 text-slate-500">
-              Khách trả USDT qua trang thanh toán của BNT Pay (cổng stablecoin tự host của shop). Bot tạo đơn BNT Pay
+              Khách trả USDT qua trang thanh toán của Boltcoin (cổng stablecoin tự host của shop). Bot tạo đơn Boltcoin
               theo mã đơn, khách chuyển ĐÚNG số USDT cổng báo; tiền được xác nhận qua webhook ký HMAC về địa chỉ bên
               dưới — bot chỉ giao hàng sau khi đơn đã thanh toán. Mỗi đơn chỉ chạy trên MỘT mạng: mạng đầu tiên trong
               danh sách đã bật là mạng mặc định.
             </p>
             <label className="mb-4 flex items-center gap-2 text-sm font-medium text-slate-700">
-              <PanelSwitch name="pay_bntpay_enabled" defaultChecked={cfg.bntpay.enabled} />
-              Bật BNT Pay (tắt = khách không thanh toán Crypto được)
+              <PanelSwitch name="pay_boltcoin_enabled" defaultChecked={cfg.boltcoin.enabled} />
+              Bật Boltcoin (tắt = khách không thanh toán Crypto được)
             </label>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div>
-                <label className={labelCls}>URL API BNT Pay</label>
-                <input className={inputCls} name="pay_bntpay_api_url" defaultValue={cfg.bntpay.apiUrl} placeholder="https://bntpays.com" />
-                <p className={hintCls}>Địa chỉ instance BNT Pay của shop. Để trống = dùng mặc định https://bntpays.com.</p>
+                <label className={labelCls}>URL API Boltcoin</label>
+                <input className={inputCls} name="pay_boltcoin_api_url" defaultValue={cfg.boltcoin.apiUrl} placeholder="https://api.boltcoin.co" />
+                <p className={hintCls}>Địa chỉ instance Boltcoin của shop. Để trống = dùng mặc định https://api.boltcoin.co.</p>
               </div>
               <div>
                 <label className={labelCls}>Tỉ giá VNĐ / 1 USDT</label>
                 <input
                   className={inputCls}
-                  name="pay_bntpay_rate_vnd"
+                  name="pay_boltcoin_rate_vnd"
                   inputMode="numeric"
-                  defaultValue={cfg.bntpay.rateVndPerUsdt > 0 ? String(cfg.bntpay.rateVndPerUsdt) : ""}
+                  defaultValue={cfg.boltcoin.rateVndPerUsdt > 0 ? String(cfg.boltcoin.rateVndPerUsdt) : ""}
                   placeholder="Ví dụ: 26000"
                 />
-                <p className={hintCls}>Bot quy đổi tổng đơn VNĐ → USDT theo tỉ giá này khi tạo đơn BNT Pay. Đơn dưới 1 USDT không thanh toán Crypto được (mức tối thiểu của cổng).</p>
+                <p className={hintCls}>Bot quy đổi tổng đơn VNĐ → USDT theo tỉ giá này khi tạo đơn Boltcoin. Đơn dưới 1 USDT không thanh toán Crypto được (mức tối thiểu của cổng).</p>
               </div>
               <div className="md:col-span-2">
                 <span className={labelCls}>Mạng đang bật (chọn nhiều — thứ tự trên là thứ tự ưu tiên)</span>
                 <div className="flex flex-wrap gap-2">
-                  {PUNI_BNTPAY_NETWORKS.map((n) => (
+                  {PUNI_BOLTCOIN_NETWORKS.map((n) => (
                     <label key={n} className="flex items-center gap-1.5 rounded-[8px] border border-[#d5dce8] bg-white px-2.5 py-1.5 text-[13px] font-semibold text-slate-700">
-                      <input type="checkbox" name="pay_bntpay_networks" value={n} defaultChecked={cfg.bntpay.networks.includes(n)} className="h-4 w-4 rounded border-slate-300" />
+                      <input type="checkbox" name="pay_boltcoin_networks" value={n} defaultChecked={cfg.boltcoin.networks.includes(n)} className="h-4 w-4 rounded border-slate-300" />
                       {n}
                     </label>
                   ))}
                 </div>
-                <p className={hintCls}>Đang bật: <strong>{cfg.bntpay.networks.join(", ")}</strong> — mạng mặc định cho đơn mới: <strong>{cfg.bntpay.networks[0]}</strong>.</p>
+                <p className={hintCls}>Đang bật: <strong>{cfg.boltcoin.networks.join(", ")}</strong> — mạng mặc định cho đơn mới: <strong>{cfg.boltcoin.networks[0]}</strong>.</p>
               </div>
               <div>
-                <label className={labelCls}>API Key BNT Pay (chỉ ghi — để trống nếu giữ nguyên)</label>
+                <label className={labelCls}>API Key Boltcoin (chỉ ghi — để trống nếu giữ nguyên)</label>
                 <input
                   className={inputCls}
-                  name="pay_bntpay_api_key"
+                  name="pay_boltcoin_api_key"
                   type="password"
                   autoComplete="new-password"
-                  placeholder={cfg.bntpay.hasApiKey ? "•••••••• (đã cấu hình)" : "Chưa cấu hình"}
+                  placeholder={cfg.boltcoin.hasApiKey ? "•••••••• (đã cấu hình)" : "Chưa cấu hình"}
                 />
               </div>
               <div>
-                <label className={labelCls}>Webhook Secret BNT Pay (chỉ ghi — để trống nếu giữ nguyên)</label>
+                <label className={labelCls}>Webhook Secret Boltcoin (chỉ ghi — để trống nếu giữ nguyên)</label>
                 <input
                   className={inputCls}
-                  name="pay_bntpay_webhook_secret"
+                  name="pay_boltcoin_webhook_secret"
                   type="password"
                   autoComplete="new-password"
-                  placeholder={cfg.bntpay.hasWebhookSecret ? "•••••••• (đã cấu hình)" : "Chưa cấu hình"}
+                  placeholder={cfg.boltcoin.hasWebhookSecret ? "•••••••• (đã cấu hình)" : "Chưa cấu hình"}
                 />
-                <p className={hintCls}>Khoá này vừa ký các lệnh gọi API từ bot, vừa xác thực webhook BNT Pay gửi về.</p>
+                <p className={hintCls}>Khoá này vừa ký các lệnh gọi API từ bot, vừa xác thực webhook Boltcoin gửi về.</p>
               </div>
             </div>
           </div>
@@ -272,11 +272,11 @@ export default async function DashPuniGatewayPage({ searchParams }: { searchPara
           Dán địa chỉ này vào trang cấu hình webhook của SePay, kèm secret ở trên (header Authorization:
           Apikey &lt;secret&gt;).
         </p>
-        <p className="mt-4 text-[13px] leading-6 text-slate-500">BNT Pay:</p>
-        <p className="break-all rounded-lg bg-slate-50 px-3 py-2 font-mono text-[12.5px] text-slate-700">{BNTPAY_WEBHOOK_URL}</p>
+        <p className="mt-4 text-[13px] leading-6 text-slate-500">Boltcoin:</p>
+        <p className="break-all rounded-lg bg-slate-50 px-3 py-2 font-mono text-[12.5px] text-slate-700">{BOLTCOIN_WEBHOOK_URL}</p>
         <p className="mt-2 text-[13px] leading-6 text-slate-500">
-          Địa chỉ này bot tự gửi cho BNT Pay mỗi khi tạo đơn (notifyUrl) — không cần dán tay; chỉ cần API Key +
-          Webhook Secret ở trên khớp với merchant BNT Pay của shop.
+          Địa chỉ này bot tự gửi cho Boltcoin mỗi khi tạo đơn (notifyUrl) — không cần dán tay; chỉ cần API Key +
+          Webhook Secret ở trên khớp với merchant Boltcoin của shop.
         </p>
         <p className="mt-4 text-[13px] leading-6 text-slate-500">PayMeGate (web):</p>
         <p className="break-all rounded-lg bg-slate-50 px-3 py-2 font-mono text-[12.5px] text-slate-700">{PAYMEGATE_WEBHOOK_URL}</p>

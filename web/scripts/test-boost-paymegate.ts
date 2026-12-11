@@ -2,7 +2,7 @@ import "./test-bootstrap";
 /**
  * Kiểm chứng BOOST WEB TRẢ BẰNG PAYMEGATE (sửa lỗi 2026-12-02:
  * shop báo "Cổng thanh toán đang tạm đóng" dù PayMeGate đã cấu
- * hình + bật, vì điều kiện mở cổng chỉ tính SePay + BNT Pay và
+ * hình + bật, vì điều kiện mở cổng chỉ tính SePay + Boltcoin và
  * đường boost chưa hề hỗ trợ method PAYMEGATE).
  *
  * CÁCH LY TUYỆT ĐỐI: DB TEST (bootstrap chặn production). API
@@ -124,7 +124,7 @@ async function main() {
     check("tạo đơn boost PMG được", boost.isPuniBoostCode(created.orderCode), created.orderCode);
     check("kết quả trả khối paymegate (USD 10.00)", created.paymegate?.currency === "USD" && created.paymegate?.amount === "10.00"
       && created.paymegate?.checkoutUrl === PMG_CHECKOUT, JSON.stringify(created.paymegate));
-    check("sepay/bntpay null cho đơn PMG", created.sepay === null && created.bntpay === null);
+    check("sepay/boltcoin null cho đơn PMG", created.sepay === null && created.boltcoin === null);
     check("PMG API được gọi đúng 1 lần với externalId = mã đơn", pmgCalls.length === 1 && pmgCalls[0].body.externalId === created.orderCode,
       JSON.stringify(pmgCalls[0]?.body ?? null));
     const row = await prisma.puniBoostOrder.findUnique({ where: { code: created.orderCode } });

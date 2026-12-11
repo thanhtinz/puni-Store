@@ -4,7 +4,7 @@ import { requireAdminPage } from "@/lib/auth";
 import { getSettings, siteUrlFromSettings } from "@/lib/settings";
 import { PageHead, Flash, Badge } from "@/components/ui";
 import { CopyBtn } from "@/components/client";
-import { adminSaveMethodsAction, adminBntPayPingAction } from "@/app/actions/admin";
+import { adminSaveMethodsAction, adminBoltcoinPingAction } from "@/app/actions/admin";
 import { getServerI18n } from "@/lib/lang-server";
 import { AdminFamilyTabs } from "@/components/admin-tabs";
 import { BonusTiersEditor } from "@/components/settings-editors";
@@ -67,8 +67,8 @@ function PurposeTicks({ walletKey, walletOn, directKey, directOn, walletDesc, di
 
 /** Cấu hình nạp tiền: SePay (QR ngân hàng VNĐ — tiền lõi là VNĐ nguyên
  *  từ GĐ3, khách chuyển đúng số VNĐ của lệnh) + USDT
- *  qua BNT Pay (API tương thích BntPay; URL gốc đặt ở tab BNT Pay — đã
- *  trỏ https://bntpays.com theo lệnh Tín 2026-11-14). Trang CHIA TAB theo
+ *  qua Boltcoin (API tương thích Boltcoin; URL gốc đặt ở tab Boltcoin — đã
+ *  trỏ https://api.boltcoin.co theo lệnh Tín 2026-11-14). Trang CHIA TAB theo
  *  từng phần (lệnh Tín 2026-11-14: trang dài chia tab cho gọn). */
 export default async function AdminMethodConfig( { searchParams: searchParamsPromise }: { searchParams: Promise<{ msg?: string; err?: string; tab?: string }> }) {
   const searchParams = await searchParamsPromise;
@@ -88,7 +88,7 @@ export default async function AdminMethodConfig( { searchParams: searchParamsPro
   // URL webhook trên miền gốc (toàn bộ subdomain đã bỏ 2026-11-21).
   const whBase = base;
   const back = "/admin/cau-hinh-nap-tien";
-  const TAB_IDS = ["sepay", "bntpay", "policy"] as const;
+  const TAB_IDS = ["sepay", "boltcoin", "policy"] as const;
   const activeTab = (TAB_IDS as readonly string[]).includes(searchParams.tab || "") ? (searchParams.tab as string) : "sepay";
   const backT = (t: string) => `${back}?tab=${t}`;
   return (
@@ -155,33 +155,33 @@ export default async function AdminMethodConfig( { searchParams: searchParamsPro
           <div><button className="btn-primary !py-2.5">{L("Lưu SePay")}</button></div>
         </form>
           ) },
-          { id: "bntpay", label: "BNT Pay (USDT)", content: (
+          { id: "boltcoin", label: "Boltcoin (USDT)", content: (
 <form action={adminSaveMethodsAction} className="card space-y-4 p-6">
-          <input type="hidden" name="back" value={backT("bntpay")} />
+          <input type="hidden" name="back" value={backT("boltcoin")} />
           <div className="flex items-center justify-between">
-            <div className="font-bold text-slate-900">USDT qua BNT Pay</div>
-            {s.bntpay_enabled === "1" ? <Badge cls="bg-emerald-100 text-emerald-800">{L("Đang bật")}</Badge> : <Badge cls="bg-slate-100 text-slate-500">{L("Đang tắt")}</Badge>}
+            <div className="font-bold text-slate-900">USDT qua Boltcoin</div>
+            {s.boltcoin_enabled === "1" ? <Badge cls="bg-emerald-100 text-emerald-800">{L("Đang bật")}</Badge> : <Badge cls="bg-slate-100 text-slate-500">{L("Đang tắt")}</Badge>}
           </div>
-          <div><label className="lbl">{L("API key (BNT Pay)")}</label><input className="inp" type="password" name="bntpay_api_key" placeholder={s.bntpay_api_key ? "•••••••• (đã đặt — nhập để thay)" : "Dán API key từ BNT Pay"} autoComplete="off" /></div>
+          <div><label className="lbl">{L("API key (Boltcoin)")}</label><input className="inp" type="password" name="boltcoin_api_key" placeholder={s.boltcoin_api_key ? "•••••••• (đã đặt — nhập để thay)" : "Dán API key từ Boltcoin"} autoComplete="off" /></div>
           <div>
-            <label className="lbl">{L("URL API cổng (BNT Pay)")}</label>
-            <input className="inp font-mono !text-xs" name="bntpay_api_url" defaultValue={s.bntpay_api_url} placeholder="https://bntpays.com" />
-            <p className="mt-1 text-xs text-slate-400">{L("Gốc API của cổng thanh toán BNT Pay.")}</p>
+            <label className="lbl">{L("URL API cổng (Boltcoin)")}</label>
+            <input className="inp font-mono !text-xs" name="boltcoin_api_url" defaultValue={s.boltcoin_api_url} placeholder="https://api.boltcoin.co" />
+            <p className="mt-1 text-xs text-slate-400">{L("Gốc API của cổng thanh toán Boltcoin.")}</p>
           </div>
-          <div><label className="lbl">{L("Webhook secret (khoá ký HMAC)")}</label><input className="inp" type="password" name="bntpay_webhook_secret" placeholder={s.bntpay_webhook_secret ? "•••••••• (đã đặt — nhập để thay)" : "whsec_..."} autoComplete="off" /></div>
+          <div><label className="lbl">{L("Webhook secret (khoá ký HMAC)")}</label><input className="inp" type="password" name="boltcoin_webhook_secret" placeholder={s.boltcoin_webhook_secret ? "•••••••• (đã đặt — nhập để thay)" : "whsec_..."} autoComplete="off" /></div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="lbl">{L("Mạng mặc định")}</label>
-              <select className="inp" name="bntpay_default_network" defaultValue={s.bntpay_default_network || "TRON"}>
+              <select className="inp" name="boltcoin_default_network" defaultValue={s.boltcoin_default_network || "TRON"}>
                 {["TRON", "BSC", "ETHEREUM", "POLYGON", "SOLANA", "BASE"].map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
             </div>
-            <div><label className="lbl">{L("Phiên hết hạn sau (phút)")}</label><input className="inp" name="bntpay_expires_minutes" type="number" min={15} max={60} defaultValue={s.bntpay_expires_minutes || "30"} /><p className="mt-1 text-xs text-slate-400">{L("Theo chuẩn cổng: expiredMinutes chỉ nhận 15–60 phút.")}</p></div>
+            <div><label className="lbl">{L("Phiên hết hạn sau (phút)")}</label><input className="inp" name="boltcoin_expires_minutes" type="number" min={15} max={60} defaultValue={s.boltcoin_expires_minutes || "30"} /><p className="mt-1 text-xs text-slate-400">{L("Theo chuẩn cổng: expiredMinutes chỉ nhận 15–60 phút.")}</p></div>
             <div><label className="lbl">{L("Số USDT tối thiểu mỗi lần nạp")}</label><input className="inp" name="usdt_min" type="number" min={0} step="0.1" defaultValue={s.usdt_min} /></div>
           </div>
           <div>
             <label className="lbl">{L("Các mạng cho phép nạp")}</label>
-            <input type="hidden" name="bntpay_networks_present" value="1" />
+            <input type="hidden" name="boltcoin_networks_present" value="1" />
             <div className="flex flex-wrap gap-2">
               {([
                 { code: "TRON", name: "Tron" },
@@ -191,10 +191,10 @@ export default async function AdminMethodConfig( { searchParams: searchParamsPro
                 { code: "BASE", name: "Base" },
                 { code: "SOLANA", name: "Solana" },
               ] as const).map((n) => {
-                const selected = String(s.bntpay_networks || "TRON").split(",").map((x) => x.trim().toUpperCase()).includes(n.code);
+                const selected = String(s.boltcoin_networks || "TRON").split(",").map((x) => x.trim().toUpperCase()).includes(n.code);
                 return (
                   <label key={n.code} className="cursor-pointer">
-                    <input type="checkbox" name="bntpay_networks" value={n.code} defaultChecked={selected} className="peer sr-only" />
+                    <input type="checkbox" name="boltcoin_networks" value={n.code} defaultChecked={selected} className="peer sr-only" />
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-[13px] font-semibold text-slate-500 transition peer-checked:border-brand-600 peer-checked:bg-brand-600 peer-checked:text-white">
                       <span className="font-extrabold tracking-wide">{n.code}</span>
                       <span className="font-medium opacity-70">· {n.name}</span>
@@ -203,32 +203,32 @@ export default async function AdminMethodConfig( { searchParams: searchParamsPro
                 );
               })}
             </div>
-            <p className="mt-1.5 text-xs text-slate-400">{L("Bấm để chọn — không cần gõ tay mã mạng. Chỉ hiện các mạng đã cấu hình ví nhận trong dashboard BNT Pay.")}</p>
+            <p className="mt-1.5 text-xs text-slate-400">{L("Bấm để chọn — không cần gõ tay mã mạng. Chỉ hiện các mạng đã cấu hình ví nhận trong dashboard Boltcoin.")}</p>
           </div>
           <div>
             <label className="lbl">{L("Cách khách trả USDT")}</label>
-            <select className="inp" name="bntpay_payment_method" defaultValue={s.bntpay_payment_method || "MANUAL_TRANSFER"}>
-              <option value="MANUAL_TRANSFER">{L("Chuyển khoản thủ công tới địa chỉ ví hiển thị")}</option><option value="WALLET">{L("Trang thanh toán BNT Pay")}</option>
+            <select className="inp" name="boltcoin_payment_method" defaultValue={s.boltcoin_payment_method || "MANUAL_TRANSFER"}>
+              <option value="MANUAL_TRANSFER">{L("Chuyển khoản thủ công tới địa chỉ ví hiển thị")}</option><option value="WALLET">{L("Trang thanh toán Boltcoin")}</option>
             </select>
-            <p className="mt-1 text-xs text-slate-400">{L("Thủ công: khách tự chuyển USDT tới địa chỉ ví hiện ở bước thanh toán. Trang BNT Pay: khách được đưa sang trang thanh toán của BNT Pay để trả.")}</p>
+            <p className="mt-1 text-xs text-slate-400">{L("Thủ công: khách tự chuyển USDT tới địa chỉ ví hiện ở bước thanh toán. Trang Boltcoin: khách được đưa sang trang thanh toán của Boltcoin để trả.")}</p>
           </div>
           <div>
-            <label className="lbl">{L("URL webhook (dán vào BNT Pay → Integrations → API)")}</label>
-            <input className="inp" readOnly value={`${whBase}/api/webhooks/bntpay`} />
+            <label className="lbl">{L("URL webhook (dán vào Boltcoin → Integrations → API)")}</label>
+            <input className="inp" readOnly value={`${whBase}/api/webhooks/boltcoin`} />
           </div>
           <p className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-[13px] leading-relaxed text-slate-500">{L("Cổng không giữ tiền — USDT về thẳng ví nhận đã cấu hình trong dashboard cổng; tiền cộng cho khách theo số thực nhận khi giao dịch đủ xác nhận.")}</p>
           <PurposeTicks
-            walletKey="bntpay_enabled" walletOn={s.bntpay_enabled === "1"}
-            directKey="direct_bntpay_enabled" directOn={s.direct_bntpay_enabled === "1"}
+            walletKey="boltcoin_enabled" walletOn={s.boltcoin_enabled === "1"}
+            directKey="direct_boltcoin_enabled" directOn={s.direct_boltcoin_enabled === "1"}
             walletDesc={L("Hiện nạp USDT ở trang nạp tiền.")}
-            directDesc={L("Khách mua giỏ hàng trả thẳng bằng USDT qua BNT Pay (mạng mặc định ở trên), không qua ví.")}
+            directDesc={L("Khách mua giỏ hàng trả thẳng bằng USDT qua Boltcoin (mạng mặc định ở trên), không qua ví.")}
             L={L}
           />
           <div className="flex flex-wrap items-center gap-2">
-            <button className="btn-primary !py-2.5">{L("Lưu BNT Pay")}</button>
-            <button formAction={adminBntPayPingAction} className="btn-ghost !py-2.5" title={L("Gọi thử endpoint ping bằng API key và khoá ký ở trên (hoặc đã lưu)")}>{L("Kiểm tra kết nối")}</button>
+            <button className="btn-primary !py-2.5">{L("Lưu Boltcoin")}</button>
+            <button formAction={adminBoltcoinPingAction} className="btn-ghost !py-2.5" title={L("Gọi thử endpoint ping bằng API key và khoá ký ở trên (hoặc đã lưu)")}>{L("Kiểm tra kết nối")}</button>
           </div>
-          <TestLogLine raw={s.gateway_test_bntpay} L={L} Ld={Ld} />
+          <TestLogLine raw={s.gateway_test_boltcoin} L={L} Ld={Ld} />
         </form>
           ) },
           { id: "policy", label: "Chính sách nạp", content: (

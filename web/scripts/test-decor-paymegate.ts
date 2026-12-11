@@ -3,7 +3,7 @@ import "./test-bootstrap";
  * Kiểm chứng DECOR TRẢ BẰNG PAYMEGATE (nối 2026-12-03 theo lệnh
  * Tín 18:43: panel mua decor báo "Đường thanh toán cho mục này
  * đang tạm đóng" trên production dù PayMeGate đang chạy thật —
- * gốc: decor chỉ tính SePay/BNT Pay của kênh Discord + puni_store,
+ * gốc: decor chỉ tính SePay/Boltcoin của kênh Discord + puni_store,
  * cả hai đều CHƯA cấu hình ở production, trong khi PayMeGate đã
  * cấu hình + bật nhưng decor bị chặn ở mọi lớp).
  *
@@ -12,7 +12,7 @@ import "./test-bootstrap";
  *
  * Ca kiểm:
  *  1. webDecorPayMethods: PMG chưa cấu hình -> paymegate=false;
- *     đã cấu hình -> true (sepay/bntpay vẫn false).
+ *     đã cấu hình -> true (sepay/boltcoin vẫn false).
  *  2. buyWebDecorOrder (không method) tạo được đơn khi CHỈ
  *     PayMeGate sẵn sàng (trước sửa: ném "tạm đóng").
  *  3. selectWebDecorPayMethod PAYMEGATE: phiên PurchasePayment
@@ -98,7 +98,7 @@ async function main() {
     let methods = await decorWeb.webDecorPayMethods();
     check("1a chưa cấu hình: paymegate=false", methods.paymegate === false, JSON.stringify(methods));
 
-    // Đã cấu hình + bật -> true; sepay/bntpay kênh Discord vẫn false.
+    // Đã cấu hình + bật -> true; sepay/boltcoin kênh Discord vẫn false.
     await setSetting("paymegate_enabled", "1");
     await setSetting("paymegate_api_key", "test-api-key");
     await setSetting("paymegate_signing_secret", "test-signing-secret");

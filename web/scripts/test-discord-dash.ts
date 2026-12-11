@@ -228,22 +228,22 @@ async function main() {
   check("8l trang Kênh thống kê nối action lưu cấu hình + nhãn kênh", statChSrc.includes("saveStatConfigAction") && statChSrc.includes("saveStatLabelsAction"));
   check("8m trang Chống raid nối action lưu chống raid", raidSrc.includes("saveRaidAction"));
   /* Cổng thanh toán: CHỈ MỘT cổng của bot (Tín chốt 2026-11-30:
-   * "Chỉ có 1 cổng thanh toán của bot thôi gồm sepay và bntpay").
+   * "Chỉ có 1 cổng thanh toán của bot thôi gồm sepay và boltcoin").
    * Mục /gateway cũ là cấu hình cổng của BOT CŨ (discord_pay_* /
-   * discord_bntpay_* ở DB web shop) — bot cũ đã xoá hẳn khi tách
+   * discord_boltcoin_* ở DB web shop) — bot cũ đã xoá hẳn khi tách
    * puni-Store nên trang cũ thành redirect stub sang /puni-gateway,
    * action lưu/test cũ trong infra/actions đã gỡ. Trang duy nhất
    * /puni-gateway cấu hình cổng của bot Puni Store (DB puni_store)
-   * gồm CẢ HAI nhà cung cấp: SePay (pay_*) + BNT Pay (pay_bntpay_*). */
+   * gồm CẢ HAI nhà cung cấp: SePay (pay_*) + Boltcoin (pay_boltcoin_*). */
   const gatewaySrc = readFileSync(join(process.cwd(), "src/app/d/(dash)/gateway/page.tsx"), "utf8");
   const puniGatewaySrc = readFileSync(join(process.cwd(), "src/app/d/(dash)/puni-gateway/page.tsx"), "utf8");
   const infraActionsSrc = readFileSync(join(process.cwd(), "src/app/d/(dash)/infra/actions.ts"), "utf8");
   check("8n trang /gateway cũ: chỉ còn redirect sang cổng duy nhất /tinklh/congthanhtoan", gatewaySrc.includes('redirect("/tinklh/congthanhtoan")') && !gatewaySrc.includes("discord_pay_enabled"));
   check("8o menu dash: đúng MỘT mục Cổng thanh toán (/tinklh/congthanhtoan), không còn /gateway hay /puni-gateway phẳng", layoutSrc.includes('href: "/tinklh/congthanhtoan"') && !layoutSrc.includes('href: "/gateway"') && !layoutSrc.includes('href: "/puni-gateway"'));
-  check("8p infra/actions: đã gỡ action cổng của bot cũ", !infraActionsSrc.includes("saveSepayGatewayAction") && !infraActionsSrc.includes("saveBntPayGatewayAction") && !infraActionsSrc.includes("testSepayGatewayAction") && !infraActionsSrc.includes("testBntPayGatewayAction"));
+  check("8p infra/actions: đã gỡ action cổng của bot cũ", !infraActionsSrc.includes("saveSepayGatewayAction") && !infraActionsSrc.includes("saveBoltcoinGatewayAction") && !infraActionsSrc.includes("testSepayGatewayAction") && !infraActionsSrc.includes("testBoltcoinGatewayAction"));
   check("8p2 trang Cổng thanh toán: đủ trường SePay của bot Puni Store", ["pay_enabled", "pay_provider", "pay_bank_code", "pay_bank_account", "pay_bank_holder", "pay_webhook_secret"].every((f) => puniGatewaySrc.includes(`name="${f}"`)));
-  check("8p3 trang Cổng thanh toán: đủ trường BNT Pay của bot Puni Store", ["pay_bntpay_enabled", "pay_bntpay_api_url", "pay_bntpay_networks", "pay_bntpay_rate_vnd", "pay_bntpay_api_key", "pay_bntpay_webhook_secret"].every((f) => puniGatewaySrc.includes(`name="${f}"`)));
-  check("8p4 trang Cổng thanh toán: hiện cả hai địa chỉ webhook của bot", puniGatewaySrc.includes("/api/puni-store/webhooks/sepay") && puniGatewaySrc.includes("/api/puni-store/webhooks/bntpay"));
+  check("8p3 trang Cổng thanh toán: đủ trường Boltcoin của bot Puni Store", ["pay_boltcoin_enabled", "pay_boltcoin_api_url", "pay_boltcoin_networks", "pay_boltcoin_rate_vnd", "pay_boltcoin_api_key", "pay_boltcoin_webhook_secret"].every((f) => puniGatewaySrc.includes(`name="${f}"`)));
+  check("8p4 trang Cổng thanh toán: hiện cả hai địa chỉ webhook của bot", puniGatewaySrc.includes("/api/puni-store/webhooks/sepay") && puniGatewaySrc.includes("/api/puni-store/webhooks/boltcoin"));
   /* Tên hiển thị admin = TÊN BOT (lệnh Tín 2026-11-28 12:43):
    * dashBotName đọc username bot tự báo trong
    * discord_bot_status_json; chưa báo/hỏng JSON → rơi về "Puni".

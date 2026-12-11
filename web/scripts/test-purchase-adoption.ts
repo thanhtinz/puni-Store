@@ -36,7 +36,7 @@ async function main() {
   const makePP = async (patch: Record<string, any>) => {
     const pp0 = await prisma.purchasePayment.create({
       data: {
-        code: "TMP", userId: demo.id, method: "BNTPAY", amount: P, status: "PENDING",
+        code: "TMP", userId: demo.id, method: "BOLTCOIN", amount: P, status: "PENDING",
         snapshot: snap(), expiresAt: new Date(Date.now() + 30 * 60000),
       },
     });
@@ -78,7 +78,7 @@ async function main() {
       status: "PROCESSING", paidAt: new Date(Date.now() - 3 * 3600000), updatedAt: new Date(Date.now() - 15 * 60000),
       providerData: JSON.stringify({ receivedVnd: P, execution: [{ variantId: variant.id, ok: false, pending: true, startedAt: Date.now() - 3 * 3600000 }], creditedTotal: 0 }),
     });
-    const preC: any = await createPremiumOrder({ user: demo as any, variantId: variant.id, quantity: 1, buyerInfo: demo.email, externalPaid: { method: "BNTPAY", ref: ppC.code }, purchaseRef: { paymentId: ppC.id, lineNo: 0 } });
+    const preC: any = await createPremiumOrder({ user: demo as any, variantId: variant.id, quantity: 1, buyerInfo: demo.email, externalPaid: { method: "BOLTCOIN", ref: ppC.code }, purchaseRef: { paymentId: ppC.id, lineNo: 0 } });
     const countBefore = await prisma.premiumOrder.count({ where: { userId: demo.id, variantId: variant.id } });
     const rC = await settlePurchasePayment(ppC.id);
     const codesC = await codesOf(ppC.id);
@@ -88,7 +88,7 @@ async function main() {
     /* E) Khoá là DUY NHẤT: tạo đơn thứ hai cùng (paymentId, lineNo) phải lỗi. */
     let dupThrew = false;
     try {
-      await createPremiumOrder({ user: demo as any, variantId: variant.id, quantity: 1, buyerInfo: demo.email, externalPaid: { method: "BNTPAY", ref: ppC.code }, purchaseRef: { paymentId: ppC.id, lineNo: 0 } });
+      await createPremiumOrder({ user: demo as any, variantId: variant.id, quantity: 1, buyerInfo: demo.email, externalPaid: { method: "BOLTCOIN", ref: ppC.code }, purchaseRef: { paymentId: ppC.id, lineNo: 0 } });
     } catch { dupThrew = true; }
     ok(dupThrew, "E: tạo trùng khoá bị chặn (unique constraint)");
     ok((await prisma.premiumOrder.count({ where: { purchasePaymentId: ppC.id, purchaseLineNo: 0 } })) === 1, "E: vẫn đúng 1 đơn cho khoá của C");

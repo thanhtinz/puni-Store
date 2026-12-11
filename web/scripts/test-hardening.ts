@@ -58,9 +58,9 @@ async function main() {
   results.push(`sanitize: ${pass1 ? "PASS" : "FAIL"} -> ${x1}`);
 
   // --- 5. secret-box: lưu mã hoá, đọc giải mã (cần APP_ENC_KEY trong env)
-  await setSetting("bntpay_api_key", "s3cr3t-value");
-  const raw = await prisma.setting.findUnique({ where: { key: "bntpay_api_key" } });
-  const back = (await getSettings()).bntpay_api_key;
+  await setSetting("boltcoin_api_key", "s3cr3t-value");
+  const raw = await prisma.setting.findUnique({ where: { key: "boltcoin_api_key" } });
+  const back = (await getSettings()).boltcoin_api_key;
   const encOn = !!process.env.APP_ENC_KEY;
   results.push(`secret-box: stored=${raw?.value.slice(0, 4)}... read=${back} ${back === "s3cr3t-value" && (!encOn || raw?.value.startsWith("enc:")) ? "PASS" : "FAIL"} (enc ${encOn ? "on" : "off"})`);
 

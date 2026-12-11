@@ -135,7 +135,7 @@ const payStatusLabel = (s: string) =>
 /* Nhãn phương thức phía KHÁCH (Tín lệnh 2026-12-03 17:28:
  * hiện theo PHƯƠNG THỨC khách trả, không hiện tên cổng). */
 const payMethodLabel = (m: string | null) =>
-  m === "SEPAY" ? "QR thanh toán" : m === "BNTPAY" ? "Crypto (USDT)" : m === "PAYMEGATE" ? "Thẻ quốc tế (Visa / Mastercard)" : "—";
+  m === "SEPAY" ? "QR thanh toán" : m === "BOLTCOIN" ? "Crypto (USDT)" : m === "PAYMEGATE" ? "Thẻ quốc tế (Visa / Mastercard)" : "—";
 
 function StatusChip({ status }: { status: string }) {
   const m = statusMeta(status);

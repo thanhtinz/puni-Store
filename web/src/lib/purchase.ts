@@ -12,7 +12,7 @@ import { alertMother } from "@/lib/alerts";
 /** ================================================================
  *  THANH TOÁN TRỰC TIẾP KHI MUA GIỎ HÀNG (lệnh Tín 2026-11-08)
  *  Bên cạnh trả bằng ví: khách trả qua cổng (QR ngân hàng SePay /
- *  USDT qua BNT Pay — chỉ cổng admin đã BẬT + tick "thanh toán trực
+ *  USDT qua Boltcoin — chỉ cổng admin đã BẬT + tick "thanh toán trực
  *  tiếp"), trả tiền ở bước Thanh toán, đơn Premium CHỈ được tạo sau
  *  khi cổng xác nhận đã trả — chạy qua createPremiumOrder với cờ
  *  externalPaid (không trừ ví, giữ nguyên kho/flash/promo/API).
@@ -25,10 +25,10 @@ import { alertMother } from "@/lib/alerts";
  *  đến mang đúng mã phiên MUAxxxxxx trong nội dung — xem webhook.
  *  ================================================================ */
 
-export type DirectMethodId = "SEPAY" | "BNTPAY" | "PAYMEGATE";
+export type DirectMethodId = "SEPAY" | "BOLTCOIN" | "PAYMEGATE";
 export const DIRECT_METHODS: { id: DirectMethodId; name: string }[] = [
   { id: "SEPAY", name: "QR ngân hàng (SePay)" },
-  { id: "BNTPAY", name: "USDT (BNT Pay)" },
+  { id: "BOLTCOIN", name: "Crypto (USDT)" },
 ];
 
 export type PurchaseLine = { variantId: number; qty: number; custom: Record<string, string>; buyerInfo?: string | null; share: number; /** Đợt Flash Sale đã định giá dòng này (lib/flash) — đơn tạo từ phiên ghi flashSaleId này để giữ/bù lượt sale. */ flashSaleId?: number | null };
@@ -56,7 +56,7 @@ export async function availableDirectMethods(): Promise<{ id: DirectMethodId; na
     const { resolveSepayBank } = await import("@/lib/sepay");
     if (await resolveSepayBank()) out.push(DIRECT_METHODS[0]);
   }
-  if (s.direct_bntpay_enabled === "1" && s.bntpay_api_key && s.bntpay_webhook_secret) out.push(DIRECT_METHODS[1]);
+  if (s.direct_boltcoin_enabled === "1" && s.boltcoin_api_key && s.boltcoin_webhook_secret) out.push(DIRECT_METHODS[1]);
   return out;
 }
 
@@ -64,17 +64,17 @@ export async function availableDirectMethods(): Promise<{ id: DirectMethodId; na
  *  mở thêm Crypto ở Phase C): hai cổng RIÊNG của kênh, không dùng
  *  chung cấu hình web — "QR ngân hàng" qua bộ discord_pay_* (bật +
  *  secret webhook + tỉ giá + ngân hàng nhận) và "Crypto" qua bộ
- *  discord_bntpay_* (bật + đủ API key/webhook secret). Nhãn ở đây là
- *  NHÃN KHÁCH của kênh Discord; mã kỹ thuật giữ nguyên SEPAY/BNTPAY. */
+ *  discord_boltcoin_* (bật + đủ API key/webhook secret). Nhãn ở đây là
+ *  NHÃN KHÁCH của kênh Discord; mã kỹ thuật giữ nguyên SEPAY/BOLTCOIN. */
 export async function availableDiscordMethods(): Promise<{ id: DirectMethodId; name: string }[]> {
   const s = await getSettings();
   const out: { id: DirectMethodId; name: string }[] = [];
   const { resolveSepayGateway } = await import("@/lib/sepay");
   const gw = await resolveSepayGateway("discord", s);
   if (gw.enabled && gw.secret && gw.bank) out.push({ id: "SEPAY", name: "QR ngân hàng" });
-  const { getDiscordBntPayConfig } = await import("@/lib/bntpay");
-  const dcCfg = await getDiscordBntPayConfig();
-  if (dcCfg.enabled) out.push({ id: "BNTPAY", name: "Crypto" });
+  const { getDiscordBoltcoinConfig } = await import("@/lib/boltcoin");
+  const dcCfg = await getDiscordBoltcoinConfig();
+  if (dcCfg.enabled) out.push({ id: "BOLTCOIN", name: "Crypto" });
   return out;
 }
 
@@ -82,7 +82,7 @@ export async function availableDiscordMethods(): Promise<{ id: DirectMethodId; n
  *  Telegram dùng cổng SePay RIÊNG của nó (bộ telegram_pay_*) — không
  *  dùng chung cổng web. Trả [SEPAY] khi cổng Telegram đã cấu hình đủ
  *  (bật + secret webhook + tỉ giá + ngân hàng nhận), ngược lại rỗng.
- *  USDT (BNT Pay) và Stars là đường riêng, không qua hàm này. */
+ *  USDT (Boltcoin) và Stars là đường riêng, không qua hàm này. */
 export async function availableTelegramMethods(): Promise<{ id: DirectMethodId; name: string }[]> {
   const s = await getSettings();
   const { resolveSepayGateway } = await import("@/lib/sepay");
@@ -167,19 +167,19 @@ export async function createPurchasePayment(input: {
    *  2026-12-04; trường giữ lại cho đường chốt giá riêng sau này.) */
   fixedTotalVnd?: number;
   /** Mạng USDT khách chọn ở màn thanh toán (chỉ áp cho phiên
-   *  BNT Pay): chỉ nhận mạng thuộc danh sách đang bật của cổng
+   *  Boltcoin): chỉ nhận mạng thuộc danh sách đang bật của cổng
    *  tương ứng; trống/sai -> mạng mặc định của cổng (phần tử đầu
    *  danh sách). Mỗi phiên là 1 order riêng ở cổng (externalOrderId
    *  = mã phiên) nên mạng của phiên là mạng được truyền ở đây —
    *  đổi mạng = phát hành phiên mới mang mạng mới. */
-  bntpayNetwork?: string | null;
+  boltcoinNetwork?: string | null;
 }) {
   const gateway = input.gateway === "discord" ? "discord" : input.gateway === "telegram" ? "telegram" : "main";
   const channel = input.channel ?? (gateway === "discord" ? "DISCORD" : gateway === "telegram" ? "TELEGRAM" : "WEB");
   if (input.method === "PAYMEGATE") {
     // PayMeGate (thẻ quốc tế) là cổng WEB dùng chung cấu hình
     // paymegate_* — nối cho phiên decor từ 2026-12-03 (trước đó
-    // decor chỉ có SePay/BNT Pay của kênh Discord, cả hai chưa
+    // decor chỉ có SePay/Boltcoin của kênh Discord, cả hai chưa
     // cấu hình trên production nên panel mua decor báo tạm đóng
     // dù PayMeGate đang chạy thật cho catalog/boost).
     const { getPaymegateConfig } = await import("@/lib/paymegate");
@@ -188,12 +188,12 @@ export async function createPurchasePayment(input: {
   } else if (gateway === "discord") {
     // Discord: mỗi cổng kiểm theo cấu hình RIÊNG của kênh (lớp kiểm
     // thứ hai sau availableDiscordMethods ở tầng gọi) — SEPAY qua bộ
-    // discord_pay_*, BNTPAY (Crypto) qua bộ discord_bntpay_*.
+    // discord_pay_*, BOLTCOIN (Crypto) qua bộ discord_boltcoin_*.
     const discordMethods = await availableDiscordMethods();
     if (!discordMethods.some((m) => m.id === input.method)) throw new Error("Cổng thanh toán này của Discord chưa được cấu hình — báo admin web.");
   } else if (gateway === "telegram") {
     // Telegram: SEPAY chỉ qua cổng RIÊNG của Telegram (lớp kiểm thứ
-    // hai sau telegramAvailableMethods ở tầng gọi); USDT (BNT Pay) là
+    // hai sau telegramAvailableMethods ở tầng gọi); USDT (Boltcoin) là
     // đường riêng của nền tảng, kiểm theo cấu hình chung như web.
     if (input.method === "SEPAY") {
       const telegramMethods = await availableTelegramMethods();
@@ -291,15 +291,15 @@ export async function createPurchasePayment(input: {
         sepayIntent: true, rateVndPerUsd: 1, vndAmount, currency: "VND", gw: gateway,
       });
     } else if (gateway === "discord") {
-      // Crypto của kênh Discord (Phase C): config RIÊNG discord_bntpay_*,
-      // webhook RIÊNG /api/webhooks/bntpay/discord, providerRef mang
-      // tiền tố BntPayDiscord: để webhook web không bao giờ nhận nhầm
-      // phiên của kênh này và ngược lại. GĐ3: cổng BNT Pay tính bằng
+      // Crypto của kênh Discord (Phase C): config RIÊNG discord_boltcoin_*,
+      // webhook RIÊNG /api/webhooks/boltcoin/discord, providerRef mang
+      // tiền tố BoltcoinDiscord: để webhook web không bao giờ nhận nhầm
+      // phiên của kênh này và ngược lại. GĐ3: cổng Boltcoin tính bằng
       // USDT — quy đổi VNĐ -> USDT bằng tỉ giá USDT của Quản lý tiền
       // tệ CHỈ TẠI CỔNG này, tỉ giá thật được khoá vào rateVndPerUsd
-      // để settleBntPayPurchase quy đổi ngược USDT -> VNĐ đúng số.
-      const { getDiscordBntPayConfig, BntPayCreateOrder } = await import("@/lib/bntpay");
-      const cfg = await getDiscordBntPayConfig();
+      // để settleBoltcoinPurchase quy đổi ngược USDT -> VNĐ đúng số.
+      const { getDiscordBoltcoinConfig, BoltcoinCreateOrder } = await import("@/lib/boltcoin");
+      const cfg = await getDiscordBoltcoinConfig();
       if (!cfg.enabled) throw new Error("Cổng Crypto của Discord chưa được cấu hình — báo admin web.");
       const usdtRate = usdtDepositRate(s).rate;
       if (!(usdtRate > 0)) throw new Error("Chưa cấu hình tỉ giá USDT — báo admin web.");
@@ -309,45 +309,45 @@ export async function createPurchasePayment(input: {
       const origin = await siteOrigin().catch(() => (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, ""));
       // Mạng khách chọn (hợp lệ = có trong danh sách mạng đang
       // bật của kênh Discord); trống/sai -> mạng mặc định.
-      const network = input.bntpayNetwork && cfg.networks.includes(input.bntpayNetwork.toUpperCase())
-        ? input.bntpayNetwork.toUpperCase()
+      const network = input.boltcoinNetwork && cfg.networks.includes(input.boltcoinNetwork.toUpperCase())
+        ? input.boltcoinNetwork.toUpperCase()
         : cfg.defaultNetwork;
-      const order = await BntPayCreateOrder(cfg, {
+      const order = await BoltcoinCreateOrder(cfg, {
         externalOrderId: code, amountUsd: usd, network,
-        notifyUrl: `${origin}/api/webhooks/bntpay/discord`,
+        notifyUrl: `${origin}/api/webhooks/boltcoin/discord`,
         returnUrl: `${origin}/miniapp`,
       });
-      const BntPayExpiry = order.expiresAt ? new Date(order.expiresAt) : null;
-      await prisma.purchasePayment.update({ where: { id: pp.id }, data: { providerRef: `BntPayDiscord:${code}`, expiresAt: BntPayExpiry && BntPayExpiry < expiresAt ? BntPayExpiry : expiresAt } });
+      const BoltcoinExpiry = order.expiresAt ? new Date(order.expiresAt) : null;
+      await prisma.purchasePayment.update({ where: { id: pp.id }, data: { providerRef: `BoltcoinDiscord:${code}`, expiresAt: BoltcoinExpiry && BoltcoinExpiry < expiresAt ? BoltcoinExpiry : expiresAt } });
       await savePurchaseData(pp.id, {
-        rateVndPerUsd: usdtRate, network, currency: "USDT", gw: "discord", bntPayOrderId: order.orderId || null,
+        rateVndPerUsd: usdtRate, network, currency: "USDT", gw: "discord", boltcoinOrderId: order.orderId || null,
         checkoutUrl: order.checkoutUrl || order.paymentUrl || null,
         paymentAddress: order.paymentAddress || null,
         cryptoAmount: order.cryptoAmount != null ? String(order.cryptoAmount) : null,
-        bntPayStatus: order.status || "PENDING",
+        boltcoinStatus: order.status || "PENDING",
       });
     } else {
-      const { getBntPayConfig, BntPayCreateOrder } = await import("@/lib/bntpay");
-      const cfg = await getBntPayConfig();
+      const { getBoltcoinConfig, BoltcoinCreateOrder } = await import("@/lib/boltcoin");
+      const cfg = await getBoltcoinConfig();
       if (!cfg.configured) throw new Error("Cổng USDT chưa cấu hình đủ API key / webhook secret");
       const usdtRate = usdtDepositRate(s).rate;
       if (!(usdtRate > 0)) throw new Error("Chưa cấu hình tỉ giá USDT cho cổng Crypto");
       const usd = total / usdtRate; // tổng VNĐ -> USDT tại cổng (GĐ3)
       const minUsd = parseFloat(s.usdt_min || "") || 5;
       if (usd < minUsd) throw new Error(`Tổng đơn chưa đạt tối thiểu ${minUsd} USDT của cổng Crypto`);
-      const network = input.bntpayNetwork && cfg.networks.includes(input.bntpayNetwork.toUpperCase())
-        ? input.bntpayNetwork.toUpperCase()
+      const network = input.boltcoinNetwork && cfg.networks.includes(input.boltcoinNetwork.toUpperCase())
+        ? input.boltcoinNetwork.toUpperCase()
         : cfg.defaultNetwork;
-      const order = await BntPayCreateOrder(cfg, { externalOrderId: code, amountUsd: usd, network, returnPath: "/gio-hang" });
+      const order = await BoltcoinCreateOrder(cfg, { externalOrderId: code, amountUsd: usd, network, returnPath: "/gio-hang" });
       // Hạn phiên = hạn cấu hình của web, hoặc hạn cổng trả về nếu sớm hơn.
-      const BntPayExpiry = order.expiresAt ? new Date(order.expiresAt) : null;
-      await prisma.purchasePayment.update({ where: { id: pp.id }, data: { providerRef: `BntPay:${code}`, expiresAt: BntPayExpiry && BntPayExpiry < expiresAt ? BntPayExpiry : expiresAt } });
+      const BoltcoinExpiry = order.expiresAt ? new Date(order.expiresAt) : null;
+      await prisma.purchasePayment.update({ where: { id: pp.id }, data: { providerRef: `Boltcoin:${code}`, expiresAt: BoltcoinExpiry && BoltcoinExpiry < expiresAt ? BoltcoinExpiry : expiresAt } });
       await savePurchaseData(pp.id, {
-        rateVndPerUsd: usdtRate, network, currency: "USDT", bntPayOrderId: order.orderId || null,
+        rateVndPerUsd: usdtRate, network, currency: "USDT", boltcoinOrderId: order.orderId || null,
         checkoutUrl: order.checkoutUrl || order.paymentUrl || null,
         paymentAddress: order.paymentAddress || null,
         cryptoAmount: order.cryptoAmount != null ? String(order.cryptoAmount) : null,
-        bntPayStatus: order.status || "PENDING",
+        boltcoinStatus: order.status || "PENDING",
       });
     }
   } catch (e) {
@@ -368,7 +368,7 @@ const PURCHASE_STALE_MS = 10 * 60 * 1000;
 /** Thực thi giỏ sau khi cổng xác nhận đã trả. paidVnd = số VNĐ cổng xác nhận
  *  thực nhận (null = tin theo số của cổng quốc tế đã khớp ở tầng gọi).
  *  finalIfUnderpaid: "wait" (giữ phiên chờ khách trả thêm) hoặc
- *  "wallet" (BntPay — phiên đã chốt, thiếu thì hoàn phần đã nhận vào ví).
+ *  "wallet" (Boltcoin — phiên đã chốt, thiếu thì hoàn phần đã nhận vào ví).
  *
  *  PHỤC HỒI (P1-01 audit 2026-11-13): claim chuyển phiên sang PROCESSING
  *  (chưa phải EXECUTED), tiến độ TỪNG DÒNG được lưu ngay sau khi dòng đó xử
@@ -784,7 +784,7 @@ export async function recoverStuckPurchases(): Promise<number> {
   return n;
 }
 
-/** Phiên BNTPAY chốt trạng thái: đối soát như settleBntPayDeposit nhưng
+/** Phiên BOLTCOIN chốt trạng thái: đối soát như settleBoltcoinDeposit nhưng
  *  đích là thực thi giỏ thay vì cộng ví nạp. */
 /** CHỐT PHIÊN PAYMEGATE (webhook /api/puni-store/webhooks/
  *  paymegate rẽ nhánh mã phiên MUA…): tra phiên theo orderUUID
@@ -809,18 +809,18 @@ export async function settlePaymegatePurchase(input: { orderUUID: string; curren
   return { kind: "ok", status: "EXECUTED" };
 }
 
-export async function settleBntPayPurchase(ppId: number, payload: any): Promise<{ ok: boolean; reason: string }> {
+export async function settleBoltcoinPurchase(ppId: number, payload: any): Promise<{ ok: boolean; reason: string }> {
   const pp = await prisma.purchasePayment.findUnique({ where: { id: ppId } });
-  if (!pp || pp.method !== "BNTPAY") return { ok: false, reason: "not_found" };
+  if (!pp || pp.method !== "BOLTCOIN") return { ok: false, reason: "not_found" };
   const data = parsePurchaseData(pp);
   const status = String(payload?.status || "").toUpperCase();
   if (status === "EXPIRED" || status === "FAILED") {
     await prisma.purchasePayment.updateMany({ where: { id: pp.id, status: "PENDING" }, data: { status: "EXPIRED" } });
-    await savePurchaseData(pp.id, { bntPayStatus: status });
+    await savePurchaseData(pp.id, { boltcoinStatus: status });
     return { ok: true, reason: status.toLowerCase() };
   }
   if (status !== "CONFIRMED" && status !== "COMPLETED") {
-    await savePurchaseData(pp.id, { bntPayStatus: status || data.bntPayStatus });
+    await savePurchaseData(pp.id, { boltcoinStatus: status || data.boltcoinStatus });
     return { ok: false, reason: "not_final" };
   }
   const rate = Number(data.rateVndPerUsd) || 0;

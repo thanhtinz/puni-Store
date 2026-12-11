@@ -2736,7 +2736,7 @@ function PaymentsView({ api }: { api: Api }) {
 
 /* ---------------- Cấu hình (CHỈ super-admin — Phase B1) ----------------
  * Các màn con: Quyền truy cập (allowlist) • Vận hành bot (công tắc +
- * kênh + gửi lại board) • Cổng thanh toán (SePay + BNT Pay của kênh
+ * kênh + gửi lại board) • Cổng thanh toán (SePay + Boltcoin của kênh
  * Discord) • SubSavr (nhà cung cấp). Mục "Vận hành nâng cao" (kênh
  * thống kê / chống raid / token bot / khởi động lại bot) ĐÃ GỠ khỏi
  * Mini App theo lệnh Tín 2026-11-28 — cấu hình bot nhà ở WEB

@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
  * POST /api/activity/user/shop/buy — khách mua TRỰC TIẾP trên
  * web: tạo đơn THẬT trong hệ đơn của bot (DB puni_store, lõi
  * createPuniWebOrder) + trả ngay hướng dẫn thanh toán trực tiếp
- * của đơn (SePay: ngân hàng + nội dung = mã đơn + QR; BNT Pay:
+ * của đơn (SePay: ngân hàng + nội dung = mã đơn + QR; Boltcoin:
  * trang thanh toán/địa chỉ ví + số USDT chính xác). KHÔNG ví,
  * KHÔNG số dư — tiền đi thẳng qua cổng của từng đơn; webhook
  * cổng chốt PAID rồi bot giao hàng như đơn bot tạo. Chỉ cửa web
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
     const rawVariant = String(body.variantId || "");
     if (/^\d+$/.test(rawVariant)) {
       const method: DirectMethodId | undefined =
-        body.payMethod === "BNTPAY" ? "BNTPAY" : body.payMethod === "SEPAY" ? "SEPAY" : body.payMethod === "PAYMEGATE" ? "PAYMEGATE" : undefined;
+        body.payMethod === "BOLTCOIN" ? "BOLTCOIN" : body.payMethod === "SEPAY" ? "SEPAY" : body.payMethod === "PAYMEGATE" ? "PAYMEGATE" : undefined;
       const made = await buyWebCatalogOrder({
         discordId: gate.user.discordId,
         username: gate.user.username,
@@ -56,7 +56,7 @@ export async function POST(req: NextRequest) {
         : {
             orderCode: made.code, status: made.status, payMethod: made.method,
             methods: made.methods, totalVnd: String(made.total + made.discount), discountVnd: String(made.discount),
-            payableVnd: String(made.total), expiresAt: null, sepay: null, bntpay: null, display: null, paymegate: null,
+            payableVnd: String(made.total), expiresAt: null, sepay: null, boltcoin: null, display: null, paymegate: null,
             items: [{ productName: made.summary.productName, variantName: made.summary.variantName, quantity: made.summary.quantity }],
             productName: made.summary.productName, variantName: made.summary.variantName, quantity: made.summary.quantity,
           };
@@ -74,7 +74,7 @@ export async function POST(req: NextRequest) {
       couponCode: typeof body.couponCode === "string" ? body.couponCode : null,
       memberRoleIds: identity?.roles ?? [],
       payMethod: typeof body.payMethod === "string" ? body.payMethod : null,
-      bntpayNetwork: typeof body.network === "string" ? body.network : null,
+      boltcoinNetwork: typeof body.network === "string" ? body.network : null,
       // Trường tuỳ chỉnh khách điền trên form mua (Tín lệnh
       // 2026-12-03 19:38) — lib lọc về đúng định nghĩa của gói
       // + chặn thiếu trường bắt buộc, không tin client.

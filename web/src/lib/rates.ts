@@ -26,7 +26,7 @@ import { getSettings, setSetting, DEFAULT_SETTINGS } from "@/lib/settings";
  *  ================================================================ */
 
 // Lệnh Tín 2026-11-08/09 + nhắc lại 2026-11-14: toàn web chỉ còn VNĐ và USD —
-// danh sách tỉ giá quản trị chỉ còn USD và USDT (USDT neo theo USD cho cổng BNT Pay).
+// danh sách tỉ giá quản trị chỉ còn USD và USDT (USDT neo theo USD cho cổng Boltcoin).
 // Các mã khác (EUR/CNY/THB/JPY/KRW) dù còn dòng fx_* cũ trong DB cũng bị bỏ qua.
 export const FX_BASE_CODES = ["USD", "USDT"] as const;
 

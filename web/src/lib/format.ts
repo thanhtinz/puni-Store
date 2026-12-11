@@ -1,6 +1,6 @@
 /** Tiền của hệ thống = VNĐ NGUYÊN (lệnh Tín 2026-11-28 — GĐ3 chuyển toàn
  *  bộ tiền lõi từ USD cent sang VNĐ): mọi giá/ví/đơn lưu dạng số nguyên
- *  đồng. vnd(15080) = "15.080đ". Quy đổi ngoại tệ (USDT ở cổng BNT Pay,
+ *  đồng. vnd(15080) = "15.080đ". Quy đổi ngoại tệ (USDT ở cổng Boltcoin,
  *  EUR của nhà cung cấp) chỉ diễn ra TẠI CỔNG/driver, không rò ra đây. */
 /** Parse số tiền admin/khách nhập theo VNĐ -> số nguyên đồng.
  *  Chấp nhận "15080", "15.080", "15,080", "15.080đ", khoảng trắng;

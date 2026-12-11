@@ -13,7 +13,7 @@ import { getSubsavrAffordability } from "./subsavr-gate";
  *
  * Mua decor trên web dùng ĐÚNG luồng đơn Discord trực tiếp đã
  * sống (createDiscordOrder: tạo PremiumOrder + phiên thanh toán
- * trực tiếp SePay/BNT Pay của hệ purchase, webhook hệ purchase
+ * trực tiếp SePay/Boltcoin của hệ purchase, webhook hệ purchase
  * chốt tiền, fulfillDiscordOrder giao — có cả đường SubSavr).
  * KHÔNG dựng đường tiền mới, KHÔNG đụng cấu hình cổng.
  */
@@ -299,31 +299,31 @@ export async function getWebDecorProduct(productId: number): Promise<{
   };
 }
 
-/** Cổng decor hỗ trợ ở màn thanh toán: SePay + BNT Pay qua hệ
+/** Cổng decor hỗ trợ ở màn thanh toán: SePay + Boltcoin qua hệ
  *  purchase của kênh Discord + PayMeGate (thẻ quốc tế, nối
  *  2026-12-03: phiên PurchasePayment method PAYMEGATE, webhook
  *  chốt theo orderUUID — xem createPurchasePayment /
  *  settlePaymegatePurchase trong lib/purchase). */
-export type WebDecorPayMethods = { sepay: boolean; bntpay: boolean; paymegate: boolean; networks: string[] };
+export type WebDecorPayMethods = { sepay: boolean; boltcoin: boolean; paymegate: boolean; networks: string[] };
 
 export async function webDecorPayMethods(): Promise<WebDecorPayMethods> {
   const list = await availableDiscordMethods();
-  const bntpay = list.some((m) => m.id === "BNTPAY");
+  const boltcoin = list.some((m) => m.id === "BOLTCOIN");
   const { getPaymegateConfig } = await import("./paymegate");
   const pmgCfg = await getPaymegateConfig().catch(() => null);
   // Mạng USDT khách chọn được = danh sách mạng đang bật của
-  // cổng BNT Pay kênh Discord (rỗng khi cổng chưa bật) — panel
+  // cổng Boltcoin kênh Discord (rỗng khi cổng chưa bật) — panel
   // chỉ hiện chip khi có từ 2 mạng trở lên, và phiên tạo ra
   // mang ĐÚNG mạng khách chọn (trước đây luôn mạng mặc định,
   // networks trả [] nên không bề mặt nào chọn mạng được).
   let networks: string[] = [];
-  if (bntpay) {
-    const { getDiscordBntPayConfig } = await import("./bntpay");
-    networks = [...(await getDiscordBntPayConfig()).networks];
+  if (boltcoin) {
+    const { getDiscordBoltcoinConfig } = await import("./boltcoin");
+    networks = [...(await getDiscordBoltcoinConfig()).networks];
   }
   return {
     sepay: list.some((m) => m.id === "SEPAY"),
-    bntpay,
+    boltcoin,
     paymegate: !!pmgCfg?.configured,
     networks,
   };
@@ -342,7 +342,7 @@ export async function webDecorPayMethods(): Promise<WebDecorPayMethods> {
  */
 export async function buyWebDecorOrder(input: {
   discordId: string; username: string; variantId: number; qty: number; method?: DirectMethodId | null;
-  /** Mạng USDT khách chọn (chỉ áp khi method = BNTPAY). */
+  /** Mạng USDT khách chọn (chỉ áp khi method = BOLTCOIN). */
   network?: string | null;
   /** Mã giảm giá khách nhập ở form mua (Tín lệnh 2026-12-04): chỉ
    *  đường KHÔNG method (form mua web sống) nhận — truyền xuống
@@ -376,7 +376,7 @@ export async function buyWebDecorOrder(input: {
   }
   const methods = await webDecorPayMethods();
   if (!input.method) {
-    if (!methods.sepay && !methods.bntpay && !methods.paymegate) {
+    if (!methods.sepay && !methods.boltcoin && !methods.paymegate) {
       throw new Error("Cổng thanh toán đang tạm đóng — quay lại sau ít phút nhé.");
     }
     const order = await createDiscordPendingOrder({
@@ -401,7 +401,7 @@ export async function buyWebDecorOrder(input: {
     variantId,
     qty,
     method: input.method,
-    bntpayNetwork: input.network,
+    boltcoinNetwork: input.network,
   });
   return {
     code: String(bundle.order.code),
@@ -446,7 +446,7 @@ export async function buyWebCatalogOrder(input: {
   }
   const methods = await webDecorPayMethods();
   if (!input.method) {
-    if (!methods.sepay && !methods.bntpay && !methods.paymegate) {
+    if (!methods.sepay && !methods.boltcoin && !methods.paymegate) {
       throw new Error("Cổng thanh toán đang tạm đóng — quay lại sau ít phút nhé.");
     }
     const order = await createDiscordPendingOrder({
@@ -478,7 +478,7 @@ export async function buyWebCatalogOrder(input: {
     variantId,
     qty,
     method: input.method,
-    bntpayNetwork: input.network,
+    boltcoinNetwork: input.network,
     custom: input.custom ?? null,
   });
   const vinfo2 = await prisma.premiumVariant.findUnique({
@@ -507,7 +507,7 @@ export async function buyWebCatalogOrder(input: {
  *  không cho đổi cổng nữa. */
 export async function selectWebDecorPayMethod(input: {
   discordId: string; code: string; method: DirectMethodId;
-  /** Mạng USDT khách chọn (chỉ áp cho BNTPAY): thuộc danh
+  /** Mạng USDT khách chọn (chỉ áp cho BOLTCOIN): thuộc danh
    *  sách mạng đang bật mới tính; khác mạng của phiên hiện
    *  tại -> phát hành phiên MỚI mang mạng đó (phiên = 1 order
    *  riêng ở cổng theo mã phiên nên không đụng externalOrderId
@@ -525,22 +525,22 @@ export async function selectWebDecorPayMethod(input: {
   }
   const methods = await webDecorPayMethods();
   if (input.method === "SEPAY" && !methods.sepay) throw new Error("Đường chuyển khoản ngân hàng đang tạm đóng — chọn cổng khác nhé.");
-  if (input.method === "BNTPAY" && !methods.bntpay) throw new Error("Đường thanh toán USDT đang tạm đóng — chọn cổng khác nhé.");
+  if (input.method === "BOLTCOIN" && !methods.boltcoin) throw new Error("Đường thanh toán USDT đang tạm đóng — chọn cổng khác nhé.");
   if (input.method === "PAYMEGATE" && !methods.paymegate) throw new Error("Đường thanh toán thẻ quốc tế đang tạm đóng — chọn cổng khác nhé.");
-  const wantNet = input.method === "BNTPAY" && input.network && methods.networks.includes(input.network.toUpperCase())
+  const wantNet = input.method === "BOLTCOIN" && input.network && methods.networks.includes(input.network.toUpperCase())
     ? input.network.toUpperCase()
     : null;
   if (order.purchasePaymentId) {
     const pp = await prisma.purchasePayment.findUnique({ where: { id: order.purchasePaymentId } });
     if (pp && pp.status === "PENDING" && pp.method === input.method) {
       // Dùng lại phiên CHỈ khi đúng cả cổng lẫn MẠNG: phiên
-      // BNTPAY khác mạng khách vừa chọn thì phải phát hành
+      // BOLTCOIN khác mạng khách vừa chọn thì phải phát hành
       // phiên mới — dùng lại là khách thấy mãi artefacts của
       // mạng cũ (đúng lỗi "chọn mạng nào cũng hiện vậy").
-      const curNet = input.method === "BNTPAY"
+      const curNet = input.method === "BOLTCOIN"
         ? String(parsePurchaseData(pp).network || "").toUpperCase()
         : "";
-      if (input.method !== "BNTPAY" || !wantNet || curNet === wantNet) {
+      if (input.method !== "BOLTCOIN" || !wantNet || curNet === wantNet) {
         return {
           code: order.code, total: order.total, status: order.status,
           payData: parsePurchaseData(pp), method: pp.method, methods,
@@ -554,7 +554,7 @@ export async function selectWebDecorPayMethod(input: {
   const bundle = await reissueDiscordSession(order, {
     method: input.method,
     promoCode: order.promoCode || "",
-    bntpayNetwork: wantNet,
+    boltcoinNetwork: wantNet,
   });
   return {
     code: String(bundle.order.code),
@@ -671,10 +671,10 @@ export function webPayShapeFromPremiumInfo(info: {
   summary: { productName: string; variantName: string; quantity: number } | null;
 }): {
   orderCode: string; status: string; payMethod: string | null;
-  methods: { sepay: boolean; bntpay: boolean; paymegate: boolean; networks: string[] } | null;
+  methods: { sepay: boolean; boltcoin: boolean; paymegate: boolean; networks: string[] } | null;
   totalVnd: string; discountVnd: string; payableVnd: string; expiresAt: string | null;
   sepay: { bankCode: string; bankAccount: string; bankHolder: string; content: string; qrUrl: string | null } | null;
-  bntpay: { checkoutUrl: string | null; paymentAddress: string | null; cryptoAmount: string | null; network: string | null; qrPayload: string | null } | null;
+  boltcoin: { checkoutUrl: string | null; paymentAddress: string | null; cryptoAmount: string | null; network: string | null; qrPayload: string | null } | null;
   display: null;
   paymegate: { checkoutUrl: string | null; currency: string; amount: string } | null;
   items: { productName: string; variantName: string; quantity: number }[];
@@ -697,7 +697,7 @@ export function webPayShapeFromPremiumInfo(info: {
     sepay: !isBnt && !isPmg && (pd.content || pd.qr)
       ? { bankCode: String(pd.bankName || ""), bankAccount: String(pd.accountNumber || ""), bankHolder: String(pd.holder || ""), content: String(pd.content || ""), qrUrl: pd.qr ? String(pd.qr) : null }
       : null,
-    bntpay: isBnt
+    boltcoin: isBnt
       ? { checkoutUrl: pd.checkoutUrl ? String(pd.checkoutUrl) : null, paymentAddress: pd.paymentAddress ? String(pd.paymentAddress) : null, cryptoAmount: pd.cryptoAmount != null ? String(pd.cryptoAmount) : null, network: pd.network ? String(pd.network) : null, qrPayload: pd.checkoutUrl ? String(pd.checkoutUrl) : pd.paymentAddress ? String(pd.paymentAddress) : null }
       : null,
     display: null,

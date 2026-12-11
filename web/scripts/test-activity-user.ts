@@ -264,7 +264,7 @@ async function main() {
     };
     await mkOrder(CODE_A_PAID, A, "DELIVERED", 50000, true, "SEPAY", SECRET_A);
     await mkOrder(CODE_A_WAIT, A, "AWAITING_PAYMENT", 30000, false, null, null);
-    await mkOrder(CODE_B_PAID, B, "COMPLETED", 99000, true, "BNTPAY", SECRET_B);
+    await mkOrder(CODE_B_PAID, B, "COMPLETED", 99000, true, "BOLTCOIN", SECRET_B);
 
     // ---------- 1. Không phiên / phiên giả = 401 ----------
     const base = "http://local.test";

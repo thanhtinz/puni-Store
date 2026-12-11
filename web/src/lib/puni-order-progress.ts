@@ -8,7 +8,7 @@
  *   CANCELED, REFUNDED.
  * KHÔNG có PARTIAL (đã bỏ theo chốt hoá đơn 2026-11-29) và KHÔNG
  * có EXPIRED/FAILED ở tầng Order: EXPIRED/FAILED chỉ là trạng
- * thái phiên thanh toán BNT Pay/SePay — poller của bot huỷ đơn
+ * thái phiên thanh toán Boltcoin/SePay — poller của bot huỷ đơn
  * hết hạn thành CANCELED, nên nhánh "hết hạn" của khách chính là
  * CANCELED. Hàm này không bịa thêm trạng thái nào ngoài enum.
  *

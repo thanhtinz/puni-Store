@@ -67,7 +67,7 @@ export async function processSepayTransaction(
   }
   // GĐ3: tiền lõi là VNĐ nguyên — webhook không còn quy đổi ở bất kỳ
   // nhánh nào (lệnh/phiên khoá đúng số VNĐ; tiền về bao nhiêu ghi bấy
-  // nhiêu). Quy đổi ngoại tệ chỉ còn ở cổng BNT Pay (USDT).
+  // nhiêu). Quy đổi ngoại tệ chỉ còn ở cổng Boltcoin (USDT).
 
   // Thanh toán TRỰC TIẾP mua giỏ hàng (khôi phục 2026-11-15): nội dung
   // chứa mã phiên MUAxxxxxx -> xử lý như một PurchasePayment (thực thi
@@ -125,13 +125,13 @@ export async function processSepayTransaction(
       const expected = Number(pd.vndAmount) || 0;
       if (hit.method !== "SEPAY" || !(expected > 0)) {
         // Phase C/I — kênh Discord: nội dung mang mã phiên CRYPTO
-        // (BNTPAY) nhưng tiền lại về QR ngân hàng = tiền về cổng
+        // (BOLTCOIN) nhưng tiền lại về QR ngân hàng = tiền về cổng
         // KHÔNG được chọn (intent cũ sau khi đơn đã khoá cổng này,
         // hoặc ngược lại) -> ghi CHỜ ĐỐI SOÁT theo số VNĐ thực nhận
         // quy đổi tỉ giá hiện tại, TUYỆT ĐỐI không giao đơn, KHÔNG
         // cộng ví (Phase I: ví đã bỏ). Claim PUR:<txId> ở trên bảo
         // đảm ghi đúng 1 lần.
-        if (surface === "discord" && hit.method === "BNTPAY" && (hit.status as string) !== "EXECUTED") {
+        if (surface === "discord" && hit.method === "BOLTCOIN" && (hit.status as string) !== "EXECUTED") {
           const linked = await prisma.premiumOrder.findFirst({ where: { purchasePaymentId: hit.id, purchaseLineNo: 0 }, select: { id: true, code: true } });
           const { recordDiscordManualReview } = await import("@/lib/discord-pay-choice");
           const r = await recordDiscordManualReview({

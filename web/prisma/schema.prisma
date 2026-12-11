@@ -606,8 +606,8 @@ model Deposit {
   status    DepositStatus @default(PENDING)
   content   String?       @db.VarChar(100) // nội dung chuyển khoản
   externalId String?      @unique @db.VarChar(90) // mã phiên phía PayPal/Stripe — chống cộng trùng
-  providerRef String?     @db.VarChar(80) // mã đơn phía cổng ngoài (BntPay orderId btl_...)
-  providerData String?    @db.Text // JSON dữ liệu cổng: BntPay {externalOrderId, checkoutUrl, paymentAddress, cryptoAmount, network, expiresAt, rateVndPerUsd, paidTxHash, settlementType, bntPayStatus}
+  providerRef String?     @db.VarChar(80) // mã đơn phía cổng ngoài (Boltcoin orderId btl_...)
+  providerData String?    @db.Text // JSON dữ liệu cổng: Boltcoin {externalOrderId, checkoutUrl, paymentAddress, cryptoAmount, network, expiresAt, rateVndPerUsd, paidTxHash, settlementType, boltcoinStatus}
   usdCents  Int? // số USD đã thu (cent) với cổng quốc tế
   auto      Boolean       @default(false) // cộng qua webhook
   adminNote String?       @db.VarChar(255)
@@ -755,10 +755,10 @@ model PurchasePayment {
   code         String    @unique @db.VarChar(16) // MUA100001
   userId       Int
   user         User      @relation(fields: [userId], references: [id])
-  method       String    @db.VarChar(12) // SEPAY | BNTPAY | STRIPE | PAYPAL
+  method       String    @db.VarChar(12) // SEPAY | BOLTCOIN | STRIPE | PAYPAL
   amount       Int // VNĐ phải trả (tổng giỏ tại thời điểm tạo)
   status       String    @default("PENDING") @db.VarChar(12) // PENDING | PROCESSING | EXECUTED | EXPIRED | CANCELED | FAILED
-  providerRef  String?   @unique @db.VarChar(120) // BntPay:<code> | Stripe session id | PayPal order id
+  providerRef  String?   @unique @db.VarChar(120) // Boltcoin:<code> | Stripe session id | PayPal order id
   providerData String?   @db.Text // JSON: dữ liệu hiển thị bước thanh toán + kết quả thực thi
   // Tổng tiền cổng đã báo nhận (VNĐ) — cột số riêng để cộng NGUYÊN TỬ ở
   // DB (full-audit 6750109 P2-02): trước đây nằm trong providerData
@@ -2162,7 +2162,7 @@ model PuniBoostPackage {
 // Đơn BOOST của khách mua trên WEB (một lõi với shop web nhưng KHÔNG
 // nằm trong DB puni_store của bot: đơn boost không có kho StockItem
 // — fulfil bằng API Veyra phía web). Mã đơn BST<100000+id> — namespace
-// riêng, webhook cổng (SePay/BNT Pay của bot) rẽ nhánh theo tiền tố
+// riêng, webhook cổng (SePay/Boltcoin của bot) rẽ nhánh theo tiền tố
 // này TRƯỚC khi khớp đơn PUNI của bot. Thanh toán trực tiếp từng đơn
 // qua ĐÚNG cổng duy nhất (cấu hình đọc từ DB puni_store như đơn web
 // thường). Trạng thái fulfil: PAID -> FULFILLING -> FULFILLED;
@@ -2210,7 +2210,7 @@ model PuniBoostOrder {
   promoCode     String? @db.VarChar(40)
   promoReleased Boolean @default(false)
   invite      String   @db.VarChar(200)
-  payMethod   String   @db.VarChar(16) // SEPAY | BNTPAY
+  payMethod   String   @db.VarChar(16) // SEPAY | BOLTCOIN
   payMeta     String?  @db.Text
   paymentRef  String?  @db.VarChar(120)
   status      String   @default("AWAITING_PAYMENT") @db.VarChar(24)

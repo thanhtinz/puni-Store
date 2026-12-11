@@ -1,6 +1,6 @@
 import "./test-bootstrap";
 /**
- * Full-audit a75d260 P2-03 — tiền thừa khi hai webhook BNT Pay tới đồng
+ * Full-audit a75d260 P2-03 — tiền thừa khi hai webhook Boltcoin tới đồng
  * thời không còn bị mất: mỗi giao dịch ghi nhận theo txRef (cộng đúng
  * một lần), phần vượt amount được sweep hoàn vào ví đúng một lần bằng
  * CAS trên excessCreditedVnd — bất kể lượt nào thắng claim thực thi.
@@ -27,7 +27,7 @@ async function main() {
   const P = variant.price;
   const snap = () => JSON.stringify({ lines: [{ variantId: variant.id, qty: 1, custom: {}, buyerInfo: demo.email, share: P }], promo: null });
   const mk = async () => {
-    const pp0 = await prisma.purchasePayment.create({ data: { code: "TMP", userId: demo.id, method: "BNTPAY", amount: P, status: "PENDING", snapshot: snap(), expiresAt: new Date(Date.now() + 30 * 60000) } });
+    const pp0 = await prisma.purchasePayment.create({ data: { code: "TMP", userId: demo.id, method: "BOLTCOIN", amount: P, status: "PENDING", snapshot: snap(), expiresAt: new Date(Date.now() + 30 * 60000) } });
     return prisma.purchasePayment.update({ where: { id: pp0.id }, data: { code: `MUAO${pp0.id}` } }) as any;
   };
   const bal = async () => (await prisma.user.findUnique({ where: { id: demo.id } }))!.balance;
