@@ -13,7 +13,7 @@
 //      lượt RELEASED; giao đơn (deliverPaidOrder) -> USED + tiền
 //      tiết kiệm cộng đúng số giảm đúng 1 lần
 //  (f) áp đồng thời vào mã maxUses=1 -> đúng 1 lần thắng
-//  (g) đơn Stock Sale + đơn đã khoá checkout BNT Pay -> bị chặn
+//  (g) đơn đã khoá checkout Boltcoin -> bị chặn
 //  (h) phân loại đối tượng: PRIVATE nhập đúng vẫn dùng được; ROLE
 //      sai/thiếu role -> từ chối NHƯ mã không tồn tại, đúng role
 //      mới áp được; USER chỉ user được chỉ định mới áp được
@@ -36,19 +36,9 @@ async function main(): Promise<void> {
   await db.couponUser.deleteMany();
   await db.coupon.deleteMany();
   await db.savingsLog.deleteMany();
-  await db.stockTicketJob.deleteMany();
-  await db.stockOrder.deleteMany();
-  await db.stockPickLog.deleteMany();
-  await db.stockInventoryLog.deleteMany();
-  await db.stockPickBan.deleteMany();
-  await db.stockUserQuota.deleteMany();
-  await db.stockRoleQuota.deleteMany();
-  await db.stockCampaign.deleteMany();
-  await db.stockOrderCounter.deleteMany();
   await db.balanceLog.deleteMany();
   await db.orderItem.deleteMany();
   await db.order.deleteMany();
-  await db.stockItem.deleteMany();
   await db.variant.deleteMany();
   await db.product.deleteMany();
   await db.category.deleteMany();
@@ -245,35 +235,11 @@ async function main(): Promise<void> {
   assert.strictEqual(raceUses, 1);
   console.log("PASS (f) áp đồng thời maxUses=1 -> đúng 1 thắng, 1 EXHAUSTED");
 
-  // ---- (g1) Đơn Stock Sale -> chặn ----
-  const campaign = await db.stockCampaign.create({
-    data: {
-      name: "Sale test", guildId: "g1", variantId: variant.id,
-      productName: product.name, variantName: variant.name,
-      originalPriceVnd: 60_000n, discountPriceVnd: 50_000n,
-      totalStock: 10, availableStock: 10,
-      startsAt: new Date(Date.now() - 1000), endsAt: new Date(Date.now() + 3_600_000),
-      status: "ACTIVE", createdBy: "tester",
-    },
-  });
-  const o13 = await mkOrder("user-a");
-  const pickLog = await db.stockPickLog.create({
-    data: { campaignId: campaign.id, discordId: "user-a", qty: 1, status: "ALLOCATED", orderId: o13.orderId },
-  });
-  await db.stockOrder.create({
-    data: {
-      orderNumber: "PUNISALE-2026-000001", orderId: o13.orderId, campaignId: campaign.id,
-      pickLogId: pickLog.id, discordId: "user-a", qty: 1, unitPriceVnd: 50_000n, totalVnd: 50_000n,
-    },
-  });
-  await expectErr(coupon.applyCouponToOrder(db, { orderId: o13.orderId, code: "GIAM10" }), "STOCK_ORDER", "đơn stock");
-  console.log("PASS (g) đơn Stock Sale -> chặn STOCK_ORDER");
-
-  // ---- (g2) Đơn đã khoá checkout BNT Pay -> chặn ----
+  // ---- (g) Đơn đã khoá checkout Boltcoin -> chặn ----
   const o14 = await mkOrder("user-a");
   await db.order.update({
     where: { id: o14.orderId },
-    data: { payMethod: "BNTPAY", payMeta: JSON.stringify({ cryptoAmount: "20.5" }) },
+    data: { payMethod: "BOLTCOIN", payMeta: JSON.stringify({ cryptoAmount: "20.5" }) },
   });
   await expectErr(coupon.applyCouponToOrder(db, { orderId: o14.orderId, code: "GIAM10" }), "PAYMENT_LOCKED", "khoá USDT");
   console.log("PASS (g) đơn đã tạo checkout USDT -> chặn PAYMENT_LOCKED");

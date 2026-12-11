@@ -143,10 +143,11 @@ model Order {
   paidAt     DateTime?
   paymentRef String?
   // Nhà cung cấp của ĐƠN trong cổng duy nhất của bot: "SEPAY" (chuyển
-  // khoản) hoặc "BNTPAY" (Crypto USDT) — cổng có 2 nhà cung cấp, đơn
+  // khoản) hoặc "BOLTCOIN" (Crypto USDT; dữ liệu cũ "BNTPAY" vẫn được
+  // đọc như BOLTCOIN) — cổng có 2 nhà cung cấp, đơn
   // chốt 1 đường lúc tạo (Tín chốt 2026-11-30: 1 cổng gồm sepay +
-  // bntpay). payMeta = JSON dữ kiện của nhà cung cấp lúc tạo đơn
-  // (với BNTPAY: orderToken + cryptoAmount CHÍNH XÁC phải trả +
+  // boltcoin). payMeta = JSON dữ kiện của nhà cung cấp lúc tạo đơn
+  // (với BOLTCOIN: orderToken + cryptoAmount CHÍNH XÁC phải trả +
   // paymentAddress + network + checkoutUrl — webhook khớp số này).
   payMethod String?
   payMeta   String?

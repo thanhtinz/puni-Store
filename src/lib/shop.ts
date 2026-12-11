@@ -145,7 +145,7 @@ export async function withSerializableRetry<T>(fn: () => Promise<T>): Promise<T>
 /**
  * Tạo đơn AWAITING_PAYMENT + giữ kho RESERVED trong 1 transaction.
  * Lớp bảo vệ: cổng phải có ÍT NHẤT MỘT nhà cung cấp sẵn sàng (SePay đủ
- * thông tin ngân hàng, hoặc BNT Pay đủ khoá + tỉ giá — fail-closed,
+ * thông tin ngân hàng, hoặc Boltcoin đủ khoá + tỉ giá — fail-closed,
  * chưa cấu hình thì không tạo đơn) -> variant/product active -> còn đủ kho
  * AVAILABLE -> chiếm tạm bằng điều kiện status = AVAILABLE.
  */
@@ -187,8 +187,8 @@ export async function createPendingOrder(
             totalVnd: total,
             expiresAt,
             // Đường thanh toán khách đã chọn trong cổng duy nhất
-            // (SEPAY mặc định; BNTPAY khi khách chọn thanh toán bằng USDT).
-            payMethod: input.payMethod === "BNTPAY" ? "BNTPAY" : "SEPAY",
+            // (SEPAY mặc định; BOLTCOIN khi khách chọn thanh toán bằng USDT).
+            payMethod: input.payMethod === "BOLTCOIN" || input.payMethod === "BNTPAY" ? "BOLTCOIN" : "SEPAY",
           },
         });
         const orderCode = makeOrderCode(order.seq);
@@ -239,7 +239,7 @@ export async function createPendingOrder(
 }
 
 /** Gắn dữ kiện của nhà cung cấp vào đơn chờ (payMeta JSON) — với
- *  BNTPAY là orderToken + số USDT CHÍNH XÁC + địa chỉ ví + mạng +
+ *  BOLTCOIN là orderToken + số USDT CHÍNH XÁC + địa chỉ ví + mạng +
  *  checkoutUrl từ phản hồi tạo đơn của cổng; webhook đối chiếu số
  *  USDT trong này trước khi chốt PAID. */
 export async function attachOrderPayMeta(db: PrismaClient, orderId: string, payMeta: Record<string, unknown>): Promise<void> {
@@ -248,7 +248,7 @@ export async function attachOrderPayMeta(db: PrismaClient, orderId: string, payM
 
 /** Huỷ NGAY 1 đơn AWAITING_PAYMENT + nhả kho RESERVED (khác
  *  expireOrder ở chỗ không chờ hết hạn): dùng khi bước tạo thanh toán
- *  phía cổng lỗi giữa chừng sau khi đơn đã tạo (vd BNT Pay từ chối) —
+ *  phía cổng lỗi giữa chừng sau khi đơn đã tạo (vd Boltcoin từ chối) —
  *  đơn không được để treo ở trạng thái chờ một đường tiền không tồn
  *  tại. CAS theo trạng thái nên đơn đã đổi trạng thái khác thì bỏ qua. */
 export async function cancelPendingOrder(db: PrismaClient, orderId: string): Promise<boolean> {

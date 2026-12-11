@@ -30,7 +30,7 @@
     "typecheck": "tsc --noEmit",
     "test:shop": "tsx tests/purchase.test.ts",
     "test:order-info": "tsx tests/order-info.test.ts",
-    "test:bntpay": "tsx tests/bntpay.test.ts",
+    "test:boltcoin": "tsx tests/boltcoin.test.ts",
     "test:ticket": "tsx tests/ticket.test.ts",
     "test:recruitment": "tsx tests/recruitment.test.ts",
     "test:giveaway": "tsx tests/giveaway.test.ts",

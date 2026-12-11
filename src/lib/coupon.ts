@@ -13,8 +13,8 @@
 // Luật tiền (fail-closed, nguyên tử, idempotent):
 //  - Áp mã = transaction Serializable: kiểm MỌI điều kiện (mã tồn
 //    tại/đang bật/trong hạn/đủ đơn tối thiểu/còn lượt tổng/còn lượt
-//    theo user/đơn chưa có mã/đơn không phải Stock Sale/chưa khoá
-//    tiền bởi checkout BNT Pay) -> tạo CouponRedemption RESERVED +
+//    theo user/đơn chưa có mã/chưa khoá
+//    tiền bởi checkout Boltcoin) -> tạo CouponRedemption RESERVED +
 //    ghi discountVnd vào Order. Đếm lượt theo RESERVED + USED nên
 //    2 lần áp đồng thời không vượt giới hạn (Serializable + đếm
 //    trong transaction; xung đột thì withSerializableRetry chạy lại
@@ -45,7 +45,6 @@ export type CouponErrorCode =
   | "ORDER_NOT_FOUND"
   | "ORDER_NOT_PAYABLE"
   | "ORDER_HAS_COUPON"
-  | "STOCK_ORDER"
   | "PAYMENT_LOCKED"
   | "NO_COUPON"
   | "NO_DISCOUNT";
@@ -141,8 +140,7 @@ async function assertCouponLimits(tx: Tx, coupon: CouponRow, userId: string): Pr
 }
 
 /** Đơn còn áp/bỏ mã được không — điều kiện DÙNG CHUNG của áp + bỏ:
- *  còn chờ thanh toán, không phải đơn Stock Sale (giá campaign đã
- *  khoá cứng là giá ưu đãi), chưa bị checkout BNT Pay khoá số tiền
+ *  còn chờ thanh toán, chưa bị checkout Boltcoin khoá số tiền
  *  (payMeta chứa số USDT CHÍNH XÁC của số tiền cũ — đổi giảm giá
  *  lúc này sẽ làm webhook không khớp tiền; huỷ đơn tạo lại mới áp
  *  được). Ném CouponError tiếng Việt. */
@@ -150,15 +148,11 @@ function assertOrderCouponMutable(order: {
   status: string;
   payMethod: string | null;
   payMeta: string | null;
-  stockOrder: { id: string } | null;
 }): void {
   if (order.status !== "AWAITING_PAYMENT" && order.status !== "PENDING") {
     throw new CouponError("ORDER_NOT_PAYABLE", "Đơn không còn chờ thanh toán — không đổi mã giảm giá được nữa.");
   }
-  if (order.stockOrder) {
-    throw new CouponError("STOCK_ORDER", "Đơn Stock Sale đã là giá ưu đãi — không áp thêm mã giảm giá.");
-  }
-  if (order.payMethod === "BNTPAY" && order.payMeta) {
+  if ((order.payMethod === "BOLTCOIN" || order.payMethod === "BNTPAY") && order.payMeta) {
     throw new CouponError(
       "PAYMENT_LOCKED",
       "Đơn đã tạo yêu cầu thanh toán USDT với số tiền cũ — huỷ đơn này và tạo đơn mới để dùng mã giảm giá nhé.",
@@ -201,7 +195,6 @@ export async function applyCouponToOrder(
         const order = await tx.order.findUnique({
           where: { id: input.orderId },
           include: {
-            stockOrder: { select: { id: true } },
             couponRedemption: true,
           },
         });
@@ -279,7 +272,6 @@ export async function removeCouponFromOrder(db: PrismaClient, orderId: string): 
         const order = await tx.order.findUnique({
           where: { id: orderId },
           include: {
-            stockOrder: { select: { id: true } },
             couponRedemption: { include: { coupon: { select: { code: true } } } },
           },
         });

@@ -7,7 +7,7 @@
 // 08:53 EST): khách xem đơn trong Mini App người dùng (/user).
 // THANH TOÁN TRỰC TIẾP từng đơn (không số dư): tạo đơn AWAITING_PAYMENT + giữ kho ->
 // khách trả qua MỘT cổng duy nhất có hai nhà cung cấp (SePay: chuyển khoản theo mã
-// đơn; BNT Pay: thanh toán bằng USDT qua trang thanh toán của cổng) -> tiền về được xác nhận
+// đơn; Boltcoin: thanh toán bằng USDT qua trang thanh toán của cổng) -> tiền về được xác nhận
 // (webhook của nhà cung cấp tương ứng / admin) -> poller giao hàng qua DM.
 // LUẬT GỬI HOÁ ĐƠN (Tín sửa 2026-11-30 08:12 EST): ảnh hoá đơn CHỈ ở kênh
 // ticket của đơn (bề mặt staff, tin lưu ở Order.ticketMessageId, đổi trạng
@@ -214,7 +214,7 @@ async function renderStoredInvoice(
   return renderOrderInvoice(
     order.code,
     status,
-    order.payMethod === "BNTPAY" ? "USDT (BNT Pay)" : "Chuyển khoản",
+    (order.payMethod === "BOLTCOIN" || order.payMethod === "BNTPAY") ? "Crypto" : "Chuyển khoản",
     item ? [{ name: `${item.productName} — ${item.variantName}`, qty: item.quantity, unitVnd: Number(item.priceVnd) }] : [],
     undefined,
     status === "success" ? (order.paidAt ?? new Date()) : order.createdAt,

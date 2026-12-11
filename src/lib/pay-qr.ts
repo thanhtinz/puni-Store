@@ -3,14 +3,14 @@ import fs from "node:fs";
 import sharp from "sharp";
 import QRCode from "qrcode";
 
-// ẢNH QR THANH TOÁN cho đường trả bằng USDT (BNT Pay) — ngang hàng
+// ẢNH QR THANH TOÁN cho đường trả bằng USDT (Boltcoin) — ngang hàng
 // ảnh QR VietQR của đường SePay: khách quét QR để mở TRANG THANH TOÁN
 // của cổng, nơi đã có sẵn địa chỉ ví + số USDT CHÍNH XÁC của đơn.
-// Phản hồi tạo đơn của BNT Pay (hợp đồng OpenAPI 2.1.0, đối chiếu
-// lib/bntpay của web đang chạy thật) KHÔNG có trường QR/payload
+// Phản hồi tạo đơn của Boltcoin (hợp đồng OpenAPI 2.1.0, đối chiếu
+// lib/boltcoin của web đang chạy thật) KHÔNG có trường QR/payload
 // riêng — chỉ có checkoutUrl + payment.address/amount — nên QR ở
-// đây mã hoá checkoutUrl (nơi lấy payload: bntPayQrPayload ở
-// lib/bntpay). Vẽ bằng SVG rồi raster PNG bằng sharp, cùng hạ tầng
+// đây mã hoá checkoutUrl (nơi lấy payload: boltcoinQrPayload ở
+// lib/boltcoin). Vẽ bằng SVG rồi raster PNG bằng sharp, cùng hạ tầng
 // font Be Vietnam Pro + Baloo 2 trong assets/fonts như lib/invoice.
 const ASSETS_DIR = path.join(process.cwd(), "assets");
 if (!process.env.FONTCONFIG_FILE) {
@@ -31,7 +31,7 @@ function esc(s: string): string {
 }
 
 export interface PaymentQrInput {
-  /** Nội dung mã hoá vào QR — checkoutUrl của cổng (xem bntPayQrPayload). */
+  /** Nội dung mã hoá vào QR — checkoutUrl của cổng (xem boltcoinQrPayload). */
   payload: string;
   /** Số tiền hiển thị dưới QR, vd "10.000123 USDT". */
   amountLabel: string;
