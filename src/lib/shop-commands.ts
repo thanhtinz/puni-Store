@@ -32,8 +32,11 @@ import {
   type User,
 } from "discord.js";
 import { requirePrisma } from "./db";
-import { getSetting } from "./settings";
-import { isStaffMember, parseTicketConfig, ticketConfigKey } from "./ticket-core";
+import { getSetting, setSetting } from "./settings";
+import { parseTicketConfig, ticketConfigKey } from "./ticket-core";
+import { canLookUpForeignOrder, normalizeOrderCode, orderStatusViewer, parseShopStaffRoleIds, shopStaffRolesKey, taodonStaffAllowed } from "./shop-security";
+import { formatOrderStatusView } from "./shop-order-view";
+export { taodonStaffAllowed } from "./shop-security";
 import { formatVnd, formatVnDateTime } from "./format";
 import { renderSuccessInvoice } from "./invoice";
 import { error as logError, log as logInfo } from "./logger";
@@ -88,6 +91,17 @@ export function buildShopCommands(): (SlashCommandBuilder | SlashCommandOptionsO
       .addStringOption((o) =>
         o.setName("order").setDescription("Mã đơn (vd PUNI100001)").setRequired(true),
       ),
+    new SlashCommandBuilder()
+      .setName("tracuu")
+      .setDescription("Xem trạng thái đơn hàng của bạn (staff có thể tra cứu đơn trong shop)")
+      .addStringOption((o) =>
+        o.setName("order").setDescription("Mã đơn (vd PUNI100001)").setRequired(true).setMaxLength(40),
+      ),
+    new SlashCommandBuilder()
+      .setName("shopstaffroles")
+      .setDescription("Cấu hình role staff shop độc lập với ticket (chỉ admin/server manager)")
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+      .addStringOption((o) => o.setName("roles").setDescription("Role IDs phân cách dấu phẩy; nhập none để xoá").setRequired(true).setMaxLength(500)),
   ];
 }
 
@@ -276,17 +290,6 @@ function memberRoleIdsOf(member: unknown): string[] {
  *     cấu hình ticket guild (role Nhân viên/Quản lý — định nghĩa
  *     staff của ticket). staffRoleIds null = guild chưa cấu hình
  *     ticket -> chỉ còn đường quyền ở trên. */
-export function taodonStaffAllowed(args: {
-  isAdminPerm: boolean;
-  isManageGuildPerm: boolean;
-  memberRoleIds: readonly string[];
-  staffRoleIds: readonly string[] | null;
-}): boolean {
-  if (args.isAdminPerm || args.isManageGuildPerm) return true;
-  if (!args.staffRoleIds || args.staffRoleIds.length === 0) return false;
-  return isStaffMember(args.memberRoleIds, args.staffRoleIds);
-}
-
 /** Cổng staff của /taodon (nhiều lớp như bot cũ: lệnh đã ẩn ở
  *  tầng đăng ký bằng default_member_permissions "0", handler kiểm
  *  lại ở đây — người thường gọi thẳng vẫn bị chặn rõ ràng). */
@@ -296,13 +299,30 @@ async function isTaodonStaff(
   const perms = interaction.memberPermissions;
   let staffRoleIds: string[] | null = null;
   if (interaction.guildId) {
-    const cfg = parseTicketConfig(
-      await getSetting(ticketConfigKey(interaction.guildId)).catch(() => null),
-      interaction.guildId,
-    );
-    staffRoleIds = cfg ? cfg.staffRoleIds : null;
+    let shopRoleRaw: string | null = null;
+    let shopRoleReadOk = true;
+    try {
+      shopRoleRaw = await getSetting(shopStaffRolesKey(interaction.guildId));
+    } catch {
+      shopRoleReadOk = false;
+    }
+    if (!shopRoleReadOk) {
+      staffRoleIds = [];
+    } else if (shopRoleRaw !== null) {
+      // A malformed explicit shop setting fails closed; it never widens access
+      // by silently falling back to ticket roles.
+      staffRoleIds = parseShopStaffRoleIds(shopRoleRaw) ?? [];
+    } else {
+      // Backward compatibility for servers already using ticket staff roles.
+      const cfg = parseTicketConfig(
+        await getSetting(ticketConfigKey(interaction.guildId)).catch(() => null),
+        interaction.guildId,
+      );
+      staffRoleIds = cfg ? cfg.staffRoleIds : null;
+    }
   }
   return taodonStaffAllowed({
+    guildId: interaction.guildId,
     isAdminPerm: !!perms?.has(PermissionFlagsBits.Administrator),
     isManageGuildPerm: !!perms?.has(PermissionFlagsBits.ManageGuild),
     memberRoleIds: memberRoleIdsOf(interaction.member),
@@ -310,7 +330,28 @@ async function isTaodonStaff(
   });
 }
 
-const TAODON_DENIED = "❌ Lệnh tạo đơn chỉ dành cho staff/admin của shop — khách mua hàng bằng cách mở ticket Mua hàng ở kênh ticket nhé.";
+async function handleShopStaffRoles(interaction: ChatInputCommandInteraction): Promise<void> {
+  await interaction.deferReply({ ephemeral: true });
+  const perms = interaction.memberPermissions;
+  if (!interaction.guildId || (!perms?.has(PermissionFlagsBits.Administrator) && !perms?.has(PermissionFlagsBits.ManageGuild))) {
+    await interaction.editReply({ content: "Chỉ admin hoặc người có quyền Manage Server mới cấu hình được role staff shop." });
+    return;
+  }
+  const input = interaction.options.getString("roles", true).trim();
+  const roleIds = /^none$/i.test(input) ? [] : input.split(/[\s,]+/).filter(Boolean);
+  if (roleIds.length > 20 || roleIds.some((id) => !/^\d{5,25}$/.test(id))) {
+    await interaction.editReply({ content: "Danh sách role không hợp lệ. Dùng tối đa 20 role ID số, phân cách bằng dấu phẩy; nhập none để xoá." });
+    return;
+  }
+  const uniqueRoleIds = [...new Set(roleIds)];
+  await setSetting(shopStaffRolesKey(interaction.guildId), JSON.stringify(uniqueRoleIds));
+  logInfo("shop", `Đã cập nhật shop staff roles guild=${interaction.guildId} count=${uniqueRoleIds.length} actor=${interaction.user.id}`);
+  await interaction.editReply({ content: uniqueRoleIds.length
+    ? `Đã lưu ${uniqueRoleIds.length} role staff shop. Các role ticket cũ sẽ không còn được dùng làm fallback.`
+    : "Đã xoá role staff shop; chỉ admin/Manage Server còn quyền staff." });
+}
+
+const TAODON_DENIED = "❌ Lệnh tạo đơn chỉ dành cho staff/admin của shop — khách xem sản phẩm và đơn hàng trong Puni Store / Mini App /user nhé.";
 
 async function handleTaodonAutocomplete(interaction: AutocompleteInteraction): Promise<void> {
   try {
@@ -631,8 +672,12 @@ export function decideHuydonAction(args: {
  *  cancelPendingOrder, có ghi log audit + ghi chú ở tin
  *  hoá đơn ticket. Đơn đã trả tiền/giao -> từ chối như thường. */
 async function handleHuydonCommand(interaction: ChatInputCommandInteraction): Promise<void> {
-  const code = (interaction.options.getString("order", true) || "").trim().toUpperCase();
+  const code = normalizeOrderCode(interaction.options.getString("order", true) || "");
   await interaction.deferReply({ ephemeral: true });
+  if (!code) {
+    await interaction.editReply({ content: "Mã đơn không hợp lệ — vui lòng nhập mã đơn gồm chữ và số." });
+    return;
+  }
   const db = requirePrisma();
   const ownOrder = await db.order.findFirst({ where: { code, userId: interaction.user.id } });
   // Chỉ khi không có đơn chính chủ mới xét nhánh staff: kiểm cổng
@@ -641,7 +686,7 @@ async function handleHuydonCommand(interaction: ChatInputCommandInteraction): Pr
   let staff = false;
   if (!ownOrder) {
     staff = await isTaodonStaff(interaction);
-    if (staff) {
+    if (canLookUpForeignOrder(staff, false)) {
       codeOrder = await db.order.findFirst({ where: { code } });
     }
   }
@@ -686,6 +731,36 @@ async function handleHuydonCommand(interaction: ChatInputCommandInteraction): Pr
   await interaction.editReply({ content: `Đã huỷ đơn **${code}**. Kho đã được nhả lại.` });
 }
 
+/** Private, minimum-data order status lookup. This deliberately selects only
+ * the order summary and item snapshot; encrypted stock/delivery fields are
+ * never queried or rendered. */
+async function handleOrderStatusCommand(interaction: ChatInputCommandInteraction): Promise<void> {
+  const code = normalizeOrderCode(interaction.options.getString("order", true) || "");
+  await interaction.deferReply({ ephemeral: true });
+  if (!code) {
+    await interaction.editReply({ content: "Mã đơn không hợp lệ — vui lòng nhập mã đơn gồm chữ và số." });
+    return;
+  }
+  const db = requirePrisma();
+  const ownOrder = await db.order.findFirst({
+    where: { code, userId: interaction.user.id },
+    select: { id: true, code: true, userId: true, status: true, totalVnd: true, createdAt: true, items: { select: { productName: true, variantName: true, quantity: true } } },
+  });
+  const staff = ownOrder ? false : await isTaodonStaff(interaction);
+  const order = ownOrder ?? (staff ? await db.order.findUnique({
+    where: { code },
+    select: { id: true, code: true, userId: true, status: true, totalVnd: true, createdAt: true, items: { select: { productName: true, variantName: true, quantity: true } } },
+  }) : null);
+  if (!order || !orderStatusViewer({ requesterId: interaction.user.id, ownerId: order.userId ?? interaction.user.id, isStaff: staff })) {
+    await interaction.editReply({ content: "Không tìm thấy đơn phù hợp với tài khoản của bạn." });
+    return;
+  }
+  if (staff && order.userId !== interaction.user.id) {
+    logInfo("shop", `AUDIT order-status staff=${interaction.user.id} order=${order.code} guild=${interaction.guildId ?? "DM"}`);
+  }
+  await interaction.editReply({ content: formatOrderStatusView(order) });
+}
+
 /** Điểm vào duy nhất cho interaction của bot shop (sau /ping). Trả true nếu đã xử lý. */
 export async function handleShopInteraction(
   interaction: ChatInputCommandInteraction | ButtonInteraction | StringSelectMenuInteraction | AutocompleteInteraction,
@@ -698,6 +773,8 @@ export async function handleShopInteraction(
     if (interaction.isChatInputCommand()) {
       if (interaction.commandName === "taodon") { await handleTaodonCommand(interaction); return true; }
       if (interaction.commandName === "huydon") { await handleHuydonCommand(interaction); return true; }
+      if (interaction.commandName === "tracuu") { await handleOrderStatusCommand(interaction); return true; }
+      if (interaction.commandName === "shopstaffroles") { await handleShopStaffRoles(interaction); return true; }
       return false;
     }
     if (interaction.isStringSelectMenu() && interaction.customId.startsWith("tdv:")) {

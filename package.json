@@ -27,6 +27,7 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
     "test": "tsx tests/smoke.ts",
+    "test:shop-security": "node --import tsx tests/shop-security.test.ts",
     "typecheck": "tsc --noEmit",
     "test:shop": "tsx tests/purchase.test.ts",
     "test:order-info": "tsx tests/order-info.test.ts",
