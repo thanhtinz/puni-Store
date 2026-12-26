@@ -2,11 +2,20 @@
 const browseWords = {
   home: ["Trang chủ", "Home", "Главная"],
   catalog: ["Danh mục", "Catalog", "Каталог"],
-  title: ["Khung avatar", "Avatar decorations", "Рамки аватара"],
+  title: ["Trang trí Discord", "Discord decor", "Декор Discord"],
   intro: ["Khung avatar", "Give your avatar", "Аватар"],
   emphasis: ["đậm chất bạn.", "a little magic.", "в твоём стиле."],
   try: ["Thử khung", "Try it on", "Примерить"],
-  shortSearch: ["Tìm khung…", "Find a frame…", "Найти рамку…"],
+  previousGroup: [
+    "Bộ sưu tập trước",
+    "Previous collection",
+    "Предыдущая коллекция",
+  ],
+  nextGroup: ["Bộ sưu tập tiếp theo", "Next collection", "Следующая коллекция"],
+  filter: ["Bộ lọc", "Filters", "Фильтры"],
+  apply: ["Áp dụng", "Apply", "Применить"],
+  clear: ["Đặt lại", "Reset", "Сбросить"],
+  shortSearch: ["Tìm mẫu…", "Find an item…", "Найти декор…"],
   price: ["Mức giá", "Price", "Цена"],
   max: ["Giá tối đa", "Max price", "Цена до"],
   sort: ["Sắp xếp", "Sort by", "Сортировка"],
@@ -16,20 +25,20 @@ const browseWords = {
   show: ["Hiện avatar", "Show avatar", "С аватаром"],
   hide: ["Ẩn avatar", "Hide avatar", "Без аватара"],
   clean: ["Xóa tìm kiếm", "Clear search", "Очистить поиск"],
-  frames: ["mẫu", "frames", "шт."],
+  frames: ["mẫu", "items", "шт."],
   none: [
     "Không tìm thấy mẫu phù hợp",
-    "No matching frames",
+    "No matching items",
     "Ничего не найдено",
   ],
   savedEmpty: [
-    "Chưa có khung yêu thích",
+    "Chưa có mẫu yêu thích",
     "No favorites yet",
     "В избранном пока пусто",
   ],
   saveTip: [
     "Nhấn vào trái tim trên mẫu bạn thích để lưu tại đây.",
-    "Tap the heart on a frame to save it here.",
+    "Tap the heart on an item to save it here.",
     "Нажмите на сердце на карточке, чтобы сохранить рамку.",
   ],
   retry: [
@@ -40,25 +49,102 @@ const browseWords = {
   page: ["Trang", "Page", "Страница"],
 };
 const browse = (k) => browseWords[k][lang];
-const highlights = [
-  "Frost Bloom",
-  "Cat Ear Headset",
-  "Enchanted Ribbon (Pink)",
-  "Aurora Fox Noir",
-  "Moon (Amethyst)",
-  "Heartbloom",
-  "Solar Orbit",
-  "Wizard Hat (Purple)",
-  "Donut Cat",
-  "Luna Moths",
-  "Hologram Dragon",
-  "Shroomling",
-];
-const picksByName = new Map(products.map((x) => [x.name, x]));
-const featured = highlights
-  .map((name) => picksByName.get(name))
+const coverByGroup = COLLECTION_ART;
+const kindLabels = {
+  AVATAR_DECORATION: ["Khung avatar", "Avatar decorations", "Рамки аватара"],
+  NAMEPLATE: ["Bảng tên", "Nameplates", "Таблички"],
+  PROFILE_EFFECT: ["Hiệu ứng hồ sơ", "Profile effects", "Эффекты профиля"],
+  FRAME: ["Khung hồ sơ", "Profile frames", "Рамки профиля"],
+  BUNDLE: ["Gói trang trí", "Bundles", "Наборы"],
+};
+const kindLabel = (k) => (k ? kindLabels[k][lang] : t(7));
+const isAvatar = (x) => x?.decorType === "AVATAR_DECORATION";
+// Preserve native art proportions. A profile frame is a set of independently
+// anchored Discord layers, not an avatar ring or a single preview image.
+function productArt(x, lazy = false) {
+  const img = (url, cls = "") =>
+    `<img class="sourceArt ${cls}" ${lazy ? 'loading="lazy"' : ""} src="${esc(url)}" alt="" referrerpolicy="no-referrer">`;
+  const profile = `<span class="profileBase" aria-hidden="true"><span class="sampleFace"></span><span class="sampleLines"></span></span>`;
+  let art;
+  if (x.decorType === "FRAME") {
+    const f = x.frameSpec;
+    const w = f.inner_width + 2 * f.overflow_horizontal,
+      h = 1920 + f.overflow_top + f.overflow_bottom;
+    const pos = `--ratio:${w / h};--side:${(100 * f.overflow_horizontal) / w}%;--top:${(100 * f.overflow_top) / h}%;--bottom:${(100 * f.overflow_bottom) / h}%`;
+    const layers = f.layers
+      .map((l) =>
+        img(
+          `https://cdn.discordapp.com/media/v1/collectibles-shop/${x.decorSku}/${l.id}/static`,
+          `layer ${l.order} ${l.type} ${l.anchor}`,
+        ),
+      )
+      .join("");
+    art = `<span class="profileArtwork" style="${pos}">${profile}${layers}</span>`;
+  } else if (x.decorType === "PROFILE_EFFECT") {
+    art = `<span class="profileArtwork effect">${profile}${img(x.imageUrl, "effectCover")}</span>`;
+  } else if (x.decorType === "NAMEPLATE") {
+    art = `<span class="nameplateArt"><span class="sampleFace"></span><span class="sampleLines"></span>${img(x.imageUrl)}</span>`;
+  } else art = img(x.imageUrl, "bundleCover");
+  return `<span class="artArea" role="img" aria-label="${esc(x.name)}">${art}</span>`;
+}
+const compactKinds = {
+  "": ["tiles", "Tất cả", "All", "Все"],
+  AVATAR_DECORATION: ["ring", "Avatar", "Avatar", "Аватар"],
+  NAMEPLATE: ["tag", "Bảng tên", "Names", "Имя"],
+  PROFILE_EFFECT: ["sparkle", "Hiệu ứng", "Effects", "Эффект"],
+  FRAME: ["frame", "Hồ sơ", "Frames", "Рамки"],
+  BUNDLE: ["gift", "Gói", "Bundles", "Наборы"],
+};
+const kindTabs = () =>
+  `<div class="kindTabs" role="group" aria-label="${browse("title")}">${[
+    "",
+    ...Object.keys(kindLabels),
+  ]
+    .map((k) => {
+      const [symbol, ...labels] = compactKinds[k];
+      return `<button data-kind="${k}" aria-label="${kindLabel(k)}" title="${kindLabel(k)}" aria-pressed="${k === activeKind}">
+<span class="compactKind">${icon(symbol)}${labels[lang]}</span><span class="longKind">${kindLabel(k)}</span></button>`;
+    })
+    .join("")}</div>`;
+let activeKind = "";
+const byId = new Map(products.map((x) => [x.decorSku, x]));
+const featured = [
+  "1574564908169830481",
+  "1306330662940311726",
+  "1500908088184668302",
+  "1572013128617562213",
+  "1432550258134487124",
+  "1212570343567261736",
+  "1232072121950146560",
+  "1324454240936263823",
+  "1354894010648363029",
+  "1409898407849365565",
+  "1366494385583165630",
+  "1369434230542827541",
+]
+  .map((id) => byId.get(id))
+  .filter(isAvatar);
+// Show all five kinds on the first page. The hero always uses avatar presets.
+const examples = [
+  "1489396533643448380",
+  "1508888749524648027",
+  "1417311919429128312",
+  "1500911204032319671",
+]
+  .map((id) => byId.get(id))
   .filter(Boolean);
-const catalogOrder = [...new Set([...featured, ...products])];
+const buckets = Object.keys(kindLabels).map((type) =>
+  products.filter((x) => x.decorType === type),
+);
+const ordered = new Set([
+  ...featured.slice(0, 4),
+  ...examples,
+  ...featured.slice(4),
+]);
+for (let i = 0; i < Math.max(...buckets.map((a) => a.length)); i++) {
+  for (const bucket of buckets) if (bucket[i]) ordered.add(bucket[i]);
+}
+const catalogOrder = [...ordered];
 const groups = new Map();
 for (const x of catalogOrder) {
   if (!groups.has(x.collectionName)) groups.set(x.collectionName, []);
@@ -72,7 +158,7 @@ let maxPrice = 0,
   heroIndex = 0;
 const withAvatar = () => showFaces ?? Boolean(discordAvatar || avatar);
 const resetBrowse = () => {
-  q = col = "";
+  activeKind = q = col = "";
   page = 1;
   sort = maxPrice = 0;
   fav = false;
@@ -147,15 +233,58 @@ function updateHero() {
 
 function groupCard(name) {
   const items = groups.get(name);
-  return `<button class="groupCard" data-group="${cols.indexOf(name)}">
- <img loading="lazy" width="72" height="72" src="${esc(items[0].imageUrl)}" alt="">
- <span><b>${esc(name)}</b><small>${items.length} ${browse("frames")}</small></span></button>`;
+  const key = items[0].collectionSlug;
+  const banner = coverByGroup[key];
+  return `<button class="groupCard" data-group="${cols.indexOf(name)}" data-collection="${esc(key)}">
+    <span class="collectionArt">${banner ? `<img loading="lazy" referrerpolicy="no-referrer" src="${esc(banner)}" alt="">` : icon("layers")}</span>
+    <span class="groupName"><b>${esc(name)}</b><small>${items.length} ${browse("frames")}</small></span></button>`;
+}
+const stripNames = [...groups.keys()].slice(0, 5);
+let stripIndex = 0;
+function stripCards() {
+  return [0, 1]
+    .map((i) => groupCard(stripNames[(stripIndex + i) % stripNames.length]))
+    .join("");
+}
+function bindStrip() {
+  const strip = $(".groupStrip");
+  function step(n) {
+    stripIndex = (stripIndex + n + stripNames.length) % stripNames.length;
+    strip.innerHTML = stripCards();
+  }
+  $(".stripControls").onclick = (e) => {
+    const btn = e.target.closest("[data-step]");
+    if (btn) step(+btn.dataset.step);
+  };
+  let start;
+  strip.onpointerdown = (e) => {
+    if (!e.isPrimary || !compactBrowse.matches || e.pointerType === "mouse")
+      return;
+    start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  };
+  strip.onpointercancel = () => {
+    start = null;
+  };
+  strip.onpointerup = (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    const dx = e.clientX - start.x,
+      dy = e.clientY - start.y;
+    start = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.4)
+      step(dx < 0 ? 1 : -1);
+  };
+  strip.onclick = (e) => {
+    const button = e.target.closest("[data-group]");
+    if (button && strip.contains(button))
+      goBrowse(false, false, cols[+button.dataset.group]);
+  };
 }
 function shelfGroups() {
   return `<section class="groupShelf">
  <div class="browseHeading"><h2>${t(5)} <span>${groups.size}</span></h2>
  <button class="seeGroups">${copy("all")} ${icon("arrow")}</button></div>
- <div class="groupStrip">${Array.from(groups.keys()).slice(0, 5).map(groupCard).join("")}</div>
+ <div class="groupStrip" aria-live="polite">${stripCards()}</div>
+ <div class="stripControls"><button data-step="-1" aria-label="${browse("previousGroup")}">${icon("next")}</button><button data-step="1" aria-label="${browse("nextGroup")}">${icon("next")}</button></div>
  </section>`;
 }
 function openGroups() {
@@ -189,6 +318,8 @@ function openGroups() {
 }
 
 function browseMedia(x) {
+  if (!isAvatar(x))
+    return `<div class="media decorMedia originalArt" data-art="${x.decorType}">${productArt(x, true)}</div>`;
   const photo = withAvatar()
     ? portrait(
         "catalogPortrait",
@@ -202,10 +333,10 @@ function productCard(x) {
     id = x.slug,
     added = cart.has(id);
   const cartLabel = (added ? copy("added") : t(13)) + " · " + name;
-  return `<article>
+  return `<article data-product-kind="${x.decorType}">
  <a href="#${id}">${browseMedia(x)}
  <div class="info"><small>${esc(x.collectionName)}</small><strong>${name}</strong>
- <div class="shopFormat">${icon("gift")}${variantLabel(x)}</div>
+ <div class="shopFormat">${icon("layers")}${kindLabel(x.decorType)}</div>
  <b>${money(price(x))}</b>
  <span class="unavailable">${t(12)}</span>
  </div></a>
@@ -221,6 +352,7 @@ function list(reset = false) {
   const terms = fold(q.trim()).split(/\s+/).filter(Boolean);
   let a = catalogOrder.filter(
     (x) =>
+      (!activeKind || activeKind === x.decorType) &&
       (!fav || saved.has(x.slug)) &&
       (!col || x.collectionName === col) &&
       (!maxPrice || price(x) <= maxPrice) &&
@@ -234,9 +366,25 @@ function list(reset = false) {
     a.sort((x, y) => (price(x) - price(y)) * (sort === 1 ? 1 : -1));
   $("#count").textContent = a.length;
   $("#clearSearch").hidden = !q;
+  document
+    .querySelectorAll(".kindTabs button")
+    .forEach((b) =>
+      b.setAttribute(
+        "aria-pressed",
+        String(b.getAttribute("data-kind") === activeKind),
+      ),
+    );
+  $(".grid").dataset.kind = activeKind;
+  $(".viewActions").hidden = !a.some(isAvatar);
   $("#fav").setAttribute("aria-pressed", String(fav));
   $(".priceSelect").classList.toggle("applied", Boolean(maxPrice));
   $(".collectionSelect").classList.toggle("applied", Boolean(col));
+  const filterCount = [col, maxPrice, sort].filter(Boolean).length;
+  $("#openFilters span").textContent = filterCount || "";
+  $("#openFilters").setAttribute(
+    "aria-label",
+    browse("filter") + (filterCount ? ` (${filterCount})` : ""),
+  );
   if (location.hash === "#catalog") {
     $(".wideNav [aria-current]")?.removeAttribute("aria-current");
     $(
@@ -251,6 +399,7 @@ function list(reset = false) {
     ["col", col],
     ["max", maxPrice ? priceLimit(maxPrice) : ""],
     ["fav", fav ? t(11) : ""],
+    ["sort", sort ? $("#sort").selectedOptions[0].textContent : ""],
   ].filter((x) => x[1]);
   $(".filters").innerHTML =
     chips
@@ -283,11 +432,89 @@ function list(reset = false) {
  <p>${browse(emptyFav ? "saveTip" : "retry")}</p><button id="reset">${t(28)}</button></div>`;
   bindShelf($(".grid"));
 }
-window.matchMedia("(min-width: 380px)").addEventListener("change", (e) => {
+const compactBrowse = window.matchMedia("(max-width: 640px)");
+compactBrowse.addEventListener("change", (e) => {
   const input = document.querySelector(".tools input");
   if (input instanceof HTMLInputElement)
-    input.placeholder = e.matches ? t(36) : browse("shortSearch");
+    input.placeholder = e.matches ? browse("shortSearch") : t(36);
+  if (!e.matches && $("#filterSheet").open) $("#filterSheet").close();
 });
+function revealResults() {
+  if (!compactBrowse.matches || !$(".groupShelf")) return;
+  const heading = $(".browse .browseHeading");
+  if (heading.getBoundingClientRect().top > 110) {
+    heading.scrollIntoView({
+      block: "start",
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
+  }
+}
+function openFilters() {
+  const dlg = $("#filterSheet");
+  const rows = [
+    ["col", "mobileCol", t(5)],
+    ["budget", "mobileBudget", browse("max")],
+    ["sort", "mobileSort", browse("sort")],
+  ];
+  dlg.innerHTML = `<div class="sheetGrip" aria-hidden="true"></div><div class="groupTop"><h2 id="filterTitle">${browse("filter")}</h2><button class="closeFilters" aria-label="${copy("close")}">${icon("close")}</button></div>
+  <div class="sheetFields"></div>
+  <div class="sheetActions"><button id="resetFilters">${browse("clear")}</button><button id="applyFilters">${browse("apply")}${icon("tick")}</button></div>`;
+  for (const [id, alias, title] of rows) {
+    const source = $("#" + id),
+      label = document.createElement("label"),
+      select = source.cloneNode(true);
+    select.id = alias;
+    select.value = source.value;
+    if (id !== "sort") select.options[0].text = t(7);
+    label.textContent = title;
+    label.append(select);
+    $(".sheetFields").append(label);
+  }
+  $("#resetFilters").onclick = () => {
+    for (const [, alias] of rows) $("#" + alias).selectedIndex = 0;
+  };
+  $("#applyFilters").onclick = () => {
+    for (const [id, alias] of rows) $("#" + id).value = $("#" + alias).value;
+    col = cols[+$("#col").value];
+    maxPrice = prices[+$("#budget").value - 1] || 0;
+    sort = +$("#sort").value;
+    dlg.close();
+    list(true);
+    revealResults();
+  };
+  const grip = $(".sheetGrip");
+  let drag;
+  grip.onpointerdown = (e) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    grip.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, y: e.clientY };
+  };
+  grip.onpointermove = (e) => {
+    if (drag?.id === e.pointerId)
+      dlg.style.translate = "0 " + Math.max(0, e.clientY - drag.y) + "px";
+  };
+  grip.onlostpointercapture = () => {
+    drag = null;
+    dlg.style.translate = "";
+  };
+  grip.onpointerup = (e) => {
+    if (drag?.id === e.pointerId && e.clientY - drag.y > 68) dlg.close();
+  };
+  $(".closeFilters").onclick = () => dlg.close();
+  dlg.onclick = (e) => {
+    if (e.target === dlg && e.clientY < dlg.getBoundingClientRect().top)
+      dlg.close();
+  };
+  dlg.onclose = () => {
+    if (!dlg.open) {
+      dlg.style.translate = "";
+      dlg.replaceChildren();
+    }
+  };
+  dlg.showModal();
+}
 function showBrowse(main, home) {
   const recentList = recent.map((id) => bySlug.get(id)).filter(Boolean);
   const titleTag = home ? "h2" : "h1";
@@ -299,13 +526,14 @@ function showBrowse(main, home) {
  <button id="faces">${icon("person")}<span></span></button>
  <a class="goCompare" href="#compare" aria-label="${t(37)}">${icon("compare")}<span>${copy("shortCompare")}</span></a>
  </div></div>
- <div class="tools">
+ ${kindTabs()}<div class="tools">
  <div class="searchBox">${icon("search")}<input type="search" aria-label="${t(36)}" placeholder="${browse("shortSearch")}" value="${esc(q)}">
  <button id="clearSearch" aria-label="${browse("clean")}">${icon("close")}</button></div>
  <label class="selectBox collectionSelect">${icon("layers")}<span aria-hidden="true">${t(5)}</span><select id="col" aria-label="${t(5)}">${options([t(5), ...groupNames], cols.indexOf(col))}</select>${icon("downSmall")}</label>
  <label class="selectBox priceSelect"><span aria-hidden="true">${browse("price")}</span><select id="budget" aria-label="${browse("max")}">${options([browse("price"), ...prices.map((c) => priceLimit(c))], prices.indexOf(maxPrice) + 1)}</select>${icon("downSmall")}</label>
  <label class="selectBox sortSelect">${icon("sort")}<select id="sort" aria-label="${browse("sort")}">${options([browse("picks"), t(9), t(10), browse("names")], sort)}</select>${icon("downSmall")}</label>
  <button id="fav" aria-label="${t(11)}" title="${t(11)}">${icon("heart")}<span>${t(11)}</span></button>
+ <button id="openFilters" aria-haspopup="dialog" aria-controls="filterSheet">${icon("sliders")}<span aria-hidden="true"></span></button>
  </div>
  <div class="filters"></div>
  <div class="grid"></div><nav class="pager" aria-label="${browse("page")}"></nav>
@@ -320,13 +548,19 @@ function showBrowse(main, home) {
       updateHero();
     };
     $(".seeGroups").onclick = openGroups;
-    $(".groupStrip").onclick = (e) => {
-      const button = e.target.closest("[data-group]");
-      if (button) goBrowse(false, false, cols[+button.dataset.group]);
-    };
+    bindStrip();
   }
+  $(".kindTabs").onclick = (e) => {
+    const btn = e.target.closest("button[data-kind]");
+    if (!btn) return;
+    activeKind = btn.dataset.kind;
+    list(true);
+    btn.scrollIntoView({ block: "nearest", inline: "nearest" });
+    revealResults();
+  };
   const search = $(".tools input");
-  if (innerWidth >= 380) search.placeholder = t(36);
+  if (!compactBrowse.matches) search.placeholder = t(36);
+  $("#openFilters").onclick = openFilters;
   search.oninput = () => {
     q = search.value;
     list(true);
@@ -364,16 +598,18 @@ function showBrowse(main, home) {
     if (key === "col") col = "";
     else if (key === "fav") fav = false;
     else if (key === "max") maxPrice = 0;
+    else if (key === "sort") sort = 0;
     else resetBrowse();
     render();
-    const target =
-      key === "max"
-        ? "#budget"
-        : key === "col"
-          ? "#col"
-          : key === "fav"
-            ? "#fav"
-            : ".tools input";
+    const target = ["max", "col", "sort"].includes(key)
+      ? compactBrowse.matches
+        ? "#openFilters"
+        : key === "max"
+          ? "#budget"
+          : "#" + key
+      : key === "fav"
+        ? "#fav"
+        : ".tools input";
     $(target).focus({ preventScroll: true });
   };
   list();

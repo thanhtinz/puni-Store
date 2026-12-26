@@ -29,9 +29,9 @@ function money(cents, currency = cur) {
 const cartWords = {
   empty: ["Giỏ hàng đang trống", "Your cart is empty", "Корзина пока пуста"],
   hint: [
-    "Khám phá các bộ sưu tập để chọn khung avatar bạn thích.",
-    "Find your favorite avatar decoration in our collections.",
-    "Найдите украшение для аватара в наших коллекциях.",
+    "Khám phá các bộ sưu tập để chọn mẫu trang trí bạn thích.",
+    "Find your favorite decoration in our collections.",
+    "Найдите украшение в наших коллекциях.",
   ],
   similar: [
     "Gợi ý từ cùng bộ sưu tập",
@@ -39,7 +39,7 @@ const cartWords = {
     "Из тех же коллекций",
   ],
   jump: ["Xem tổng cộng", "View total", "К итогу"],
-  more: ["Chọn thêm khung", "Explore more frames", "Выбрать ещё"],
+  more: ["Chọn thêm mẫu", "Explore more", "Выбрать ещё"],
   later: ["Để xem sau", "Save for later", "Отложить"],
   moved: [
     "Đã lưu vào Yêu thích",
@@ -48,7 +48,7 @@ const cartWords = {
   ],
   deleted: ["Đã bỏ khỏi giỏ", "Removed from cart", "Убрано из корзины"],
   undo: ["Hoàn tác", "Undo", "Отменить"],
-  saved: ["Khung đã lưu", "Saved frames", "Сохранённые рамки"],
+  saved: ["Mẫu đã lưu", "Saved items", "Сохранённые рамки"],
   summary: ["Tóm tắt đơn hàng", "Order summary", "Состав заказа"],
   original: ["Giá gốc", "Base price", "Базовая цена"],
   display: ["Tiền hiển thị", "Display currency", "Валюта цен"],
@@ -63,7 +63,7 @@ const cartWords = {
     "Total converted from USD",
     "Сумма в пересчёте из USD",
   ],
-  count: ["Số khung", "Frames", "Количество"],
+  count: ["Số sản phẩm", "Items", "Количество"],
 };
 const cartT = (key) => cartWords[key][lang];
 let cartEdit = null;
@@ -104,7 +104,7 @@ function cartLine(item, index) {
   return `<div class="line cartRow">
  <a class="thumbLink" href="#${id}" aria-label="${name}">${frame(item, index > 2)}</a>
  <div class="itemText">
- <small>${esc(item.collectionName)}</small><a href="#${id}">${name}</a>
+ <small>${esc(item.collectionName)} · ${kindLabel(item.decorType)}</small><a href="#${id}">${name}</a>
  <div class="lineInfo">${icon("gift")}${variantLabel(item)} <span>× 1</span></div>
  <div class="cartActions"><button class="cartText" data-later="${id}" aria-label="${cartT("later")} · ${name}">${icon("heart")}${cartT("later")}</button><button class="cartText" data-remove="${id}" aria-label="${t(19)} · ${name}">${icon("bin")}${t(19)}</button></div>
  </div><div class="rowCost"><strong>${money(price(item))}</strong>${cur === "USD" ? "" : "<small>" + money(price(item), "USD") + "</small>"}<span class="availability">${t(12)}</span></div></div>`;
@@ -139,7 +139,7 @@ function showBag(main) {
     ? `<div class="notice" role="status"><span>${cartT(cartEdit.action === "later" ? "moved" : "deleted")} · ${esc(bySlug.get(cartEdit.slug).name)}</span><button class="cartText" id="undoCart">${cartT("undo")}</button></div>`
     : "";
   const compare =
-    items.length >= 2 && items.length <= 4
+    items.length >= 2 && items.length <= 4 && items.every(isAvatar)
       ? `<button class="cartText" id="compareCart">${icon("compare")}${t(37)}</button>`
       : "";
   const wishlist = later.length
@@ -169,7 +169,7 @@ function showBag(main) {
   <div class="cartHead"><h1>${t(14)} <span>${items.length}</span></h1>${compare}</div>${notice}` +
     (items.length
       ? `<div class="cartLayout"><div><div class="cartBoard">${items.map(cartLine).join("")}</div>
-        ${discordAvatar ? `<div class="cartFoot">${activeAvatar()}</div>` : ""}</div>${orderSummary(items)}</div>`
+        ${discordAvatar && items.some(isAvatar) ? `<div class="cartFoot">${activeAvatar()}</div>` : ""}</div>${orderSummary(items)}</div>`
       : `<section class="emptyBag"><div class="symbol">${icon("cart")}</div><h2>${cartT("empty")}</h2><p>${cartT("hint")}</p><div class="emptyActions"><a class="cartButton" href="#catalog">${t(4)} ${icon("arrow")}</a></div></section>`) +
     wishlist +
     (suggested.length

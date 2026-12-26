@@ -134,8 +134,9 @@
       border-bottom: 1px solid #ddd;
       padding: 14px 0;
     }
-    .line:not(.cartRow) img {
-      width: 68px;
+    .recentArt {
+      display: block;
+      flex: 0 0 85px;
     }
     .line:not(.cartRow) strong {
       margin-left: auto;
@@ -180,10 +181,10 @@
       .line {
         flex-wrap: wrap;
       }
-      .line:not(.cartRow) img {
-        width: 44px;
+      .recentArt {
+        flex-basis: 64px;
       }
-      .line:not(.cartRow) span {
+      .line:not(.cartRow) > span {
         max-width: 40%;
       }
     }
@@ -943,6 +944,11 @@
       font-size: 12px;
       color: #895013;
     }
+    .quickCart,
+    .buyFrame,
+    .saveFrame {
+      touch-action: manipulation;
+    }
     .quickCart {
       display: grid;
       place-items: center;
@@ -1415,6 +1421,7 @@
   <dialog id="zoomView"></dialog>
   <main tabindex="-1"></main>
   <dialog id="groupPicker"></dialog>
+  <dialog id="filterSheet" aria-labelledby="filterTitle"></dialog>
   <footer></footer>
   <script>
     /*DETAIL_ENTRY*/
@@ -1730,7 +1737,9 @@
     /*BROWSE_COMPONENT*/
     const bySlug = new Map(products.map((x) => [x.slug, x]));
     const frame = (x, lazy = false) =>
-      `<div class="fit">${portrait("portrait", '<span class="portrait mascot"></span>')}<img class="overlay" ${lazy ? 'loading="lazy"' : ""} src="${esc(x.imageUrl)}" alt="${esc(x.name)}"></div>`;
+      !isAvatar(x)
+        ? `<div class="fit originalArt" data-art="${x.decorType}">${productArt(x, lazy)}</div>`
+        : `<div class="fit">${portrait("portrait", '<span class="portrait mascot"></span>')}<img class="overlay" ${lazy ? 'loading="lazy"' : ""} src="${esc(x.imageUrl)}" alt="${esc(x.name)}"></div>`;
     const photoControls = () =>
       discordAvatar
         ? activeAvatar()
@@ -1764,7 +1773,7 @@
             "decor-1572013128617562213",
           ]),
         ]
-          .filter((k) => bySlug.has(k))
+          .filter((k) => isAvatar(bySlug.get(k)))
           .slice(0, 2);
       if (slug && !picks.includes(slug)) {
         if (picks.length === 4) {
@@ -1819,6 +1828,7 @@
         ]
           .filter(
             (k) =>
+              isAvatar(bySlug.get(k)) &&
               !picks.includes(k) &&
               terms.every((word) => searchIndex.get(k).includes(word)),
           )
@@ -1884,6 +1894,13 @@
     const shapes = {
       search: "M19 10.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0Zm-2.5 6L22 22",
       person: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0",
+      tiles: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+      ring: "M14 3a9 9 0 1 0 7 7M19 2v6m-3-3h6M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM7 19q5-7 10 0",
+      tag: "M5 5h14a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM10 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm4-2h4m-4 4h3",
+      frame:
+        "M8 2h8a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3ZM9 6h6v12H9z",
+      sliders:
+        "M3 7h3m6 0h9M3 17h9m6 0h3M12 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM18 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
       sort: "M4 6h16M4 12h11M4 18h6",
       layers: "m12 3 10 5-10 5L2 8Zm-10 9 10 5 10-5M2 16l10 5 10-5",
       downSmall: "m6 9 6 6 6-6",
@@ -1931,7 +1948,7 @@
           const added = cart.has(y.slug);
           const title = (added ? copy("added") : t(13)) + " · " + esc(y.name);
           return `<div class="shelfItem">
-              <a href="#${y.slug}"><div class="media">${portrait("thumb", '<span class="mascot"></span>')}<img loading="lazy" src="${esc(y.imageUrl)}" alt=""></div>
+              <a href="#${y.slug}">${!isAvatar(y) ? browseMedia(y) : `<div class="media">${portrait("thumb", '<span class="mascot"></span>')}<img loading="lazy" src="${esc(y.imageUrl)}" alt=""></div>`}
               <strong>${esc(y.name)}</strong><small>${money(price(y))}</small><span class="shelfStock">${t(12)}</span></a>
               <button class="quickCart${added ? " inBag" : ""}" data-quick="${y.slug}" aria-label="${title}" title="${title}">${icon(added ? "tick" : "cart")}</button>
             </div>`;
@@ -2000,7 +2017,8 @@
         )
         .join("");
       const collection = products.filter(
-        (y) => y.collectionName === x.collectionName,
+        (y) =>
+          y.collectionSlug === x.collectionSlug && y.decorType === x.decorType,
       );
       const related = collection.filter((y) => y.slug !== id).slice(0, 4);
       const position = collection.indexOf(x);
@@ -2014,14 +2032,18 @@
       };
       main.innerHTML = `
      <nav class="trail"><a href="#catalog">${icon("back")}${t(5)}</a>${icon("next", "sep")}<button id="same">${esc(x.collectionName)}</button></nav>
-     <section class="studio">
+     <section class="studio" data-product-kind="${x.decorType}">
      <div class="showcase" data-tone="${tone}" data-only="${frameOnly}">
      ${orbit}
      <div class="stageNav">
-     <div class="viewModes" role="group" aria-label="${copy("mode")}">
+     ${
+       isAvatar(x)
+         ? `<div class="viewModes" role="group" aria-label="${copy("mode")}">
      <button data-only-mode="false" aria-pressed="${!frameOnly}">${copy("tryOn")}</button>
      <button data-only-mode="true" aria-pressed="${frameOnly}">${copy("solo")}</button>
-     </div>
+     </div>`
+         : ""
+     }
      <button id="zoom" aria-label="${copy("expand")}" aria-haspopup="dialog" title="${copy("expand")}">${icon("expand")}</button></div>
      <div class="frameStage">
      ${collection.length > 1 ? stepLink(-1) + stepLink(1) : ""}
@@ -2030,21 +2052,23 @@
      <div class="frameBar">
      <div class="themes" role="group" aria-label="${copy("themes")}">${themeButtons}</div>
      ${
-       discordAvatar
-         ? activeAvatar()
-         : `<div class="fitrow">
+       !isAvatar(x)
+         ? ""
+         : discordAvatar
+           ? activeAvatar()
+           : `<div class="fitrow">
      <input hidden type="file" id="photo" accept="image/png,image/jpeg,image/webp">
      <button id="pick" title="${t(31)}" aria-describedby="localNote">${icon("photo")}${avatar ? t(35) : t(30)}</button>
      ${avatar ? '<button id="clear" aria-label="' + t(34) + '">' + icon("close") + "</button>" : ""}
      </div>`
      }</div><span hidden id="localNote">${t(31)}</span><small id="msg" role="status"></small></div>
      <div class="summary">
-     <div class="detailTools"><span class="studioLabel">${icon("sparkle")}${copy("kind")}</span>
+     <div class="detailTools"><span class="studioLabel">${icon("sparkle")}${kindLabel(x.decorType)}</span>
      <button id="love" aria-label="${t(11)}" title="${t(11)}" aria-pressed="${saved.has(id)}">${icon("heart")}</button></div>
      <h1>${esc(x.name)}</h1>
      <div class="priceLine"><h2>${money(price(x))}</h2>${cur !== "USD" ? `<small>${money(price(x), "USD")}</small>` : ""}<span class="availability">${t(12)}</span></div>
      <div class="package"><span class="iconTile">${giftArt}</span><div><small>${copy("type")}</small><strong>${variantLabel(x)}</strong></div><span class="qty">× 1</span></div>
-     <div class="detailActions"><button id="add">${icon("cart")}${cart.has(id) ? copy("added") : t(13)}</button><button id="match">${icon("compare")}${copy("shortCompare")}</button></div>
+     <div class="detailActions"><button id="add">${icon("cart")}${cart.has(id) ? copy("added") : t(13)}</button>${isAvatar(x) ? `<button id="match">${icon("compare")}${copy("shortCompare")}</button>` : ""}</div>
      <a class="shopLink" href="https://punistore.com/product/${id}">${t(20)}${icon("external")}</a>
      </div>
      </section>
@@ -2084,7 +2108,7 @@
           );
       };
       $(".viewModes")
-        .querySelectorAll("button")
+        ?.querySelectorAll("button")
         .forEach((b) => {
           b.onclick = () => changeMode(b.dataset.onlyMode === "true");
         });
@@ -2234,23 +2258,17 @@
                 .map((k) => products.find((y) => y.slug === k))
                 .map(
                   (y) =>
-                    '<a class="line" href="#' +
-                    y.slug +
-                    '"><img src="' +
-                    esc(y.imageUrl) +
-                    '" alt="">' +
-                    esc(y.name) +
-                    "<strong>" +
-                    money(price(y)) +
-                    "</strong></a>",
+                    `<a class="line" href="#${y.slug}"><span class="recentArt">${browseMedia(y)}</span>${esc(y.name)}<strong>${money(price(y))}</strong></a>`,
                 )
                 .join("")
             : t(18));
       } else if (x) {
         recent = [id, ...recent.filter((k) => k !== id)].slice(0, 6);
         showStudio(main, x);
-        attachPhoto();
-        $("#match").onclick = () => openCompare(id);
+        if (isAvatar(x)) {
+          attachPhoto();
+          $("#match").onclick = () => openCompare(id);
+        }
         $("#same").onclick = () => goBrowse(false, false, x.collectionName);
         $("#love").onclick = () => {
           saved.has(id) ? saved.delete(id) : saved.add(id);
@@ -2323,6 +2341,7 @@
         !e.metaKey &&
         !$("#drawer").open &&
         !$("#groupPicker").open &&
+        !$("#filterSheet").open &&
         !$("details").open &&
         $("input[type=search]") &&
         !(e.target instanceof HTMLInputElement)
@@ -2368,11 +2387,15 @@
             setAvatar("");
             return;
           }
-          if (el.classList.contains("frameImg") && el.parentElement) {
+          if (
+            el.matches(".frameImg,.sourceArt,.collectionArt img") &&
+            el.parentElement
+          ) {
             const note = document.createElement("span");
             note.className = "missingFrame";
             note.textContent = t(29);
-            el.parentElement.replaceChildren(note);
+            const container = el.closest(".originalArt") || el.parentElement;
+            container.replaceChildren(note);
             return;
           }
           el.alt = t(29) + " · " + el.alt;
@@ -2383,6 +2406,7 @@
     window.onhashchange = () => {
       if ($("#zoomView").open) $("#zoomView").close();
       if ($("#groupPicker").open) $("#groupPicker").close();
+      if ($("#filterSheet").open) $("#filterSheet").close();
       ticket++;
       render();
       $("main").focus();

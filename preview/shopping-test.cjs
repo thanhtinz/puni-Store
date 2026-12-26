@@ -29,6 +29,13 @@ const products = require("./catalog.json");
     const url = pathToFileURL(process.argv[2]).href;
     await p.goto(url, { waitUntil: "domcontentloaded" });
     const counter = async (n, label = "Giỏ hàng") => {
+      // A touch event may finish before the browser dispatches its click.
+      // Observe the visible counter without retrying the shopping action.
+      await p.waitForFunction(
+        (expected) =>
+          document.querySelector("header .cartCount")?.textContent === expected,
+        String(n),
+      );
       const button = p.locator("header .headerCart");
       assert.equal(
         await button.getAttribute("aria-label"),
@@ -90,6 +97,10 @@ const products = require("./catalog.json");
       ["touchMove", 0.28],
       ["touchEnd", 0],
     ]) {
+      // Release after the drag has stopped. A zero-duration scripted flick
+      // can cause Edge to suppress the next independent tap as a fling stop.
+      if (type !== "touchStart")
+        await p.waitForTimeout(type === "touchEnd" ? 140 : 55);
       await touch.send("Input.dispatchTouchEvent", {
         type,
         touchPoints: fraction
@@ -123,6 +134,8 @@ const products = require("./catalog.json");
         r.bottom < innerHeight
       );
     });
+    // Allow the compositor to settle after the smooth scroll.
+    await p.waitForTimeout(150);
     await p.tap(".quickCart");
     await counter(1);
     assert.equal(await p.innerText("h1"), next.name);
@@ -131,8 +144,10 @@ const products = require("./catalog.json");
     await p.tap("header .headerCart");
     await p.waitForSelector(".receipt");
     await counter(2);
+    assert.equal(await p.locator(".cartRow").count(), 2);
     await p.tap(".quickCart");
     await counter(3);
+    assert.equal(await p.locator(".cartRow").count(), 3);
     await p.tap("#jumpTotal");
     assert(await p.isVisible(".receipt:focus"));
     assert(await p.isDisabled("#checkout"));

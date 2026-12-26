@@ -32,12 +32,16 @@ const { chromium } = require("playwright"),
       await p.locator("article a").first().getAttribute("href"),
       first,
     );
-    await p.selectOption("#col", "1");
+    await p.click("#openFilters");
+    await p.selectOption("#mobileCol", "1");
+    await p.click("#applyFilters");
     assert.equal(await p.locator("#prev:enabled").count(), 0);
     await p.fill("input", "unknown-123456");
     await p.click("#reset");
     assert.equal(await p.locator("article").count(), 24);
-    await p.selectOption("#sort", "2");
+    await p.click("#openFilters");
+    await p.selectOption("#mobileSort", "2");
+    await p.click("#applyFilters");
     await p.click("article a");
     await p.waitForSelector("#add");
     await p.click("main a");

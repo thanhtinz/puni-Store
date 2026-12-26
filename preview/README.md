@@ -2,7 +2,7 @@
 
 main 5fa71eb có web/src/app/gio-hang, allproduct. Trang công khai dùng /cart, /products, /decor và CSS 2c54ac21ccd9f2c4. Không thấy nhánh codex-puni-intl-dev trên origin. DNS khớp máy SSH nhưng phiên không tương tác bị từ chối. Chưa xác minh checkout, service, schema, backup hay tình trạng bot V2. Không dùng DB production hoặc triển khai main. Kiểm thử PostgreSQL riêng được mô tả trong PUNI-QA.md.
 
-Bản thử độc lập cho giao diện V2. 694 mẫu thuộc 93 bộ sưu tập lấy từ 24 trang /decor?type=AVATAR_DECORATION ngày 26/12/2026 UTC, chỉ lấy avatar một biến thể chưa cho bán. Ảnh từ Discord CDN. Không suy diễn stock null thành tồn bằng 0. Chỉ lưu tùy chọn, mã sản phẩm và tỷ giá ở trình duyệt. Xóa dữ liệu puni-preview-v1 để đặt lại. Tổng quy đổi một lần trên tổng USD cent nên có thể lệch phần làm tròn từng dòng. Tỷ giá open.er-api.com cập nhật sau 24 giờ, về USD nếu quá 48 giờ hoặc thiếu dữ liệu hợp lệ. Không dùng tỷ giá trình duyệt để thu tiền.
+Bản thử độc lập cho giao diện V2. Danh mục hiển thị 1.729 mã decor từ 99 bộ sưu tập của Puni tại thời điểm chụp, gồm 694 khung avatar, 309 bảng tên, 365 hiệu ứng hồ sơ, 89 khung hồ sơ và 272 gói. Bản định giá riêng vẫn giữ phạm vi 694 mẫu avatar. Ảnh lấy từ Discord CDN, riêng gói Custom dùng ảnh sản phẩm từ nhà cung cấp. Không suy diễn stock null thành tồn bằng 0. Chỉ lưu tùy chọn, mã sản phẩm và tỷ giá ở trình duyệt. Xóa dữ liệu puni-preview-v1 để đặt lại. Tổng quy đổi một lần trên tổng USD cent nên có thể lệch phần làm tròn từng dòng. Tỷ giá open.er-api.com cập nhật sau 24 giờ, về USD nếu quá 48 giờ hoặc thiếu dữ liệu hợp lệ. Không dùng tỷ giá trình duyệt để thu tiền.
 
 Trong preview chạy node build.cjs rồi mở Puni.html. Cài Playwright riêng và dùng Edge với node test.cjs Puni.html. Kiểm thử mock FX, 3 ngôn ngữ, 4 đơn vị, lọc tên, yêu thích, giỏ hàng và xóa. Phân trang 24 mẫu, lưu 6 sản phẩm đã xem. Kiểm lại dữ liệu bằng node verify.cjs <thư-mục-HTML> với avatars.html và avatars2.html đến avatars24.html từ phiên thu thập. Không kiểm thử giao dịch. Không đưa tệp preview lên máy chủ.
 
@@ -15,7 +15,7 @@ Trong preview chạy node build.cjs rồi mở Puni.html. Cài Playwright riêng
 
 ## Thử khung trên máy
 
-Chọn sản phẩm rồi bấm Thử ảnh của bạn. Ảnh JPG, PNG hay WebP tối đa 5 MB được cắt vuông ở giữa và thu về 480 px trong bộ nhớ. Bỏ ảnh hoặc tải lại để xóa. Khung là bản xem gần đúng, chưa đối chiếu cách Discord hiển thị. Dùng phím / tại danh sách để tìm theo tên và bộ sưu tập. Trong preview chạy node fit-test.cjs Puni.html sau khi build. Test dùng ảnh kiểm thử, chặn mạng và kiểm tra đổi khung, lỗi ảnh, bỏ ảnh, lưu yêu thích. Chạy menu-test.cjs từ thư mục preview trong checkout với thư mục outputs theo cấu trúc dự án để ghi ảnh.
+Chọn khung avatar rồi bấm Thử ảnh của bạn. Ảnh JPG, PNG hay WebP tối đa 5 MB được cắt vuông ở giữa và thu về 480 px trong bộ nhớ. Bỏ ảnh hoặc tải lại để xóa. Khung là bản xem gần đúng, chưa đối chiếu cách Discord hiển thị. Dùng phím / tại danh sách để tìm theo tên và bộ sưu tập. Trong preview chạy node fit-test.cjs Puni.html sau khi build. Test dùng ảnh kiểm thử, chặn mạng và kiểm tra đổi khung, lỗi ảnh, bỏ ảnh, lưu yêu thích. Chạy menu-test.cjs từ thư mục preview trong checkout với thư mục outputs theo cấu trúc dự án để ghi ảnh.
 
 ## So sánh khung và bảng giá nháp
 
@@ -33,15 +33,27 @@ Nếu trang chạy đúng origin https://punistore.com và không có thuộc t�
 
 Với URL ảnh Discord hợp lệ, avatar tài khoản thay cho linh vật và không cần tải ảnh thủ công. Khi không có URL hợp lệ hoặc tải ảnh thất bại, dùng linh vật và cho phép thử ảnh cục bộ. Không lưu URL avatar vào bộ nhớ trình duyệt lâu dài. Chạy node viewer-test.cjs Puni-detail.html để kiểm tra với dữ liệu mô phỏng và yêu cầu mạng đã chặn. Chưa triển khai vào ứng dụng V2.
 
+## Đối chiếu ảnh decor
+
+Bản này dùng dữ liệu sản phẩm đã được Puni công khai. Chưa nối trực tiếp vào API riêng của nhà cung cấp. Không đưa thông tin đăng nhập hay phản hồi đầy đủ của nhà cung cấp vào HTML. `media-source.cjs` đối chiếu loại, mã SKU dạng chuỗi, họ đường dẫn CDN và nhóm sản phẩm. Ảnh xem trước của gói ưu tiên ảnh tổng hợp đúng mã trên Discord. Tên sản phẩm có thể trùng giữa các loại. Bìa dựa trên mã đường dẫn của bộ trong /decor. Đã xác nhận 98 đường dẫn bìa Discord trả về ảnh. Bộ Custom chỉ dùng ký hiệu và tên trong danh sách bộ do chưa có bìa riêng.
+
+Khung hồ sơ ghép từ 316 lớp tĩnh cho 89 mã theo thông tin Discord công bố, cùng phần minh họa hồ sơ trung tính. Hiệu ứng dùng ảnh xem trước. Hình tĩnh và tỉ lệ khung minh họa chưa được xác minh khớp từng điểm ảnh với ứng dụng Discord. Chỉ khung avatar mới hiển thị chức năng thử ảnh và so sánh.
+
+Dùng `node import-media.cjs <thư-mục-bản-chụp>` để đối chiếu các tệp COLLECTION-1.html, AVATAR_DECORATION-1.html, NAMEPLATE-1.html, PROFILE_EFFECT-1.html, FRAME-1.html, BUNDLE-1.html và các trang tiếp theo. Thêm `--write` để tái tạo decor-feed.json từ ảnh chụp dữ liệu đã kiểm tra. Công cụ dừng nếu dữ liệu avatar khác catalog.json hoặc thay đổi tình trạng bán. Để đối chiếu khung hồ sơ, chạy `node frame-source.cjs <tệp-đệm.json>` với một tệp đệm riêng. Mã đọc các niêm yết công khai còn thiếu, giữ lại kích thước và mã lớp, dừng khi gặp giới hạn. Chỉ cập nhật frame-spec.json sau khi đối chiếu đủ mã. Dựng bản xem trước rồi chạy `node media-test.cjs Puni.html` và `node browse-test.cjs Puni.html` để kiểm tra.
+
 ## Trang chủ và danh mục
 
 Chạy `node build.cjs` để nhúng giao diện từ browse.js và browse.css. Mở Puni.html từ trang chủ hoặc Puni-catalog.html để vào danh mục. Cả hai dùng cùng dữ liệu sản phẩm. Thao tác trong cùng tệp để giữ giỏ, bộ lọc và ảnh thử khi chuyển màn hình.
 
 Trên trang chủ, chọn chấm dưới ảnh để chuyển giữa ba mẫu. Nhấn vào ảnh để thử mẫu đang xem. Chọn Xem tất cả ở mục Bộ sưu tập để tìm bộ theo tên. Mục Gợi ý đưa một số khung được chọn thủ công lên đầu, không dựa vào doanh số. Có thể đổi thứ tự theo tên hoặc giá. Bộ lọc giá tối đa lưu mốc theo cent USD để giữ nguyên tập kết quả khi đổi tiền hiển thị.
 
+Trên màn hình rộng tối đa 640 px, vuốt ngang bìa hoặc bấm các nút hai bên để chuyển giữa 5 bộ nổi bật. Sáu tab dùng biểu tượng và tên ngắn. Tab Bảng tên mở thẻ rộng để dễ xem họa tiết. Nút cạnh tim mở bảng lọc phía dưới. Chọn bộ, mức giá và thứ tự rồi nhấn Áp dụng. Kéo thanh trên cùng xuống, đóng hoặc bấm Escape để bỏ thay đổi. Đặt lại trong bảng chỉ xóa ba lựa chọn đó sau khi áp dụng.
+
 Nút hình người bật hoặc tắt ảnh đại diện trên các thẻ. Khi có avatar Discord, trang mặc định dùng ảnh đó. Với khách, có thể dùng linh vật hoặc ảnh đã thử ở trang chi tiết. Chọn tim để lưu yêu thích, xe đẩy để thêm, dấu tích để xem giỏ hàng. Sản phẩm chưa mở bán vẫn không thể thanh toán.
 
 Chạy `node browse-test.cjs Puni.html` với Edge và Playwright để kiểm tra từ trang chủ đến giỏ, bao gồm tìm bộ, lọc, sắp xếp, chuyển tiền tệ, đổi ngôn ngữ, bàn phím và tình huống lỗi ảnh. Bài kiểm tra dùng ảnh thật từ Discord CDN và tỷ giá cố định.
+
+Chạy `node mobile-test.cjs Puni.html` để mô phỏng thao tác chạm ở 7 chiều rộng từ 320 đến 640 px. Bài thử kiểm tra 6 tab trong 3 ngôn ngữ, giá lớn theo VND, nút giỏ hàng, vuốt tắt bảng lọc và hủy thay đổi.
 
 ## Trang chi tiết và giỏ hàng
 

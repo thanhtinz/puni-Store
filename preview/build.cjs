@@ -1,16 +1,25 @@
 const fs = require("node:fs"),
   path = require("node:path"),
-  data = require("./catalog.json");
+  avatars = require("./catalog.json"),
+  feed = require("./decor-feed.json"),
+  data = require("./media-source.cjs").catalog(feed, avatars);
+const banners = Object.fromEntries(
+  feed.collections.map((x) => [x.slug, x.bannerUrl]),
+);
+const specs = require("./frame-spec.json");
+const { validateFrame } = require("./frame-source.cjs");
 const ids = new Set(),
   slugs = new Set();
 for (const x of data) {
   const v = x.variants[0];
+  if (x.decorType === "FRAME") {
+    const spec = validateFrame(specs[x.decorSku]);
+    if (!spec.layers.some((l) => x.imageUrl.endsWith("/" + l.id + "/static")))
+      throw Error("frame asset mismatch: " + x.slug);
+    x.frameSpec = spec;
+  }
   if (
-    !/^decor-\d+$/.test(x.slug) ||
     slugs.has(x.slug) ||
-    !/^https:\/\/cdn\.discordapp\.com\/avatar-decoration-presets\/[a-zA-Z0-9_]+\.png\?size=240$/.test(
-      x.imageUrl,
-    ) ||
     typeof x.name !== "string" ||
     typeof x.collectionName !== "string" ||
     x.variants.length !== 1 ||
@@ -39,8 +48,12 @@ for (const [src, dest] of [
     .replace("/*BROWSE_STYLES*/", () => fs.readFileSync("browse.css", "utf8"))
     .replace("/*CART_COMPONENT*/", () => fs.readFileSync("cart.js", "utf8"))
     .replace("/*CART_STYLES*/", () => fs.readFileSync("cart.css", "utf8"))
+    .replace("COLLECTION_ART", () => JSON.stringify(banners))
     .replace("CATALOG_DATA", () =>
-      JSON.stringify(data).replaceAll("<", "\\u003c"),
+      JSON.stringify(src === "index.html" ? data : avatars).replaceAll(
+        "<",
+        "\\u003c",
+      ),
     );
   new Function(html.split("<script>")[1].split("</script>")[0]);
   fs.writeFileSync(dest, html);
