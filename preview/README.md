@@ -1,0 +1,13 @@
+# Puni Store · đánh giá 26/12/2026 UTC
+
+main 5fa71eb có web/src/app/gio-hang, allproduct. Trang công khai dùng /cart, /products, /decor và CSS 2c54ac21ccd9f2c4. Không thấy nhánh codex-puni-intl-dev trên origin. DNS khớp máy SSH nhưng phiên không tương tác bị từ chối. Chưa xác minh checkout, service, schema, backup hay tình trạng bot V2. Không dùng DB hoặc triển khai main.
+
+Bản thử độc lập cho giao diện V2. Dữ liệu công khai lấy từ /decor/12-days-of-discord, /decor/anime và /decor/all-ears, chỉ lấy avatar một biến thể chưa cho bán. Ảnh từ Discord CDN. Không suy diễn stock null thành tồn bằng 0. Chỉ lưu tùy chọn, mã sản phẩm và tỷ giá ở trình duyệt. Xóa dữ liệu puni-preview-v1 để đặt lại. Tổng quy đổi một lần trên tổng USD cent nên có thể lệch phần làm tròn từng dòng. Tỷ giá open.er-api.com cập nhật sau 24 giờ, về USD nếu quá 48 giờ hoặc thiếu dữ liệu hợp lệ. Không dùng tỷ giá trình duyệt để thu tiền.
+
+Trong preview chạy node build.cjs rồi mở Puni.html. Cài Playwright riêng và dùng Edge với node test.cjs Puni.html. Kiểm thử mock FX, 3 ngôn ngữ, 4 đơn vị, lọc tên, yêu thích, giỏ, dự toán và xóa. Không kiểm thử giao dịch. Không đưa tệp preview lên máy chủ.
+
+## Trước phát hành
+
+1. Khôi phục SSH hợp lệ, đọc WorkingDirectory của puni-v2-web.service, đối chiếu /opt/puni-store-v2 và revision thực, lưu backup DB và release có thể phục hồi. Dựng staging V2 trên DB tách biệt. Chuyển giao diện sang component V2, kiểm đủ loại hàng, variant, đơn hàng, lịch sử giao, SEO, hiệu năng và tỷ giá phía server. Giữ payment USD và chính sách hiện hành.
+2. Kiểm tra phân quyền khách và staff, CSRF, XSS, giới hạn tần suất, log ẩn dữ liệu nhạy cảm. Test hai người mua món cuối, webhook sai chữ ký và lặp, khóa tồn trong transaction, giao đúng một lần. Kiểm nhập kho, đối soát, giảm giá và báo cáo. Bot chỉ liên kết một lần, tra đơn theo chủ sở hữu, trả riêng tư, mock gửi tin.
+3. Khi staging đạt, kiểm thử khôi phục backup, phát hành theo service đã xác nhận, kiểm HTTP, hash asset mới và ảnh desktop/mobile trên domain thật. Nếu lỗi trả lại release trước cùng cấu hình, kiểm tra đơn phát sinh. Không phục hồi đè DB đang nhận đơn.
