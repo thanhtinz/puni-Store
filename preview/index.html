@@ -1415,6 +1415,7 @@
     /*CART_STYLES*/
     /*BROWSE_STYLES*/
     /*STORE_STYLES*/
+    /*SHOP_FILTER_STYLES*/
   </style>
   <header></header>
   <span id="cartStatus" role="status" aria-atomic="true"></span>
@@ -1700,12 +1701,15 @@
       if (standalone) return;
       cart.clear();
       saved.clear();
+      savedTerms.clear();
+      recentTerms.clear();
       recent = [];
       cartEdit = null;
       picks = null;
       filterMatch = "";
       resetBrowse();
       resetStore();
+      if ($("#filterSheet").open) $("#filterSheet").close();
       returnViews.clear();
       pendingDetailId = 0;
     }
@@ -1719,6 +1723,12 @@
             cur,
             cart: standalone ? [...cart] : [],
             saved: standalone ? [...saved] : [],
+            savedTerms: standalone ? Object.fromEntries(savedTerms) : {},
+            recentTerms: standalone
+              ? Object.fromEntries(
+                  [...recentTerms].filter(([slug]) => recent.includes(slug)),
+                )
+              : {},
             fx,
           }),
         );
@@ -1740,6 +1750,7 @@
     const back = () => '<a href="#catalog">← ' + t(5) + "</a>";
     /*BROWSE_COMPONENT*/
     /*STORE_COMPONENT*/
+    /*SHOP_FILTERS*/
     const bySlug = new Map(products.map((x) => [x.slug, x]));
     const frame = (x, lazy = false) =>
       !isAvatar(x)
@@ -1901,6 +1912,7 @@
         "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 12h20M12 2q-8 10 0 20 8-10 0-20Z",
       search: "M19 10.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0Zm-2.5 6L22 22",
       person: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0",
+      rows: "M3 4h4v4H3zM3 16h4v4H3zM11 6h10M11 18h10",
       tiles: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
       ring: "M14 3a9 9 0 1 0 7 7M19 2v6m-3-3h6M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM7 19q5-7 10 0",
       tag: "M5 5h14a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3ZM10 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm4-2h4m-4 4h3",
@@ -2301,7 +2313,7 @@
     }
     document.onclick = (e) => {
       if (!(e.target instanceof Element)) return;
-      const itemLink = e.target.closest("#storeResults .storeCard > a");
+      const itemLink = e.target.closest("#storeResults .storeCard a");
       if (
         itemLink instanceof HTMLAnchorElement &&
         !e.defaultPrevented &&
@@ -2491,6 +2503,10 @@
         cart = new Set(s.cart.filter((k) => bySlug.has(k)));
       if (standalone && Array.isArray(s.saved))
         saved = new Set(s.saved.filter((k) => lookupItem(k)));
+      if (standalone) {
+        restoreTerms(s.savedTerms, saved, savedTerms);
+        restoreTerms(s.recentTerms, recent, recentTerms);
+      }
     } catch {}
     render();
     async function refresh() {

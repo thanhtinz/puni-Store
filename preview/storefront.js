@@ -14,6 +14,16 @@ const storeText = {
   deals: ["Ưu đãi", "Deals", "Акции"],
   coupons: ["Mã giảm giá", "Coupons", "Промокоды"],
   services: ["Dịch vụ Discord", "Discord services", "Услуги Discord"],
+  listView: ["Dạng danh sách", "List view", "Список"],
+  gridView: ["Dạng lưới", "Grid view", "Сетка"],
+  category: ["Loại sản phẩm", "Product type", "Тип товара"],
+  service: ["Dịch vụ", "Services", "Услуги"],
+  priced: ["Có giá", "Priced", "С ценой"],
+  limit: ["Tối đa", "Up to", "До"],
+  priceFor: ["Giá cho", "Price for", "Цена за"],
+  basePrice: ["Giá niêm yết", "USD price", "Цена в долларах"],
+  chooseTerm: ["Chọn thời hạn", "Select a duration", "Выберите срок"],
+  clearFilters: ["Xóa bộ lọc", "Clear filters", "Сбросить фильтры"],
   categories: ["Danh mục", "Categories", "Категории"],
   search: [
     "Tìm sản phẩm, dịch vụ, bộ sưu tập…",
@@ -195,8 +205,28 @@ function servicePrice(x) {
 function serviceArt(x) {
   return `<div class="serviceArt" data-item="${x.slug}" data-tone="${x.section}">${shopSymbol(x.section, x.slug)}</div>`;
 }
-function storeSave(x) {
-  return `<button class="saveFrame storeSave" data-bookmark="${x.slug}" aria-pressed="${saved.has(x.slug)}" aria-label="${t(11)} · ${esc(x.name)}">${icon("heart")}</button>`;
+// Remember the duration saved explicitly, independently of later browsing.
+const savedTerms = new Map(),
+  recentTerms = new Map();
+function restoreTerms(data, keys, destination) {
+  for (const slug of keys) {
+    const product = serviceBySlug.get(slug);
+    if (
+      product?.variants.length > 1 &&
+      product.variants.some((v) => v.id === data?.[slug])
+    )
+      destination.set(slug, data[slug]);
+  }
+}
+function savedSelection(key, term) {
+  return (
+    saved.has(key) &&
+    (!term ||
+      (savedTerms.get(key) ?? serviceBySlug.get(key)?.variants[0].id) === term)
+  );
+}
+function storeSave(x, pack = null) {
+  return `<button class="saveFrame storeSave" data-bookmark="${x.slug}" ${pack ? `data-term="${pack.id}"` : ""} aria-pressed="${savedSelection(x.slug, pack?.id)}" aria-label="${t(11)} · ${esc(x.name)}${pack ? " · " + esc(packageLabels(x)[x.variants.indexOf(pack)]) : ""}">${icon("heart")}</button>`;
 }
 // A result for "Nitro 12 tháng" should open that duration, not the first SKU.
 function matchedPackage(x, terms) {
@@ -208,9 +238,12 @@ function matchedPackage(x, terms) {
     null
   );
 }
-function storeCard(x, terms = []) {
+function storeCard(x, terms = [], selections = null) {
   const service = serviceBySlug.has(x.slug);
-  const pack = service ? matchedPackage(x, terms) : null;
+  const pack = service
+    ? (x.variants.find((v) => v.id === selections?.get(x.slug)) ??
+      matchedPackage(x, terms))
+    : null;
   const caption = pack
     ? (x.section === "boost" && x.quantity
         ? `${x.quantity.min} Boost · `
@@ -228,11 +261,12 @@ function storeCard(x, terms = []) {
   return `<article class="storeCard"><a href="#${x.slug}${pack ? "?variant=" + pack.id : ""}">
  ${service ? serviceArt(x) : browseMedia(x)}
  <div class="storeCopy"><strong>${esc(x.name)}</strong><small>${esc(caption)}</small>
+ <span class="listOrigin">${icon(service ? "layers" : "tiles")}${esc(service ? shopText(x.section) : x.collectionName)}</span>
  <div class="storeMeta"><b>${amount}</b>
- <span class="supply">${service ? shopText("out") : t(12)}</span></div></div></a>${storeSave(x)}</article>`;
+ <span class="supply">${service ? shopText("out") : t(12)}</span></div></div></a>${storeSave(x, pack)}</article>`;
 }
-function storeRows(rows, terms = []) {
-  return `<div class="storeRows">${rows.map((x) => storeCard(x, terms)).join("")}</div>`;
+function storeRows(rows, terms = [], selections = null) {
+  return `<div class="storeRows">${rows.map((x) => storeCard(x, terms, selections)).join("")}</div>`;
 }
 const decorTypeTerms = new Map(
   Object.entries(kindLabels).map(([key, labels]) => [
@@ -255,10 +289,14 @@ const storeIndex = new Map(
 );
 let storeQuery = "",
   storeOrder = 0,
+  listMode = false,
+  storeFilter = blankStoreFilter(),
   visibleResults = size;
 function resetStore() {
   storeQuery = "";
   storeOrder = 0;
+  listMode = false;
+  storeFilter = blankStoreFilter();
   visibleResults = size;
 }
 // The history entry carries an opaque index. Keep search terms only in this
@@ -272,6 +310,8 @@ function rememberListing(link) {
     route: location.hash,
     query: storeQuery,
     order: storeOrder,
+    listMode,
+    filter: storeFilter,
     limit: visibleResults,
     href: link.hash,
     offset: link.getBoundingClientRect().top,
@@ -305,6 +345,8 @@ function resumeListing() {
   if (!view || view.route !== location.hash) return null;
   storeQuery = view.query;
   storeOrder = view.order;
+  listMode = view.listMode;
+  storeFilter = view.filter;
   visibleResults = view.limit;
   return view;
 }
@@ -341,10 +383,7 @@ function sortedItems(rows, terms) {
     });
     return rows.sort((a, b) => collator.compare(a.name, b.name));
   }
-  const cents = (x) =>
-    serviceBySlug.has(x.slug)
-      ? (matchedPackage(x, terms)?.minTotalCents ?? x.from)
-      : price(x);
+  const cents = (x) => storeCents(x, terms);
   return rows.sort((a, b) => {
     const left = cents(a),
       right = cents(b);
@@ -355,7 +394,16 @@ function sortedItems(rows, terms) {
   });
 }
 function showResultsPage(box, route, items, terms) {
-  const rows = sortedItems(items, terms);
+  const rows = sortedItems(filterStore(items, terms, storeFilter), terms);
+  const chips = storeFilterChips(storeFilter);
+  const toggle = $("#shopFilter");
+  toggle.hidden = false;
+  toggle.classList.toggle("refined", chips.length > 0);
+  toggle.setAttribute(
+    "aria-label",
+    browse("filter") + (chips.length ? " (" + chips.length + ")" : ""),
+  );
+  toggle.onclick = () => openShopFilters(items, terms, route);
   const count = rows.length.toLocaleString(langs[lang]);
   const plural = new Intl.PluralRules(langs[lang]).select(rows.length);
   const label =
@@ -368,10 +416,41 @@ function showResultsPage(box, route, items, terms) {
           ? "результата"
           : "товара"
         : shopText(terms.length ? "matches" : "count");
-  box.innerHTML = `<div class="storeBar"><h2 aria-live="polite">${count} ${label}</h2>
- ${rows.length > 1 ? `<label class="storeOrder">${icon("sort")}<select id="storeOrder" aria-label="${browse("sort")}">${options([browse("picks"), t(9), t(10), browse("names")], storeOrder)}</select>${icon("downSmall")}</label>` : ""}</div>
- ${rows.length ? storeRows(rows.slice(0, visibleResults), terms) : `<div class="storeEmpty"><p>${t(18)}</p><button class="clearStore">${browse("clean")}</button></div>`}
+  const modeText = shopText(listMode ? "gridView" : "listView");
+  box.innerHTML = `${chips.length ? `<div class="storeTags">${chips.map(([key, label]) => `<button data-drop-filter="${key}" aria-label="${t(19)} · ${esc(label)}">${esc(label)} ${icon("close")}</button>`).join("")}</div>` : ""}
+  <div class="storeBar"><h2 aria-live="polite">${count} ${label}</h2>
+ <div class="storeModes">${rows.length > 1 ? `<label class="storeOrder">${icon("sort")}<select id="storeOrder" aria-label="${browse("sort")}">${options([browse("picks"), t(9), t(10), browse("names")], storeOrder)}</select>${icon("downSmall")}</label>` : ""}${rows.length ? `<button id="switchStoreView" title="${modeText}" aria-label="${modeText}">${icon(listMode ? "tiles" : "rows")}</button>` : ""}</div></div>
+ ${rows.length ? storeRows(rows.slice(0, visibleResults), terms) : `<div class="storeEmpty">${icon("search")}<p>${browse("none")}</p><button class="${chips.length ? "resetStoreFilter" : "clearStore"}">${chips.length ? shopText("clearFilters") : browse("clean")}</button></div>`}
  ${rows.length > visibleResults ? `<button class="loadStore">${shopText("more")} ${icon("downSmall")}</button>` : ""}`;
+  const grid = box.querySelector(".storeRows");
+  if (grid) {
+    grid.classList.toggle("asList", listMode);
+    $("#switchStoreView").onclick = () => {
+      listMode = !listMode;
+      grid.classList.toggle("asList", listMode);
+      const button = $("#switchStoreView");
+      button.title = shopText(listMode ? "gridView" : "listView");
+      button.setAttribute("aria-label", button.title);
+      button.innerHTML = icon(listMode ? "tiles" : "rows");
+    };
+  }
+  for (const chip of box.querySelectorAll(
+    "[data-drop-filter],.resetStoreFilter",
+  )) {
+    chip.onclick = () => {
+      const key = chip.dataset.dropFilter;
+      const next = key ? { ...storeFilter } : blankStoreFilter();
+      if (key === "scope") {
+        next.scope = "";
+        next.kind = "";
+      }
+      if (key === "price") {
+        next.pricing = "";
+        next.cap = 0;
+      }
+      applyStoreFilter(route, next);
+    };
+  }
   const order = $("#storeOrder");
   if (order)
     order.onchange = () => {
@@ -385,7 +464,6 @@ function showResultsPage(box, route, items, terms) {
     load.onclick = () => {
       const start = visibleResults;
       visibleResults += size;
-      const grid = box.querySelector(".storeRows");
       grid.insertAdjacentHTML(
         "beforeend",
         rows
@@ -401,10 +479,16 @@ function storeResults(route) {
   const home = !route,
     box = $("#storeResults");
   const words = fold(storeQuery.trim()).split(/\s+/).filter(Boolean);
-  if (home) $(".storeHero").hidden = words.length > 0;
+  const results = words.length || route === "products";
+  if (home) $(".storeHero").hidden = !!results;
+  if (!results) {
+    storeFilter = blankStoreFilter();
+    $("#shopFilter").hidden = true;
+    $("#shopFilter").onclick = null;
+  }
   const matches = (s) => words.every((w) => s.includes(w));
   const serviceList = services.filter((x) => matches(storeIndex.get(x.slug)));
-  if (words.length || route === "products") {
+  if (results) {
     const decor = words.length
       ? catalogOrder.filter((x) =>
           matches(searchIndex.get(x.slug) + decorTypeTerms.get(x.decorType)),
@@ -433,10 +517,15 @@ function storeResults(route) {
       card.classList.add("singleService");
       card.querySelector(".storeCopy small").textContent =
         serviceText[x.slug][lang];
-      const durations = document.createElement("span");
-      durations.className = "packageList";
-      durations.textContent = packageLabels(x).join("  ·  ");
-      card.querySelector(".storeCopy small").after(durations);
+      if (x.variants.length > 1) {
+        const labels = packageLabels(x);
+        card.insertAdjacentHTML(
+          "beforeend",
+          `<section class="packageLinks"><h2>${shopText("chooseTerm")}</h2>
+          <div>${x.variants.map((v, i) => `<a href="#${x.slug}?variant=${v.id}"><strong>${esc(labels[i])}</strong><span>${v.minTotalCents === null ? shopText("contact") : money(v.minTotalCents)}</span>${icon("arrow")}</a>`).join("")}</div>
+          ${x.quantity && x.section === "boost" ? `<small>${shopText("priceFor")} ${x.quantity.min} ${["Boost", "Boosts", "буста"][lang]}</small>` : ""}</section>`,
+        );
+      }
     }
   }
 }
@@ -446,7 +535,7 @@ function showShop(main, route) {
   const search = shopText("search");
   main.innerHTML = `<div class="storeFront">${route ? `<div class="storeHead"><h1>${title}</h1><a class="shopAll" href="${route === "products" ? "#" : "#products"}">${route === "products" ? browse("home") : shopText("all")} ${icon("arrow")}</a></div>` : ""}
  <div class="storeDiscovery"><div class="searchBox">${icon("search")}<input id="storeSearch" type="search" aria-label="${search}" placeholder="${shopText("short")}" value="${esc(storeQuery)}">
- <button class="clearStore" aria-label="${browse("clean")}">${icon("close")}</button></div>${dealLinks()}</div>
+ <button class="clearStore" aria-label="${browse("clean")}">${icon("close")}</button></div><button id="shopFilter" hidden aria-haspopup="dialog" aria-controls="filterSheet">${icon("sliders")}<span>${browse("filter")}</span></button>${dealLinks()}</div>
  ${route ? "" : storeHero()}
  ${departmentLinks(route)}
  <section id="storeResults" aria-label="${shopText("products")}"></section></div>`;
@@ -479,7 +568,7 @@ function showStoreList(main, id) {
       .map(lookupItem)
       .filter(Boolean);
   main.innerHTML = `<section class="storeFront"><div class="storeHead"><h1>${pinned ? t(11) : t(25)}</h1><a class="shopAll" href="#products">${shopText("products")} ${icon("arrow")}</a></div>
- ${rows.length ? storeRows(rows) : storeEmpty(shopText(pinned ? "noSaved" : "noRecent"))}</section>`;
+ ${rows.length ? storeRows(rows, [], pinned ? savedTerms : recentTerms) : storeEmpty(shopText(pinned ? "noSaved" : "noRecent"))}</section>`;
 }
 function packageLabels(x, locale = lang) {
   return x.variants.map((v) => {
@@ -519,7 +608,7 @@ function showService(main, x) {
  <nav class="trail"><a href="#products">${icon("back")}${shopText("products")}</a>${icon("next", "sep")}<a href="#${x.section}">${shopText(x.section)}</a></nav>
  <section class="servicePage">${serviceArt(x)}
  <div class="serviceBody">${storeSave(x)}<h1>${esc(x.name)}</h1><p>${serviceText[x.slug][lang]}</p>
- <div class="servicePriceLine"><h2 aria-live="polite"></h2><span class="supply">${shopText("out")}</span></div>
+ <div class="servicePriceLine"><h2 aria-live="polite"></h2><span class="supply">${shopText("out")}</span><small class="usdValue" hidden></small></div>
  ${multiple ? `<h3 id="packageTitle">${shopText("duration")}</h3><ul class="packageChoices" aria-labelledby="packageTitle">${variants}</ul>` : ""}
  ${q ? `<div class="serviceRange"><span>${shopText("amount")}</span><strong>${fmt(q.min)} – ${fmt(q.max)}</strong><small>${shopText("step")} ${fmt(q.step)}</small></div>` : ""}
  <p class="deliveryNote">${icon("info")}<span>${shopText(x.delivery)}</span></p>
@@ -527,6 +616,16 @@ function showService(main, x) {
  <small>${shopText("preview")}</small></div></section>
  ${storeHeading(shopText("related"), "products")}${storeRows(suggestions.slice(0, 4))}</div>`;
   const applyPackage = (v) => {
+    if (multiple) {
+      recentTerms.set(x.slug, v.id);
+      const star = $(".servicePage .storeSave");
+      star.dataset.term = String(v.id);
+      star.setAttribute("aria-pressed", String(savedSelection(x.slug, v.id)));
+      star.setAttribute(
+        "aria-label",
+        `${t(11)} · ${x.name} · ${labels[x.variants.indexOf(v)]}`,
+      );
+    }
     const label = labels[x.variants.indexOf(v)];
     $(".servicePriceLine h2").innerHTML =
       v.minTotalCents === null
@@ -534,6 +633,11 @@ function showService(main, x) {
         : x.section === "boost" && q
           ? `${money(v.minTotalCents)} <span>${shopText("forBoost")} ${fmt(q.min)} Boost</span>`
           : money(v.minTotalCents);
+    const usd = $(".usdValue");
+    usd.hidden = cur === "USD" || !valid(fx) || v.minTotalCents === null;
+    usd.textContent = usd.hidden
+      ? ""
+      : `${shopText("basePrice")} · ${money(v.minTotalCents, "USD")}`;
     const link = $(".serviceLink");
     link.href = `https://punistore.com/product/${x.slug}?variant=${v.id}`;
     link.setAttribute("aria-label", link.textContent.trim() + " · " + label);
@@ -545,13 +649,21 @@ function showService(main, x) {
       if (!v) return;
       history.replaceState(history.state, "", `#${x.slug}?variant=${v.id}`);
       applyPackage(v);
+      persist();
     };
 }
 function toggleBookmark(button) {
   const key = button.dataset.bookmark;
   if (!lookupItem(key)) return;
-  if (saved.has(key)) saved.delete(key);
-  else saved.add(key);
+  const term = Number(button.dataset.term);
+  if (savedSelection(key, term)) {
+    saved.delete(key);
+    savedTerms.delete(key);
+  } else {
+    saved.add(key);
+    if (serviceBySlug.get(key)?.variants.some((v) => v.id === term))
+      savedTerms.set(key, term);
+  }
   button.setAttribute("aria-pressed", String(saved.has(key)));
   if (location.hash === "#saved") {
     const position = [...document.querySelectorAll(".storeSave")].indexOf(

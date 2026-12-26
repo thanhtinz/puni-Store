@@ -1,0 +1,344 @@
+/* Shared storefront results. Keep the Decor-only controls independent. */
+#shopFilter,
+#switchStoreView {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  justify-content: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 650;
+  color: #453657;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #e4dfec;
+}
+#shopFilter {
+  height: 48px;
+  padding: 0 16px;
+  background: #342051;
+  color: white;
+  border: 0;
+}
+#shopFilter[hidden] {
+  display: none;
+}
+#shopFilter.refined,
+#shopFilter:hover {
+  background: #7140e7;
+}
+#switchStoreView:hover {
+  background: #f3efff;
+  color: #6135b5;
+}
+.storeModes {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.storeTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 14px;
+}
+.storeTags button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  border-radius: 30px;
+  padding: 9px 13px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #5e2cbc;
+  background: #f3efff;
+  overflow-wrap: anywhere;
+}
+.storeTags button svg {
+  width: 15px;
+  height: 15px;
+}
+#filterSheet.shopSheet {
+  background: white;
+}
+.shopSheet .sheetFields {
+  gap: 19px;
+}
+.shopSheet fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.shopSheet legend {
+  font-size: 14px;
+  font-weight: 650;
+  color: #514663;
+  padding: 0;
+  margin-bottom: 8px;
+}
+.shopChoices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.shopChoices label {
+  position: relative;
+  cursor: pointer;
+  display: grid;
+}
+.shopChoices input {
+  pointer-events: none;
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  inset: 50% auto auto 50%;
+  padding: 0;
+  margin: 0;
+}
+.shopChoices span {
+  display: grid;
+  place-items: center;
+  padding: 8px 4px;
+  min-height: 46px;
+  border-radius: 14px;
+  background: #f7f6fa;
+  border: 1px solid transparent;
+  overflow-wrap: anywhere;
+  text-align: center;
+  font-size: 14px;
+}
+.shopChoices input:checked + span {
+  color: #5e2cbf;
+  background: #f1ebff;
+  border-color: #7844e5;
+}
+.shopChoices input:focus-visible + span {
+  outline: 3px solid #a685f8;
+  outline-offset: 2px;
+}
+.shopSheet #applyFilters {
+  background: linear-gradient(110deg, #7544e8, #5927c3);
+}
+.shopSheet #applyFilters span {
+  background: #ffffff2c;
+  border-radius: 24px;
+  font-size: 14px;
+  padding: 1px 9px;
+  font-variant-numeric: tabular-nums;
+}
+.shopSheet .sheetActions button {
+  min-height: 48px;
+  height: auto;
+  overflow-wrap: anywhere;
+  padding-block: 9px;
+}
+@media (min-width: 641px) {
+  #filterSheet.shopSheet {
+    width: 462px;
+    inset: 0;
+    margin: auto;
+    padding: 26px;
+    border-radius: 26px;
+  }
+  .shopSheet .sheetGrip {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .shopChoices input:checked + span {
+    outline: 2px solid Highlight;
+  }
+}
+@media (max-width: 850px) {
+  #shopFilter {
+    width: 46px;
+    padding: 0;
+  }
+  #shopFilter span {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  #shopFilter {
+    height: 44px;
+    width: 44px;
+  }
+  .storeBar h2 {
+    font-size: clamp(15px, 4.25vw, 19px);
+  }
+  .storeModes {
+    gap: 6px;
+  }
+  .storeTags {
+    gap: 5px;
+  }
+  .storeTags button {
+    font-size: 13px;
+    padding: 9px 11px;
+  }
+  .storeBar {
+    gap: 6px;
+  }
+}
+@media (max-width: 384px) {
+  .storeModes .storeOrder select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    padding: 0;
+    opacity: 0;
+  }
+  .storeModes .storeOrder {
+    width: 44px;
+    height: 44px;
+    justify-content: center;
+  }
+  .storeModes .storeOrder svg {
+    position: static;
+    pointer-events: none;
+  }
+  .storeModes .storeOrder svg:last-child {
+    display: none;
+  }
+  .storeModes .storeOrder:focus-within {
+    outline: 3px solid #a685f8;
+  }
+  .shopChoices span {
+    font-size: 13px;
+  }
+}
+
+/* Compact results use exactly the same item links, art and save buttons. */
+.storeRows.asList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.storeRows.asList .storeCard {
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid #edeaf2;
+  box-shadow: none;
+}
+.asList .storeCard > a {
+  display: grid;
+  grid-template-columns: 122px 1fr;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 52px 12px 0;
+}
+.asList .storeCard :is(.serviceArt, .decorMedia) {
+  width: 100%;
+  aspect-ratio: 1.45;
+  border-radius: 14px;
+}
+.asList .storeCard .storeCopy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(132px, auto);
+  align-items: center;
+  column-gap: 15px;
+  padding: 0;
+}
+.asList .storeCopy small {
+  margin: 4px 0 0;
+  grid-column: 1;
+}
+.asList .storeCopy strong {
+  font-size: 17px;
+  align-self: end;
+}
+.asList .storeCopy .storeMeta {
+  grid-column: 2;
+  grid-row: 1/3;
+  display: flex;
+  align-items: flex-end;
+  flex-direction: column;
+  margin: 0;
+  gap: 4px;
+}
+.asList .storeCard .storeSave {
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  box-shadow: none;
+  border: 1px solid #eeebf4;
+  width: 38px;
+  height: 38px;
+}
+.listOrigin {
+  display: none;
+}
+@media (min-width: 950px) {
+  .asList .storeCard .storeCopy {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(160px, auto);
+  }
+  .asList .listOrigin {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    grid-area: 1/2/3/3;
+    font-size: 14px;
+    font-weight: 550;
+    color: #675c78;
+    overflow-wrap: anywhere;
+  }
+  .asList .listOrigin svg {
+    width: 16px;
+    color: #895ee6;
+  }
+  .asList .storeCopy .storeMeta {
+    grid-column: 3;
+  }
+}
+.asList .storeCard:hover {
+  background: #fcfbff;
+}
+@media (max-width: 640px) {
+  .asList .storeCard > a {
+    grid-template-columns: clamp(76px, 23vw, 112px) 1fr;
+    padding-right: 0;
+    gap: 12px;
+  }
+  .asList .storeCard :is(.serviceArt, .decorMedia) {
+    aspect-ratio: 1.08;
+  }
+  .asList .storeCard .storeCopy {
+    display: flex;
+    align-items: flex-start;
+    gap: 0;
+  }
+  .asList .storeCopy strong {
+    align-self: auto;
+    padding-right: 42px;
+    font-size: 16px;
+  }
+  .asList .storeCopy small {
+    padding-right: 42px;
+  }
+  .asList .storeCard .storeSave {
+    top: 8px;
+    transform: none;
+    border: none;
+    width: 36px;
+    height: 36px;
+  }
+  .asList .storeCard .storeCopy .storeMeta {
+    flex-direction: row;
+    margin-top: 8px;
+    align-items: center;
+    gap: 4px 9px;
+  }
+}
+@media (max-width: 355px) {
+  .asList .storeCard > a {
+    grid-template-columns: 72px 1fr;
+    gap: 10px;
+  }
+  .asList .storeCopy strong {
+    font-size: 15px;
+  }
+}

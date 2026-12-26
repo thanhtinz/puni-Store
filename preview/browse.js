@@ -433,7 +433,12 @@ compactBrowse.addEventListener("change", (e) => {
   const input = document.querySelector(".tools input");
   if (input instanceof HTMLInputElement)
     input.placeholder = e.matches ? browse("shortSearch") : t(36);
-  if (!e.matches && $("#filterSheet").open) $("#filterSheet").close();
+  if (
+    !e.matches &&
+    $("#filterSheet").open &&
+    !$("#filterSheet").classList.contains("shopSheet")
+  )
+    $("#filterSheet").close();
 });
 function revealResults() {
   if (!compactBrowse.matches || !$(".groupShelf")) return;
@@ -449,6 +454,7 @@ function revealResults() {
 }
 function openFilters() {
   const dlg = $("#filterSheet");
+  dlg.classList.remove("shopSheet");
   const rows = [
     ["col", "mobileCol", t(5)],
     ["budget", "mobileBudget", browse("max")],
@@ -480,7 +486,10 @@ function openFilters() {
     list(true);
     revealResults();
   };
-  const grip = $(".sheetGrip");
+  presentSheet(dlg);
+}
+function presentSheet(dlg) {
+  const grip = dlg.querySelector(".sheetGrip");
   let drag;
   grip.onpointerdown = (e) => {
     if (!e.isPrimary || e.button !== 0) return;
@@ -498,14 +507,22 @@ function openFilters() {
   grip.onpointerup = (e) => {
     if (drag?.id === e.pointerId && e.clientY - drag.y > 68) dlg.close();
   };
-  $(".closeFilters").onclick = () => dlg.close();
+  dlg.querySelector(".closeFilters").onclick = () => dlg.close();
   dlg.onclick = (e) => {
-    if (e.target === dlg && e.clientY < dlg.getBoundingClientRect().top)
+    if (e.target !== dlg) return;
+    const r = dlg.getBoundingClientRect();
+    if (
+      e.clientY < r.top ||
+      e.clientY > r.bottom ||
+      e.clientX < r.left ||
+      e.clientX > r.right
+    )
       dlg.close();
   };
   dlg.onclose = () => {
     if (!dlg.open) {
       dlg.style.translate = "";
+      dlg.classList.remove("shopSheet");
       dlg.replaceChildren();
     }
   };

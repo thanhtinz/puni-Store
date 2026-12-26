@@ -348,15 +348,10 @@ header .cartCount {
 .singleService {
   grid-column: 1/-1;
 }
-.singleService > a {
-  display: grid;
-  grid-template-columns: 36% 1fr;
-  align-items: center;
-}
 .singleService .serviceArt {
   width: 100%;
   border-radius: 18px;
-  aspect-ratio: 2.1;
+  aspect-ratio: 2;
 }
 .singleService .storeCopy {
   padding: 20px 58px 20px 26px;
@@ -364,11 +359,56 @@ header .cartCount {
 .singleService .storeCopy strong {
   font-size: 24px;
 }
-.singleService .packageList {
-  color: #5a3889;
+.storeCard.singleService > a {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 40% 1fr;
+  align-items: center;
+}
+
+.packageLinks {
+  padding: 20px 24px 24px;
+  border-top: 1px solid #eeeaf5;
+}
+.packageLinks h2 {
+  font-size: 17px;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  margin: 0 0 12px;
+}
+.packageLinks > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.packageLinks a {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 3px 8px;
+  padding: 14px 18px;
+  border-radius: 16px;
+  color: #2b1b4d;
+  background: #f6f3ff;
+  border: 1px solid #eae4ff;
+}
+.packageLinks a:hover {
+  border-color: #8962e6;
+  background: #efeaff;
+}
+.packageLinks a span {
   font-size: 14px;
+  color: #5e31b6;
   font-weight: 600;
-  margin: 9px 0 0;
+  grid-column: 1;
+}
+.packageLinks a svg {
+  grid-area: 1/2/3/3;
+  color: #6d3ed9;
+}
+.packageLinks > small {
+  display: block;
+  margin-top: 12px;
 }
 .storeHead + .storeRows {
   margin-top: 20px;
@@ -700,6 +740,11 @@ header .cartCount {
 .serviceBody {
   position: relative;
 }
+.serviceBody h1 + p {
+  color: #69617b;
+  margin: 7px 0 0;
+  font-size: 15px;
+}
 .serviceBody h1 {
   padding-right: 50px;
   font-weight: 770;
@@ -725,6 +770,13 @@ header .cartCount {
   gap: 7px;
   align-items: baseline;
   flex-wrap: wrap;
+}
+.servicePriceLine .usdValue {
+  flex-basis: 100%;
+  margin-top: -3px;
+}
+.servicePriceLine .usdValue[hidden] {
+  display: none;
 }
 .servicePriceLine h2 span {
   font-size: 14px;
@@ -794,6 +846,7 @@ header .cartCount {
 }
 .packageChoices input:checked {
   border: 5px solid #6a36cd;
+  box-shadow: 0 0 0 2px white;
 }
 @media (forced-colors: active) {
   .packageChoices input {
@@ -820,6 +873,8 @@ header .cartCount {
   margin-left: auto;
 }
 .serviceBody .deliveryNote {
+  color: #5b526c;
+  line-height: 1.5;
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -838,6 +893,11 @@ header .cartCount {
   padding: 15px 10px;
   margin: 21px 0 11px;
   border-radius: 15px;
+}
+.serviceBody .serviceLink + small {
+  text-align: center;
+  font-size: 12px;
+  color: #756b82;
 }
 .serviceLink:hover {
   color: white;
@@ -1074,7 +1134,7 @@ header .cartCount {
   .storeCard .decorMedia:before {
     width: 43.2%;
   }
-  .singleService > a {
+  .storeCard.singleService > a {
     display: flex;
     align-items: stretch;
   }
@@ -1085,6 +1145,26 @@ header .cartCount {
   .storeCard.singleService .storeCopy {
     padding: 16px;
   }
+  .packageLinks {
+    padding: 16px;
+  }
+  .packageLinks a {
+    padding: 12px;
+    gap: 5px 1px;
+    font-size: 15px;
+  }
+  .packageLinks a span {
+    grid-column: 1/-1;
+    font-size: 13px;
+  }
+  .packageLinks a svg {
+    grid-row: 1;
+    width: 16px;
+  }
+  .packageLinks h2 {
+    font-size: 15px;
+  }
+
   .singleService .storeCopy strong {
     font-size: 20px;
   }
