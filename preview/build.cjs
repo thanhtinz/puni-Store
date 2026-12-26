@@ -24,6 +24,9 @@ for (const x of data) {
   slugs.add(x.slug);
   ids.add(v.id);
 }
+const mascot =
+  "data:image/svg+xml;base64," +
+  fs.readFileSync("puni-cat.svg").toString("base64");
 const output = process.argv[2] || "Puni.html";
 for (const [src, dest] of [
   ["index.html", output],
@@ -31,9 +34,22 @@ for (const [src, dest] of [
 ]) {
   const html = fs
     .readFileSync(src, "utf8")
+    .replace("PUNI_MASCOT", mascot)
     .replace("CATALOG_DATA", () =>
       JSON.stringify(data).replaceAll("<", "\\u003c"),
     );
   new Function(html.split("<script>")[1].split("</script>")[0]);
   fs.writeFileSync(dest, html);
+  if (src === "index.html") {
+    const sample = data.find((p) => p.name === "Frost Bloom") ?? data[0];
+    fs.writeFileSync(
+      path.join(path.dirname(output), "Puni-detail.html"),
+      html.replace(
+        "/*DETAIL_ENTRY*/",
+        'if(!location.hash)history.replaceState(null,"","#' +
+          sample.slug +
+          '");',
+      ),
+    );
+  }
 }

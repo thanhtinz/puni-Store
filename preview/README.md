@@ -20,3 +20,7 @@ Chọn sản phẩm rồi bấm Thử ảnh của bạn. Ảnh JPG, PNG hay WebP
 ## So sánh khung và bảng giá nháp
 
 Từ preview chạy node build.cjs để tạo Puni.html và Puni-pricing.html. Dùng Playwright với Edge. Khi chạy các bài thử có chụp ảnh, đặt preview dưới work/store, tạo thư mục outputs cạnh work. Chạy node compare-test.cjs Puni.html và node pricing-test.cjs Puni-pricing.html. Ảnh so sánh cần kết nối tới Discord CDN. Bảng giá nháp chỉ có hiệu lực trong tab, xuất CSV theo cent USD. Xem thêm PUNI-QA.md.
+
+## Trang chi tiết khung avatar
+
+Lệnh node build.cjs tạo thêm Puni-detail.html. Đây là cùng bản thử cửa hàng mở sẵn mẫu Frost Bloom. Nút phóng to mở hộp thoại, dùng Esc để đóng. Chọn một trong bốn màu nền hoặc thử ảnh cá nhân. Khi chưa chọn ảnh, trang hiển thị linh vật mèo Puni được nhúng từ puni-cat.svg. Ảnh cá nhân và màu nền chỉ được giữ trong bộ nhớ khi mở tệp. Chạy node detail-test.cjs Puni-detail.html trong thư mục preview sau khi build để kiểm tra bằng Playwright và Edge. Bài thử cần mạng để tải ảnh khung và sử dụng tỷ giá cố định cho phần kiểm tra VND. Ảnh kiểm thử ghi cạnh tệp HTML.

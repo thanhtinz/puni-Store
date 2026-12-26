@@ -222,12 +222,6 @@
     footer {
       color: #655e75;
     }
-    .detail {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 5%;
-      margin: 28px 0;
-    }
     .line {
       display: flex;
       align-items: center;
@@ -262,8 +256,7 @@
         grid-template-columns: repeat(2, 1fr);
         gap: 9px;
       }
-      .hero,
-      .detail {
+      .hero {
         grid-template-columns: 1fr;
       }
       .hero {
@@ -324,9 +317,6 @@
         width: 32px;
         height: 32px;
         font-size: 17px;
-      }
-      .detail {
-        gap: 12px;
       }
       .line {
         flex-wrap: wrap;
@@ -515,51 +505,663 @@
       display: block;
       max-width: 46ch;
     }
-    .detail > * {
+    /* Product detail */
+    body:has(.studio) {
+      background: #faf9f6;
+    }
+    body:has(.studio) header {
+      border-bottom: 1px solid #eae7ed;
+    }
+    .trail,
+    .studio button,
+    .studio a.shopLink,
+    .priceLine,
+    .studioLabel,
+    .package,
+    .frameBar,
+    .themes,
+    .detailTools,
+    .detailActions,
+    .stageNav,
+    .relHead,
+    .relHead button {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .trail {
+      margin: 20px 0 24px;
+      font-size: 14px;
+      color: #70667f;
+      gap: 12px;
+    }
+    .trail a,
+    .trail button {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 0;
+      padding: 5px 0;
+      background: none;
+      flex-shrink: 0;
+    }
+    .trail #same {
+      color: #352751;
+      font-weight: 600;
+      flex-shrink: 1;
+      text-align: left;
+    }
+    .trail svg,
+    .studio svg,
+    .relHead svg {
+      height: 20px;
+      width: 20px;
+      flex: none;
+      pointer-events: none;
+    }
+    .trail .sep {
+      color: #a29aaf;
+      width: 15px;
+    }
+    .studio {
+      display: grid;
+      grid-template-columns: minmax(0, 1.13fr) minmax(0, 1fr);
+      gap: clamp(32px, 5.3vw, 80px);
+      align-items: center;
+    }
+    .studio > * {
       min-width: 0;
+    }
+    .studio button,
+    .relHead button {
+      justify-content: center;
+      transition:
+        box-shadow 0.17s,
+        background 0.17s;
+      line-height: 1.35;
+    }
+    .studio button:hover,
+    .relHead button:hover {
+      box-shadow: 0 3px 14px #25124615;
+    }
+    .studio button:focus-visible,
+    .trail button:focus-visible,
+    .relHead button:focus-visible {
+      outline: 3px solid #b188ff;
+      outline-offset: 3px;
+    }
+    .showcase {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      border-radius: 28px;
+      background:
+        radial-gradient(ellipse at 60% 40%, var(--haze), transparent 56%),
+        linear-gradient(140deg, var(--sky), var(--dusk));
+      color: white;
+      --sky: #151332;
+      --haze: #8063c9;
+      --dusk: #34215d;
+      --ink: #dacfff;
+    }
+    .showcase[data-tone="1"] {
+      --sky: #122439;
+      --haze: #2d9390;
+      --dusk: #142d49;
+      --ink: #b5f8e8;
+    }
+    .showcase[data-tone="2"] {
+      --sky: #481d41;
+      --haze: #eb89a7;
+      --dusk: #722e52;
+      --ink: #ffd1dc;
+    }
+    .showcase[data-tone="3"] {
+      --sky: #17171b;
+      --haze: #414149;
+      --dusk: #101013;
+      --ink: #ececf3;
+    }
+    .showcase .fit {
+      height: clamp(345px, 33vw, 430px);
+      aspect-ratio: auto;
+      padding: 0;
+      background: none;
+      position: relative;
+      z-index: 1;
+      container-type: size;
+    }
+    .showcase .fit > * {
+      width: min(85cqh, 77cqw);
+      height: auto;
+    }
+    .showcase .fit .portrait {
+      width: min(68cqh, 61.6cqw);
+      box-shadow: 0 12px 55px #1206354a;
+    }
+    .fit .portrait.mascot,
+    .related .mascot {
+      background: #6452bf url("PUNI_MASCOT") center/cover;
+    }
+    .showcase .overlay {
+      filter: drop-shadow(0 4px 15px #16094335);
+    }
+    .showcase .orbit {
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      color: var(--ink);
+    }
+    .stageNav {
+      position: absolute;
+      top: 18px;
+      right: 18px;
+      z-index: 2;
+    }
+    .stageNav button,
+    .frameBar #clear {
+      background: #0d062f4a;
+      border: 1px solid #ffffff4a;
+      backdrop-filter: blur(10px);
+      color: white;
+      border-radius: 50%;
+      padding: 0;
+      width: 42px;
+      height: 42px;
+    }
+    .stageNav button:hover,
+    .frameBar #clear:hover {
+      background: #0d062f91;
+    }
+    .frameBar {
+      padding: 0 22px 22px;
+      justify-content: space-between;
+      position: relative;
+      z-index: 2;
+      gap: 8px;
+    }
+    .themes {
+      gap: 1px;
+      border-radius: 55px;
+      padding: 4px 6px;
+      background: #12092e55;
+      border: 1px solid #ffffff26;
+    }
+    .themes button {
+      padding: 0;
+      width: 32px;
+      height: 34px;
+      background: none;
+      border: none;
+      border-radius: 50%;
+    }
+    .themes button:before {
+      content: "";
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--tone);
+      border: 1px solid #ffffff73;
+    }
+    .themes button[aria-pressed="true"]:before {
+      outline: 2px solid #fff;
+      outline-offset: 2px;
+    }
+    .studio .fitrow {
+      margin: 0;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: nowrap;
+    }
+    .studio #pick {
+      background: #fff;
+      color: #2c1b49;
+      font-weight: 650;
+      border: 0;
+      padding: 12px 17px;
+      border-radius: 32px;
+      font-size: 14px;
+      gap: 8px;
+    }
+    .studio #pick:hover {
+      background: #f0eaff;
+    }
+    .studio #msg {
+      max-width: none;
+      text-align: center;
+      margin: 0 auto 13px;
+      padding: 0 14px;
+      color: #fff;
+      font-size: 13px;
+    }
+    .studio #msg:empty {
+      display: none;
+    }
+    .studio .summary {
+      padding: 10px 0;
       overflow-wrap: anywhere;
     }
-    .detail {
+    .detailTools {
+      justify-content: space-between;
+    }
+    .studioLabel {
+      font-size: 12px;
+      font-weight: 750;
+      color: #7040c7;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+    }
+    .studioLabel svg {
+      width: 18px;
+      height: 18px;
+    }
+    #love {
+      width: 48px;
+      height: 48px;
+      flex: none;
+      border-radius: 50%;
+      padding: 0;
+      color: #50396b;
+    }
+    #love svg {
+      width: 23px;
+      height: 23px;
+    }
+    #love[aria-pressed="true"] {
+      color: #b72159;
+      background: #ffebf2;
+      border-color: #ffc8df;
+    }
+    #love[aria-pressed="true"] svg {
+      fill: currentColor;
+    }
+    .studio h1 {
+      font-size: clamp(36px, 4vw, 57px);
+      line-height: 1.07;
+      margin: 6px 0 18px;
+      letter-spacing: -0.045em;
+      font-weight: 800;
+      text-wrap: balance;
+    }
+    .priceLine {
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .priceLine h2 {
+      font-size: clamp(25px, 2.1vw, 32px);
+      letter-spacing: -0.04em;
+      margin: 0;
+      font-weight: 730;
+      line-height: 1.3;
+      font-variant-numeric: tabular-nums;
+    }
+    .availability {
+      font-size: 13px;
+      font-weight: 650;
+      color: #8c5016;
+      background: #ffefd4;
+      padding: 6px 12px;
+      border-radius: 24px;
+      display: inline-flex;
       align-items: center;
+      gap: 7px;
+    }
+    .availability:before {
+      content: "";
+      background: #e79024;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+    .package {
+      margin: 26px 0 23px;
+      padding: 16px 0;
+      gap: 14px;
+      border-block: 1px solid #e6e1ec;
+    }
+    .package span.iconTile {
+      display: grid;
+      place-items: center;
+      width: 46px;
+      height: 46px;
+      border-radius: 15px;
+      background: #eee7fd;
+      color: #663bb6;
+      flex: none;
+    }
+    .package svg {
+      width: 23px;
+      height: 23px;
+    }
+    .package small {
+      display: block;
+      font-size: 13px;
+      margin-bottom: 2px;
+    }
+    .package strong {
+      font-size: 16px;
+      font-weight: 650;
+    }
+    .package .qty {
+      margin-left: auto;
+      font-size: 15px;
+      font-weight: 650;
+      color: #655b75;
+      white-space: nowrap;
+    }
+    .detailActions {
+      display: grid;
+      grid-template-columns: 1.32fr 1fr;
+      gap: 12px;
+    }
+    .detailActions button {
+      font-weight: 670;
+      font-size: 15px;
+      min-height: 55px;
+      padding: 11px 12px;
+      border-radius: 16px;
+    }
+    #add {
+      background: #6939d6;
+      border: 1px solid transparent;
+      color: white;
+      box-shadow: 0 6px 16px #582ab327;
+    }
+    #add:hover {
+      background: #572abb;
+    }
+    #match {
+      color: #472d71;
+      border: 1px solid #dbd3e8;
+      background: transparent;
+    }
+    #match:hover {
+      background: #f1eafc;
+    }
+    .studio a.shopLink {
+      margin-top: 20px;
+      gap: 6px;
+      color: #67567b;
+      font-size: 14px;
+      font-weight: 550;
+      width: fit-content;
+    }
+    .studio a.shopLink:hover {
+      text-decoration: underline;
+    }
+    .studio a.shopLink svg {
+      width: 17px;
+      height: 17px;
+    }
+    .relHead {
+      margin: 40px 0 18px;
+      justify-content: space-between;
+    }
+    .relHead h2 {
+      margin: 0;
+      font-size: clamp(23px, 2vw, 29px);
+      letter-spacing: -0.04em;
+    }
+    .relHead button {
+      border: 0;
+      padding: 10px 0;
+      background: none;
+      color: #6337ad;
+      font-size: 14px;
+      font-weight: 650;
     }
     .related {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(145px, 44%), 1fr));
-      gap: 12px;
+      grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+      gap: 16px;
     }
     .related a {
       min-width: 0;
       overflow-wrap: anywhere;
-      font-weight: 600;
-    }
-    .related .media {
-      margin-bottom: 8px;
-      background-color: #e7e0f8;
-    }
-    .related small {
       display: block;
     }
-    #same {
-      border: 0;
-      background: none;
-      padding: 0;
-      color: #6432b7;
-      text-decoration: underline;
-      text-underline-offset: 4px;
+    .related .media {
+      position: relative;
+      isolation: isolate;
+      margin-bottom: 12px;
+      aspect-ratio: 1.35;
+      background: radial-gradient(ellipse at center, #f8f4ff, #e1d8f6);
     }
-    @media (max-width: 800px) {
-      .detail h1 {
-        font-size: 26px;
-        margin: 10px 0;
+    .related a:nth-child(2n) .media {
+      background: radial-gradient(ellipse at center, #f5fbff, #cae6ef);
+    }
+    .related a:nth-child(3n) .media {
+      background: radial-gradient(ellipse at center, #fff6f6, #f5d4df);
+    }
+    .related a:nth-child(4n) .media {
+      background: radial-gradient(ellipse at center, #f9fcf3, #d6e8d4);
+    }
+    .related .media .mascot,
+    .related .media .thumb {
+      position: absolute;
+      width: 44%;
+      border-radius: 50%;
+      aspect-ratio: 1;
+      object-fit: cover;
+      z-index: -1;
+    }
+    .related .media img {
+      width: 55%;
+    }
+    .related strong,
+    .related small {
+      display: block;
+      line-height: 1.35;
+      margin-bottom: 5px;
+    }
+    .related small {
+      font-size: 15px;
+    }
+    #zoomView {
+      position: fixed;
+      padding: 0;
+      border: 0;
+      border-radius: 25px;
+      width: min(92vw, 80vh, 850px);
+      overflow: hidden;
+      background: #211a36;
+    }
+    #zoomView::backdrop {
+      background: #120c26d9;
+      backdrop-filter: blur(8px);
+    }
+    #zoomView .showcase .fit {
+      height: min(92vw, 80vh, 850px);
+    }
+    #zoomView button {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      background: white;
+      border-radius: 50%;
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      z-index: 3;
+      color: #2b1b40;
+    }
+    body:has(#zoomView[open]) {
+      overflow: hidden;
+    }
+    @media (max-width: 1000px) {
+      .detailActions {
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
       }
-      .detail h2 {
-        margin: 8px 0;
-      }
-      .detail {
-        gap: 20px;
+      .detailActions button {
+        padding: 10px 7px;
+        font-size: 14px;
+        gap: 6px;
       }
       .related {
-        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      .frameBar {
+        padding: 0 14px 15px;
+      }
+      .studio #pick {
+        padding: 12px 14px;
+      }
+      .studio h1 {
+        font-size: 38px;
+      }
+      .related {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 800px) {
+      body:has(.studio) header {
+        padding: 13px 0;
+      }
+      .trail {
+        margin: 10px 0 14px;
+        font-size: 13px;
+        gap: 7px;
+      }
+      .studio {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 18px;
+      }
+      .showcase {
+        border-radius: 22px;
+      }
+      .showcase .fit {
+        height: clamp(212px, 62vw, 350px);
+      }
+      .showcase .fit > * {
+        width: min(94cqh, 74cqw);
+      }
+      .showcase .fit .portrait {
+        width: min(75.2cqh, 59.2cqw);
+      }
+      .studio .summary {
+        padding: 0;
+      }
+      .studio h1 {
+        font-size: clamp(30px, 7vw, 39px);
+        margin: 0 0 12px;
+        padding-right: 30px;
+        line-height: 1.1;
+      }
+      #love {
+        width: 44px;
+        height: 44px;
+      }
+      .studioLabel {
+        font-size: 11px;
+      }
+      .detailTools {
+        height: 30px;
+      }
+      .detailTools #love {
+        transform: translateY(9px);
+      }
+      .package {
+        margin: 17px 0;
+        padding: 11px 0;
+      }
+      .package span.iconTile {
+        width: 40px;
+        height: 40px;
+      }
+      .package strong {
+        font-size: 15px;
+      }
+      .detailActions {
+        grid-template-columns: 1.26fr 1fr;
+      }
+      .detailActions button {
+        min-height: 50px;
+      }
+      .stageNav {
+        top: 12px;
+        right: 12px;
+      }
+      .stageNav button {
+        width: 38px;
+        height: 38px;
+      }
+      .studio a.shopLink {
+        margin: 14px auto 0;
+        font-size: 13px;
+      }
+      .relHead {
+        margin: 28px 0 12px;
+      }
+      .related {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 17px 11px;
+      }
+      .related strong,
+      .related small {
+        font-size: 14px;
+      }
+    }
+    @media (max-width: 475px) {
+      .themes {
+        padding: 3px 4px;
+        gap: 0;
+      }
+      .themes button {
+        width: 27px;
+        height: 31px;
+      }
+      .themes button:before {
+        width: 16px;
+        height: 16px;
+      }
+      .studio #pick {
+        padding: 11px 12px;
+        font-size: 13px;
+        gap: 6px;
+      }
+      .studio #pick svg {
+        width: 17px;
+      }
+      .frameBar {
+        padding: 0 12px 12px;
+      }
+      .relHead h2 {
+        font-size: 21px;
+      }
+      .relHead button {
+        font-size: 13px;
+        gap: 3px;
+      }
+      .priceLine {
+        gap: 9px;
+      }
+      .availability {
+        font-size: 12px;
+        padding: 6px 10px;
+      }
+    }
+    @media (max-width: 380px) {
+      .frameBar {
+        flex-wrap: wrap;
+      }
+      .studio #pick {
+        padding: 10px;
+        font-size: 12px;
+      }
+      .detailActions button {
+        font-size: 13px;
+      }
+      .relHead button svg {
+        display: none;
+      }
+      .studio h1 {
+        padding-right: 42px;
+      }
+      .related {
+        gap: 14px 9px;
       }
     }
 
@@ -721,9 +1323,11 @@
   </style>
   <header></header>
   <dialog id="drawer" aria-label="Menu"></dialog>
+  <dialog id="zoomView"></dialog>
   <main tabindex="-1"></main>
   <footer></footer>
   <script>
+    /*DETAIL_ENTRY*/
     const products = CATALOG_DATA;
     const words = [
       ["Giỏ", "Cart", "Корзина"],
@@ -978,7 +1582,7 @@
 
     const bySlug = new Map(products.map((x) => [x.slug, x]));
     const frame = (x) =>
-      `<div class="fit">${avatar ? '<img class="portrait" alt="" src="' + avatar + '">' : '<span class="portrait">P✦</span>'}<img class="overlay" src="${esc(x.imageUrl)}" alt="${esc(x.name)}"></div>`;
+      `<div class="fit">${avatar ? '<img class="portrait" alt="" src="' + avatar + '">' : '<span class="portrait mascot"></span>'}<img class="overlay" src="${esc(x.imageUrl)}" alt="${esc(x.name)}"></div>`;
     const photoControls = () =>
       `<div class="fitrow"><input hidden type="file" id="photo" accept="image/png,image/jpeg,image/webp"><button id="pick">${avatar ? t(35) : t(30)}</button>${avatar ? '<button id="clear">' + t(34) + "</button>" : ""}</div><small id="msg" role="status">${t(31)}</small>`;
     function attachPhoto() {
@@ -1094,6 +1698,122 @@
           }),
       );
     }
+    const studioCopy = {
+      kind: ["Khung avatar", "Avatar decoration", "Рамка аватара"],
+      type: ["Hình thức", "Format", "Формат"],
+      gift: ["Quà tặng Discord", "Discord gift", "Подарок Discord"],
+      expand: ["Phóng to", "Enlarge", "Увеличить"],
+      close: ["Đóng", "Close", "Закрыть"],
+      themes: ["Nền xem thử", "Preview background", "Фон предпросмотра"],
+      all: ["Xem tất cả", "View all", "Смотреть все"],
+      theme0: ["Tím", "Violet", "Фиолетовый"],
+      theme1: ["Ngọc lam", "Teal", "Бирюзовый"],
+      theme2: ["Hồng", "Rose", "Розовый"],
+      theme3: ["Than", "Charcoal", "Графитовый"],
+      shortCompare: ["So sánh", "Compare", "Сравнить"],
+      add: ["Thêm vào giỏ thử", "Add to test cart", "В тестовую корзину"],
+      added: ["Xem giỏ thử", "View test cart", "Открыть корзину"],
+    };
+    const copy = (k) => studioCopy[k][lang];
+    const shapes = {
+      heart: "M12 21l-8.2-8C-1 8 4 1.5 9 4.3L12 6.4l3-2.1C20 1.5 25 8 20.2 13Z",
+      arrow: "M4 12h16m-7-7 7 7-7 7",
+      back: "M20 12H4m7-7-7 7 7 7",
+      next: "m9 6 6 6-6 6",
+      gift: "M4 10v11h16V10M2 7h20v4H2zM12 7v14M12 7C11 1 5 0 5 4c0 3 3 3 7 3Zm0 0c1-6 7-7 7-3 0 3-3 3-7 3Z",
+      bag: "M4 7h16l1 14H3L4 7Zm4 3V6a4 4 0 0 1 8 0v4",
+      compare: "M4 7h16l-4-4M20 17H4l4 4",
+      external: "M7 17 18 6M7 6h11v11",
+      expand: "M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5",
+      close: "m6 6 12 12M6 18 18 6",
+      photo:
+        "M14 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-8M2 17l5-5 4 4 3-3 5 5M16 5h7M19.5 1.5v7M8 8.7a1 1 0 1 0 0 .1",
+      sparkle:
+        "M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 1v7m-3.5-3.5h7",
+    };
+    const icon = (name, cls = "") =>
+      `<svg class="${cls}" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${shapes[name]}"/></svg>`;
+    const orbit = `<svg class="orbit" aria-hidden="true" viewBox="0 0 600 500" preserveAspectRatio="xMidYMid slice">
+<g stroke="currentColor" fill="none" opacity=".2"><circle cx="300" cy="218" r="216"/><circle cx="300" cy="218" r="251" stroke-dasharray="2 7"/><ellipse cx="300" cy="218" rx="354" ry="139" transform="rotate(-29 300 218)"/><ellipse cx="300" cy="218" rx="373" ry="164" transform="rotate(-29 300 218)" opacity=".45"/></g>
+<g fill="currentColor">${Array.from({ length: 82 }, (_, i) => `<circle cx="${(i * 149.7) % 600}" cy="${(i * i * 37.3 + 89) % 500}" r="${i % 5 === 0 ? 1.6 : 0.85}" opacity="${0.21 + (i % 5) / 8}"/>`).join("")}</g>
+<g fill="#fff">${[
+      [85, 112, 1.25],
+      [117, 87, 0.42],
+      [507, 288, 1.05],
+      [539, 310, 0.4],
+      [71, 342, 0.65],
+      [457, 58, 0.57],
+      [421, 422, 0.75],
+      [168, 388, 0.42],
+    ]
+      .map(
+        ([x, y, z]) =>
+          `<path transform="translate(${x} ${y}) scale(${z})" d="M0-15Q1-1 10 0Q1 1 0 15Q-1 1-10 0Q-1-1 0-15Z"/>`,
+      )
+      .join("")}</g></svg>`;
+    let tone = 0;
+    function showStudio(main, x) {
+      const id = x.slug;
+      const themeButtons = ["#a88bff", "#57dac6", "#f7a1b5", "#494953"]
+        .map(
+          (color, n) =>
+            `<button data-tone-id="${n}" aria-label="${copy("theme" + n)}" aria-pressed="${n === tone}" style="--tone:${color}"></button>`,
+        )
+        .join("");
+      const related = products
+        .filter((y) => y.slug !== id && y.collectionName === x.collectionName)
+        .slice(0, 6);
+      const thumb = (y) =>
+        `<div class="media">${avatar ? '<img class="thumb" alt="" loading="lazy" src="' + avatar + '">' : '<span class="mascot"></span>'}<img loading="lazy" src="${esc(y.imageUrl)}" alt=""></div>`;
+      main.innerHTML = `
+ <nav class="trail"><a href="#catalog">${icon("back")}${t(5)}</a>${icon("next", "sep")}<button id="same">${esc(x.collectionName)}</button></nav>
+ <section class="studio">
+ <div class="showcase" data-tone="${tone}">
+ ${orbit}
+ <div class="stageNav"><button id="zoom" aria-label="${copy("expand")}" aria-haspopup="dialog" title="${copy("expand")}">${icon("expand")}</button></div>
+ ${frame(x)}
+ <div class="frameBar">
+ <div class="themes" role="group" aria-label="${copy("themes")}">${themeButtons}</div>
+ <div class="fitrow">
+ <input hidden type="file" id="photo" accept="image/png,image/jpeg,image/webp">
+ <button id="pick" title="${t(31)}" aria-describedby="localNote">${icon("photo")}${avatar ? t(35) : t(30)}</button>
+ ${avatar ? '<button id="clear" aria-label="' + t(34) + '">' + icon("close") + "</button>" : ""}
+ </div></div><span hidden id="localNote">${t(31)}</span><small id="msg" role="status"></small></div>
+ <div class="summary">
+ <div class="detailTools"><span class="studioLabel">${icon("sparkle")}${copy("kind")}</span>
+ <button id="love" aria-label="${t(11)}" title="${t(11)}" aria-pressed="${saved.has(id)}">${icon("heart")}</button></div>
+ <h1>${esc(x.name)}</h1>
+ <div class="priceLine"><h2>${money(price(x))}</h2><span class="availability">${t(12)}</span></div>
+ <div class="package"><span class="iconTile">${icon("gift")}</span><div><small>${copy("type")}</small><strong>${v(x).name === "Gift" ? copy("gift") : esc(v(x).name)}</strong></div><span class="qty">× 1</span></div>
+ <div class="detailActions"><button id="add">${icon("bag")}${copy(cart.has(id) ? "added" : "add")}</button><button id="match">${icon("compare")}${copy("shortCompare")}</button></div>
+ <a class="shopLink" href="https://punistore.com/product/${id}">${t(20)}${icon("external")}</a>
+ </div>
+ </section>
+ ${related.length ? `<div class="relHead"><h2>${t(33)}</h2><button id="allFrames">${copy("all")}${icon("arrow")}</button></div><div class="related" style="--cols:${Math.max(4, related.length)}">${related.map((y) => `<a href="#${y.slug}">${thumb(y)}<strong>${esc(y.name)}</strong><small>${money(price(y))}</small></a>`).join("")}</div>` : ""}`;
+      $(".themes").onclick = (e) => {
+        const button = e.target.closest("[data-tone-id]");
+        if (!button) return;
+        tone = Number(button.dataset.toneId);
+        $(".showcase").dataset.tone = String(tone);
+        $(".themes")
+          .querySelectorAll("button")
+          .forEach((b) => b.setAttribute("aria-pressed", String(button === b)));
+      };
+      $("#zoom").onclick = () => {
+        const d = $("#zoomView");
+        d.setAttribute("aria-label", x.name);
+        d.innerHTML = `<div class="showcase" data-tone="${tone}">${orbit}${frame(x)}<button aria-label="${copy("close")}" autofocus>${icon("close")}</button></div>`;
+        d.onclick = (e) => {
+          if (e.target === d || e.target.closest("button")) d.close();
+        };
+        d.onclose = () => {
+          d.innerHTML = "";
+        };
+        d.showModal();
+      };
+      if ($("#allFrames")) $("#allFrames").onclick = () => $("#same").click();
+    }
+
     function render() {
       if (!valid(fx)) cur = "USD";
       document.documentElement.lang = langs[lang];
@@ -1224,33 +1944,7 @@
             : t(18));
       } else if (x) {
         recent = [id, ...recent.filter((k) => k !== id)].slice(0, 6);
-        main.innerHTML =
-          back() +
-          `<section class="detail"><div>${frame(x)}${photoControls()}</div><div><button id="same">${esc(x.collectionName)} ↗</button><h1>${esc(x.name)}</h1><h2>${money(price(x))}</h2><p>${esc(v(x).name)} × 1 · ${t(12)}</p><button class="dark" id="add">${cart.has(id) ? t(23) : t(13)}</button> <button id="love" aria-pressed="${saved.has(id)}">${saved.has(id) ? "♥" : "♡"} ${t(11)}</button><p><button id="match" class="goCompare">⇄ ${t(37)}</button></p><p><a href="https://punistore.com/product/${id}">${t(20)} ↗</a></p></div></section>`;
-        const related = products
-          .filter((y) => y.slug !== id && y.collectionName === x.collectionName)
-          .slice(0, 6);
-        if (related.length)
-          main.insertAdjacentHTML(
-            "beforeend",
-            "<h2>" +
-              t(33) +
-              '</h2><div class="related">' +
-              related
-                .map(
-                  (y) =>
-                    '<a href="#' +
-                    y.slug +
-                    '">' +
-                    media(y) +
-                    esc(y.name) +
-                    "<small>" +
-                    money(price(y)) +
-                    "</small></a>",
-                )
-                .join("") +
-              "</div>",
-          );
+        showStudio(main, x);
         attachPhoto();
         $("#match").onclick = () => openCompare(id);
         $("#same").onclick = () => {
@@ -1404,6 +2098,7 @@
       true,
     );
     window.onhashchange = () => {
+      if ($("#zoomView").open) $("#zoomView").close();
       ticket++;
       render();
       $("main").focus();
