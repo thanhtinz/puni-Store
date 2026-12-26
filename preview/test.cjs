@@ -25,6 +25,25 @@ const { chromium } = require("playwright"),
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       );
+    assert.equal(await p.locator("article").count(), 24);
+    const first = await p.locator("article a").first().getAttribute("href");
+    await p.click("#next");
+    assert.notEqual(
+      await p.locator("article a").first().getAttribute("href"),
+      first,
+    );
+    await p.selectOption("#col", "1");
+    assert.equal(await p.locator("#prev:enabled").count(), 0);
+    await p.fill("input", "unknown-123456");
+    await p.click("#reset");
+    assert.equal(await p.locator("article").count(), 24);
+    await p.selectOption("#sort", "2");
+    await p.click("article a");
+    await p.waitForSelector("#add");
+    await p.click("main a");
+    await p.waitForSelector(".recent a");
+    await p.reload();
+    await p.waitForSelector(".recent a");
     for (let i = 0; i < 3; i++) {
       await p.click("summary");
       await p.selectOption("#lang", String(i));

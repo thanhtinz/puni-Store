@@ -13,7 +13,7 @@ for (const x of data)
     throw Error("unexpected fixture");
 const html = fs
   .readFileSync("index.html", "utf8")
-  .replace("/*CATALOG*/[]", () =>
+  .replace("CATALOG_DATA", () =>
     JSON.stringify(data).replaceAll("<", "\\u003c"),
   );
 new Function(html.split("<script>")[1].split("</script>")[0]);
