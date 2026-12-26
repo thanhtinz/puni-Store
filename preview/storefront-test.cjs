@@ -14,6 +14,8 @@ assert.equal(data.find((x) => x.slug === "server-boost").from, 60);
 for (const patch of [
   { slug: "../invalid" },
   { from: -1 },
+  { section: "manual-delivery" },
+  { delivery: "unknown" },
   { variants: [{ id: 6, name: "test", sellable: true }] },
 ]) {
   assert.throws(() => validateServices([{ ...data[0], ...patch }]));
@@ -64,7 +66,25 @@ for (const patch of [
             );
         }
         const links = [...document.querySelectorAll("main .shopLinks a")];
+        if (
+          document.querySelector(
+            'a[href*="manual-delivery"],[data-section="manual-delivery"]',
+          )
+        )
+          return "delivery in navigation";
+        if (
+          links.length &&
+          (links.length !== 5 ||
+            new Set(links.map((a) => a.getBoundingClientRect().top)).size !== 1)
+        )
+          return "category row";
         for (const a of links) {
+          const label = a.lastElementChild;
+          if (
+            label.getBoundingClientRect().height >
+            parseFloat(getComputedStyle(label).lineHeight) + 1
+          )
+            return "wrapped " + label.innerText;
           const r = a.getBoundingClientRect();
           if (r.width < 44 || r.height < 44) return "small touch target";
           if (r.left < 0 || r.right > innerWidth + 1) return "clipped category";
@@ -110,7 +130,6 @@ for (const patch of [
       "decor",
       "members",
       "engagement",
-      "manual-delivery",
     ]);
     for (const lang of [1, 2, 0]) {
       await pref("#lang", lang);
@@ -119,10 +138,22 @@ for (const patch of [
       ])
         await view(w);
       await p.tap("#burger");
+      assert.deepEqual(
+        await p
+          .locator("#drawer .shopLinks a")
+          .evaluateAll((links) => links.map((a) => a.dataset.section)),
+        tiles,
+      );
       for (const w of [320, 390, 1366]) await view(w);
+      if (lang !== 2)
+        assert.equal(
+          (await p.innerText('#drawer [data-section="boost"]')).trim(),
+          "Server Boost",
+        );
       await p.tap("#closeNav");
     }
     await photo("home", 1366);
+    await photo("home", 320);
     await photo("home");
     assert.equal(await p.locator(".storeHero .serviceBrand.loaded").count(), 2);
     assert.equal(
@@ -183,24 +214,21 @@ for (const patch of [
       assert(price.includes(code));
       assert.equal(+price.replace(/\D/g, ""), amount);
     }
-    for (const section of [
-      "nitro",
-      "members",
-      "engagement",
-      "manual-delivery",
-      "boost",
-    ]) {
+    for (const section of ["nitro", "members", "engagement", "boost"]) {
       await open(section);
       const rows = data.filter((x) => x.section === section);
       assert.equal(await p.locator(".storeCard").count(), rows.length);
-      if (!rows.length) assert(await p.isVisible(".storeEmpty"));
+      assert(rows.length > 0);
       for (const w of [320, 390, 768, 1366]) await view(w);
-      if (["members", "engagement", "manual-delivery"].includes(section))
-        await photo(section);
+      if (["members", "engagement"].includes(section)) await photo(section);
       for (const row of rows) {
         await p.click('main a[href="#' + row.slug + '"]');
         await p.waitForSelector(".servicePage");
         assert.equal(await p.innerText(".serviceBody h1"), row.name);
+        assert.match(
+          await p.innerText(".deliveryNote"),
+          row.delivery === "automatic" ? /tự động/ : /theo dõi/,
+        );
         assert.equal(
           await p.locator(".servicePage li").count(),
           row.variants.length,
@@ -238,7 +266,7 @@ for (const patch of [
     assert(await p.isVisible("main [data-section=boost] svg"));
     assert.deepEqual(errors, []);
     console.log(
-      "PASS 6 sections, 12 services, 14 packages, product links, currencies, languages, search, shared favorites, recent, fallback art",
+      "PASS 5 sections, 12 services, 14 packages, product links, currencies, languages, search, shared favorites, recent, fallback art",
     );
   } finally {
     await browser.close();

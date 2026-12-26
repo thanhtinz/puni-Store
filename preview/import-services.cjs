@@ -2,7 +2,7 @@
 const fs = require("node:fs"),
   path = require("node:path"),
   assert = require("node:assert/strict");
-const sections = ["boost", "nitro", "members", "engagement", "manual-delivery"];
+const sections = ["boost", "nitro", "members", "engagement"];
 function validateServices(rows) {
   const slugs = new Set(),
     ids = new Set();
@@ -17,6 +17,7 @@ function validateServices(rows) {
     assert(
       row.from === null || (Number.isSafeInteger(row.from) && row.from > 0),
     );
+    assert(["automatic", "assisted"].includes(row.delivery));
     assert(Array.isArray(row.variants) && row.variants.length);
     for (const v of row.variants) {
       assert(
@@ -96,7 +97,13 @@ if (require.main === module) {
         ? { min: +qty[1], max: +qty[2], step: +qty[3] }
         : null;
       assert(quantity || section === "nitro");
-      rows.push({ slug, section, name, from, quantity, variants });
+      const automatic = detail.includes(
+        "Delivery starts automatically as soon as your payment is confirmed.",
+      );
+      const assisted = detail.includes("Delivered by our team after payment");
+      assert(automatic !== assisted, "Check delivery information for " + slug);
+      const delivery = automatic ? "automatic" : "assisted";
+      rows.push({ slug, section, name, from, quantity, variants, delivery });
     }
   }
   validateServices(rows);
@@ -110,6 +117,6 @@ if (require.main === module) {
     rows.length,
     "products,",
     rows.flatMap((r) => r.variants).length,
-    "variants, manual catalog checked.",
+    "variants, delivery information checked.",
   );
 }

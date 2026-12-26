@@ -20,7 +20,8 @@
         "name": "3 months",
         "sellable": false
       }
-    ]
+    ],
+    "delivery": "automatic"
   },
   {
     "slug": "discord-nitro",
@@ -39,7 +40,8 @@
         "name": "Nitro 12 months",
         "sellable": false
       }
-    ]
+    ],
+    "delivery": "assisted"
   },
   {
     "slug": "real-members",
@@ -57,7 +59,8 @@
         "name": "Real members",
         "sellable": false
       }
-    ]
+    ],
+    "delivery": "automatic"
   },
   {
     "slug": "online-members",
@@ -75,7 +78,8 @@
         "name": "Online members",
         "sellable": false
       }
-    ]
+    ],
+    "delivery": "automatic"
   },
   {
     "slug": "offline-members",
@@ -93,7 +97,8 @@
         "name": "Offline members",
         "sellable": false
       }
-    ]
+    ],
+    "delivery": "automatic"
   },
   {
     "slug": "vc-members",
@@ -111,7 +116,8 @@
         "name": "Voice channel",
         "sellable": false
       }
-    ]
+    ],
+    "delivery": "assisted"
   },
   {
     "slug": "auto-chat",
@@ -129,7 +135,8 @@
         "name": "Auto chat",
         "sellable": false
       }
-    ]
+    ],
+    "delivery": "assisted"
   },
   {
     "slug": "reactions",
@@ -147,7 +154,8 @@
         "name": "Reactions",
         "sellable": false
       }
-    ]
+    ],
+    "delivery": "assisted"
   },
   {
     "slug": "button-clicks",
@@ -165,7 +173,8 @@
         "name": "Button clicks",
         "sellable": false
       }
-    ]
+    ],
+    "delivery": "assisted"
   },
   {
     "slug": "poll-votes",
@@ -183,7 +192,8 @@
         "name": "Poll votes",
         "sellable": false
       }
-    ]
+    ],
+    "delivery": "assisted"
   },
   {
     "slug": "event-interested",
@@ -201,7 +211,8 @@
         "name": "Event interested",
         "sellable": false
       }
-    ]
+    ],
+    "delivery": "assisted"
   },
   {
     "slug": "vouch",
@@ -219,6 +230,7 @@
         "name": "Vouches",
         "sellable": false
       }
-    ]
+    ],
+    "delivery": "assisted"
   }
 ]

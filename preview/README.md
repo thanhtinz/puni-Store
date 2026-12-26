@@ -45,11 +45,11 @@ Dùng `node import-media.cjs <thư-mục-bản-chụp>` để đối chiếu cá
 
 Chạy `node build.cjs` để tạo bản xem trước. Mở Puni.html để bắt đầu từ trang chủ, Puni-products.html để vào Tất cả sản phẩm hoặc Puni-catalog.html để vào danh sách decor. Dùng cùng một tệp để giữ giỏ và danh sách đã lưu trong phiên thử.
 
-Trang chủ và menu có Server Boost, Nitro, Decor, Thành viên, Tương tác và Giao thủ công. Flash Sale và Mã giảm giá mở trang Puni thật. Tìm kiếm toàn cửa hàng theo tên, nhóm, gói hoặc bộ sưu tập, có thể nhập tiếng Việt không dấu. Yêu thích và Đã xem gần đây dùng chung cho cả dịch vụ và decor. Giỏ thử chỉ nhận decor. Không đưa dịch vụ hết hàng vào giỏ.
+Trang chủ và menu có Server Boost, Nitro, Decor, Thành viên và Tương tác. Thông tin nhận hàng chỉ hiển thị trong chi tiết dịch vụ. Flash Sale và Mã giảm giá mở trang Puni thật. Tìm kiếm toàn cửa hàng theo tên, nhóm, gói hoặc bộ sưu tập, có thể nhập tiếng Việt không dấu. Yêu thích và Đã xem gần đây dùng chung cho cả dịch vụ và decor. Giỏ thử chỉ nhận decor. Không đưa dịch vụ hết hàng vào giỏ.
 
-Dữ liệu dịch vụ lấy từ bản chụp công khai của /products và các trang từng nhóm, sau đó đối chiếu từng đường dẫn /product với mã gói đã chọn. Ở thời điểm kiểm tra, 14 gói đều hết hàng, giá khởi điểm của Server Boost là 0,60 USD. 11 sản phẩm khác yêu cầu liên hệ. Mục giao thủ công trống. Đây là dữ liệu tĩnh, không dùng để báo giá hay xác nhận tồn kho khi thanh toán.
+Dữ liệu dịch vụ lấy từ bản chụp công khai của /products và các trang từng nhóm, sau đó đối chiếu từng đường dẫn /product với mã gói đã chọn. Ở thời điểm kiểm tra, 14 gói đều hết hàng, giá khởi điểm của Server Boost là 0,60 USD. 11 sản phẩm khác yêu cầu liên hệ. Đây là dữ liệu tĩnh, không dùng để báo giá hay xác nhận tồn kho khi thanh toán.
 
-Chạy `node import-services.cjs <thư-mục-HTML>` với các tệp products.html, boost.html, nitro.html, members.html, engagement.html, manual-delivery.html và từng tệp theo slug sản phẩm. Chỉ thêm `--write` khi đã kiểm tra nguồn. Công cụ dừng nếu gặp gói đã mở bán. Chạy `node storefront-test.cjs Puni.html` để kiểm tra điều hướng, tìm kiếm, 14 gói, 3 ngôn ngữ, tiền hiển thị và trạng thái khi không tải được ảnh.
+Chạy `node import-services.cjs <thư-mục-HTML>` với các tệp products.html, boost.html, nitro.html, members.html, engagement.html và từng tệp theo slug sản phẩm. Chỉ thêm `--write` khi đã kiểm tra nguồn. Công cụ dừng nếu gặp gói đã mở bán. Chạy `node storefront-test.cjs Puni.html` để kiểm tra điều hướng, tìm kiếm, 14 gói, 3 ngôn ngữ, tiền hiển thị và trạng thái khi không tải được ảnh.
 
 Trong mục Decor, chọn chấm dưới ảnh để chuyển giữa ba mẫu. Nhấn vào ảnh để thử mẫu đang xem. Chọn Xem tất cả ở mục Bộ sưu tập để tìm bộ theo tên. Mục Gợi ý đưa một số khung được chọn thủ công lên đầu, không dựa vào doanh số. Có thể đổi thứ tự theo tên hoặc giá. Bộ lọc giá tối đa lưu mốc theo cent USD để giữ nguyên tập kết quả khi đổi tiền hiển thị.
 

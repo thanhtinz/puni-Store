@@ -2,14 +2,7 @@
 // never a decor/cart item, even when the two feeds share numeric variant IDs.
 const services = SERVICE_DATA;
 const serviceBySlug = new Map(services.map((x) => [x.slug, x]));
-const storeSections = [
-  "boost",
-  "nitro",
-  "decor",
-  "members",
-  "engagement",
-  "manual-delivery",
-];
+const storeSections = ["boost", "nitro", "decor", "members", "engagement"];
 const storeText = {
   products: ["Sản phẩm", "Products", "Товары"],
   all: ["Tất cả sản phẩm", "All products", "Все товары"],
@@ -18,7 +11,6 @@ const storeText = {
   decor: ["Decor", "Decor", "Декор"],
   members: ["Thành viên", "Members", "Участники"],
   engagement: ["Tương tác", "Engagement", "Активность"],
-  "manual-delivery": ["Giao thủ công", "Manual delivery", "Вручную"],
   deals: ["Ưu đãi", "Deals", "Акции"],
   coupons: ["Mã giảm giá", "Coupons", "Промокоды"],
   services: ["Dịch vụ Discord", "Discord services", "Услуги Discord"],
@@ -45,15 +37,15 @@ const storeText = {
   step: ["theo bội số của", "in steps of", "шаг"],
   more: ["Xem thêm", "Show more", "Показать ещё"],
   related: ["Dịch vụ khác", "More services", "Другие услуги"],
-  manualEmpty: [
-    "Chưa có sản phẩm giao thủ công",
-    "No manual delivery items yet",
-    "Пока нет товаров с ручной выдачей",
+  automatic: [
+    "Đơn được xử lý tự động sau khi thanh toán được xác nhận.",
+    "Delivery starts automatically once payment is confirmed.",
+    "Доставка начнётся автоматически после подтверждения оплаты.",
   ],
-  manualNote: [
-    "Mã, tài khoản và sản phẩm tùy chỉnh sẽ xuất hiện ở đây khi có hàng.",
-    "Codes, accounts and custom items will appear here when available.",
-    "Здесь появятся коды, аккаунты и индивидуальные товары.",
+  assisted: [
+    "Sau khi thanh toán, bạn có thể theo dõi tiến độ xử lý của Puni trong đơn hàng.",
+    "After payment, follow our team’s progress on your order page.",
+    "После оплаты следите за выполнением заказа на его странице.",
   ],
   result: ["Kết quả tìm kiếm", "Search results", "Результаты поиска"],
   preview: [
@@ -135,7 +127,6 @@ const sectionIcon = {
   members: "crowd",
   decor: "ring",
   engagement: "chat",
-  "manual-delivery": "parcel",
 };
 const storeGlyphs = {
   gem: "M3 9l5-6h8l5 6-9 12-9-12Zm0 0h18M8 3l4 18 4-18",
@@ -143,7 +134,6 @@ const storeGlyphs = {
   crowd:
     "M16 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM16 3a4 4 0 0 1 0 8m2 4a5 5 0 0 1 4 5v1",
   chat: "M3 11a9 8 0 1 1 5 7.2L3 21l1-6a8 8 0 0 1-1-4ZM8 11h.1m4 0h.1m4 0h.1",
-  parcel: "m12 2 9 5v10l-9 5-9-5V7Zm0 20V12l9-5M3 7l9 5m-4.5-7.5 9 5",
   voice: "M3 13v-2m4 6V7m5 14V3m5 13V8m4 5v-2",
   pointer: "m5 3 16 9-6 2 4 6-3 2-4-7-4 4Z",
   poll: "M4 20V9h3v11Zm7 0V4h3v16Zm7 0v-7h3v7Z",
@@ -182,7 +172,7 @@ function storeHero() {
  <div class="heroScene" aria-hidden="true">${orbit}<div class="shopOrbit"><i class="mascot heroPortrait"></i>${shopSymbol("nitro")}${shopSymbol("boost")}<i class="shopStar">✦</i><i class="shopStar">✦</i></div></div></section>`;
 }
 function departmentLinks(active = "") {
-  return `<nav class="shopLinks" aria-label="${shopText("categories")}">${storeSections.map((key) => `<a href="#${key}" data-section="${key}" ${active === key ? 'aria-current="page"' : ""}>${shopSymbol(key)}<span>${shopText(key)}</span></a>`).join("")}</nav>`;
+  return `<nav class="shopLinks" aria-label="${shopText("categories")}">${storeSections.map((key) => `<a href="#${key}" data-section="${key}" aria-label="${shopText(key)}" ${active === key ? 'aria-current="page"' : ""}>${shopSymbol(key)}<span>${key === "boost" && lang !== 2 ? '<span class="serverPrefix">Server</span> Boost' : shopText(key)}</span></a>`).join("")}</nav>`;
 }
 function shopMenu() {
   return `<aside class="menuShop"><h3>${shopText("categories")}</h3>${departmentLinks()}${dealLinks()}</aside>`;
@@ -281,9 +271,6 @@ function storeResults(route) {
       storeRows(highlights);
     bindStrip();
     $(".seeGroups").onclick = openGroups;
-  } else if (route === "manual-delivery") {
-    box.innerHTML = `<div class="storeEmpty">${shopSymbol(route)}<h2>${shopText("manualEmpty")}</h2><p>${shopText("manualNote")}</p>
-   <a href="https://punistore.com/manual-delivery">${t(20)} ${icon("external")}</a></div>`;
   } else {
     const entries = services.filter((x) => x.section === route);
     box.innerHTML = storeRows(entries);
@@ -372,6 +359,7 @@ function showService(main, x) {
  <h2>${servicePrice(x)}</h2>
  <h3>${shopText("packages")}</h3><ul>${variants}</ul>
  ${q ? `<p class="serviceRange">${shopText("amount")} · ${fmt(q.min)} – ${fmt(q.max)} · ${shopText("step")} ${fmt(q.step)}</p>` : ""}
+ <p class="deliveryNote">${icon("info")}<span>${shopText(x.delivery)}</span></p>
  <a class="serviceLink" href="https://punistore.com/product/${x.slug}?variant=${x.variants[0].id}">${t(20)} ${icon("external")}</a>
  <small>${shopText("preview")}</small></div></section>
  ${storeHeading(shopText("related"), "products")}${storeRows(suggestions.slice(0, 4))}</div>`;
