@@ -278,13 +278,13 @@ function storeCard(x, terms = [], selections = null) {
     ? money(pack.minTotalCents)
     : service
       ? servicePrice(x)
-      : money(price(x));
+      : decorPrice(x);
   return `<article class="storeCard"><a href="#${x.slug}${pack ? "?variant=" + pack.id : ""}">
  ${service ? serviceArt(x) : browseMedia(x)}
  <div class="storeCopy"><strong>${esc(x.name)}</strong><small>${esc(caption)}</small>
  <span class="listOrigin">${icon(service ? "layers" : "tiles")}${esc(service ? shopText(x.section) : x.collectionName)}</span>
  <div class="storeMeta"><b>${amount}</b>
- <span class="supply">${service ? apiStatus(stageKey(pack || x.variants[0])) : apiStatus(x.slug, t(12))}</span></div></div></a>${storeSave(x, pack)}${peek()}</article>`;
+ ${x.upcoming ? "" : `<span class="supply">${service ? apiStatus(stageKey(pack || x.variants[0])) : apiStatus(x.slug, t(12))}</span>`}</div></div></a>${storeSave(x, pack)}${peek()}</article>`;
 }
 function storeRows(rows, terms = [], selections = null) {
   return `<div class="storeRows">${rows.map((x) => storeCard(x, terms, selections)).join("")}</div>`;
@@ -442,7 +442,12 @@ function bindCartReturn(main) {
   const view = returnViews.get(id);
   if (!view) return;
   const link = main.querySelector(".bagTrail a");
-  const route = view.decor ? "#catalog" : view.route || "#";
+  const route =
+    view.route === "#new-decor"
+      ? view.route
+      : view.decor
+        ? "#catalog"
+        : view.route || "#";
   link.href = route;
   if (!view.decor) link.innerHTML = icon("back") + shopText("products");
   link.onclick = (e) => {
@@ -602,6 +607,19 @@ function storeResults(route) {
     box.innerHTML =
       storeHeading(shopText("services"), "products") +
       storeRows(featured) +
+      (newDecor.length
+        ? storeHeading(
+            releaseTitle(),
+            "new-decor",
+            copy("all") + " (" + newDecor.length + ")",
+          ) +
+          storeRows(
+            [...new Map(newDecor.map((x) => [x.decorType, x])).values()].slice(
+              0,
+              4,
+            ),
+          )
+        : "") +
       shelfGroups() +
       storeHeading(browse("title"), "decor") +
       storeRows(highlights);

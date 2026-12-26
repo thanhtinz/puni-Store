@@ -7,6 +7,11 @@ const types = Object.freeze({
   profile_frame: "FRAME",
   bundle: "BUNDLE",
 });
+const staticAvatars = new Set(
+  require("./decor-release.json").flatMap((group) =>
+    group.items.filter((x) => x.type === "AVATAR_DECORATION").map((x) => x.sku),
+  ),
+);
 const discord = "https://cdn.discordapp.com/";
 const hash = /^(?:assets\/content|media\/v1\/collectibles-shop)\/[0-9a-f]{64}$/;
 // Public Discord listing -> collectibles.item.assets.static_image_path.
@@ -54,6 +59,8 @@ function sourceMedia(row) {
     const prefix = "media/v1/collectibles-shop/";
     switch (type) {
       case "AVATAR_DECORATION":
+        if (staticAvatars.has(sku) && p === prefix + sku + "/static")
+          return true;
         return /^avatar-decoration-presets\/[a-zA-Z0-9_]+\.png\?size=240$/.test(
           p,
         );
@@ -67,6 +74,7 @@ function sourceMedia(row) {
           /\/\d{16,20}\/\d{16,20}\/static$/.test(p)
         );
       case "NAMEPLATE": {
+        if (staticAvatars.has(sku)) return false;
         const asset = verifiedNameplates.get(sku) ?? sku;
         if (p === prefix + asset + "/static") return true;
         if (
@@ -91,7 +99,93 @@ function sourceMedia(row) {
       : null;
   return [row.coverUrl, row.imageUrl, row.image_url, alt].find(valid) || null;
 }
-function catalog(feed, avatars) {
+// Public additions stay separate from the V2 snapshot. A later Puni listing
+// owns its SKU and price, including when its collection membership changes.
+function mergeRelease(feed, release = require("./decor-release.json")) {
+  const collections = feed.collections.map((c) => ({
+    ...c,
+    skus: [...c.skus],
+  }));
+  const extra = [...feed.extra];
+  const published = new Map(
+    feed.collections.flatMap((c) => c.skus.map((sku) => [sku, c.slug])),
+  );
+  const incoming = new Set();
+  for (const batch of release) {
+    let group = collections.find((x) => x.slug === batch.slug);
+    if (!group) {
+      assert(banner(batch.bannerUrl));
+      group = {
+        slug: batch.slug,
+        name: batch.name,
+        bannerUrl: batch.bannerUrl,
+        skus: [],
+      };
+      collections.push(group);
+    }
+    assert.equal(group.name, batch.name);
+    for (const item of batch.items) {
+      const { sku, name, type, imageUrl } = item;
+      const retail = "retail" in item ? item.retail : undefined;
+      const style = "style" in item ? item.style : undefined;
+      assert(
+        typeof sku === "string" &&
+          /^\d{16,20}$/.test(sku) &&
+          !incoming.has(sku),
+      );
+      incoming.add(sku);
+      if (published.has(sku)) continue;
+      assert(
+        typeof name === "string" &&
+          name.trim() &&
+          name.length <= 120 &&
+          !/[\p{C}<>]/u.test(name),
+      );
+      assert(
+        imageUrl.startsWith(discord) &&
+          sourceMedia({ decorSku: sku, decorType: type, imageUrl }) ===
+            imageUrl,
+      );
+      if (retail !== undefined)
+        assert(
+          Number.isSafeInteger(retail?.id) &&
+            retail.id > 0 &&
+            Number.isSafeInteger(retail.cents) &&
+            retail.cents > 0 &&
+            retail.cents <= 100000000,
+        );
+      if (style !== undefined)
+        assert(
+          typeof style === "string" &&
+            style.trim() &&
+            name.endsWith(" · " + style),
+        );
+      group.skus.push(sku);
+      extra.push({
+        slug: "decor-" + sku,
+        name,
+        decorType: type,
+        imageUrl,
+        latest: true,
+        ...(style ? { style, series: name.slice(0, -style.length - 3) } : {}),
+        upcoming: !retail,
+        variants: [
+          {
+            id: retail?.id ?? null,
+            name: "Gift",
+            sellPriceUsdCents: retail?.cents ?? null,
+            sellable: false,
+            stock: null,
+            enabled: !!retail,
+          },
+        ],
+      });
+    }
+  }
+  return { collections: collections.filter((x) => x.skus.length), extra };
+}
+function catalog(base, avatars, withRelease = true) {
+  const feed = withRelease ? mergeRelease(base) : base;
   const bySku = new Map(),
     seen = new Set(),
     names = new Set();
@@ -127,4 +221,4 @@ function catalog(feed, avatars) {
   assert.equal(seen.size, bySku.size);
   return data;
 }
-module.exports = { catalog, sourceMedia, banner, types };
+module.exports = { catalog, sourceMedia, banner, types, mergeRelease };

@@ -28,6 +28,7 @@ function display(x) {
     collection: { slug: x.collectionSlug, name: x.collectionName },
     image,
     priceUsdCents: cents(x),
+    ...(x.upcoming ? { upcoming: true } : {}),
   };
 }
 function list(params) {
@@ -142,6 +143,7 @@ function createDecorApi({
     if (!item) return send(404);
     if (!route[2])
       return raw === pathname ? send(200, display(item)) : send(400);
+    if (item.upcoming) return send(409);
     // This is the price the customer saw. Never use it to authorize an offer.
     const query = raw.slice(pathname.length);
     if (query && !/^\?priceUsdCents=[1-9]\d{0,8}$/.test(query))

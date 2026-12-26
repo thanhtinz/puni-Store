@@ -1,8 +1,10 @@
 const fs = require("node:fs"),
   path = require("node:path"),
   avatars = require("./catalog.json"),
-  feed = require("./decor-feed.json"),
-  data = require("./media-source.cjs").catalog(feed, avatars);
+  feed = require("./media-source.cjs").mergeRelease(
+    require("./decor-feed.json"),
+  ),
+  data = require("./media-source.cjs").catalog(feed, avatars, false);
 const services = require("./import-services.cjs").validateServices(
   require("./services.json"),
 );
@@ -27,14 +29,16 @@ for (const x of data) {
     typeof x.collectionName !== "string" ||
     x.variants.length !== 1 ||
     v.sellable !== false ||
-    !Number.isSafeInteger(v.id) ||
-    ids.has(v.id) ||
-    !Number.isSafeInteger(v.sellPriceUsdCents) ||
-    v.sellPriceUsdCents <= 0
+    (x.upcoming
+      ? v.id !== null || v.sellPriceUsdCents !== null || v.enabled !== false
+      : !Number.isSafeInteger(v.id) ||
+        ids.has(v.id) ||
+        !Number.isSafeInteger(v.sellPriceUsdCents) ||
+        v.sellPriceUsdCents <= 0)
   )
     throw Error("unexpected fixture: " + x.slug);
   slugs.add(x.slug);
-  ids.add(v.id);
+  if (!x.upcoming) ids.add(v.id);
 }
 // The same product artwork is served by Puni, without third-party URLs in the customer document.
 for (const x of data) {
@@ -151,6 +155,13 @@ for (const [src, dest] of [
       html.replace(
         "/*DETAIL_ENTRY*/",
         'if(!location.hash)history.replaceState(null,"","#server-boost?variant=1");',
+      ),
+    );
+    fs.writeFileSync(
+      path.join(path.dirname(output), "Puni-Decor-Moi.html"),
+      html.replace(
+        "/*DETAIL_ENTRY*/",
+        'if(!location.hash)history.replaceState(null,"","#new-decor");',
       ),
     );
     const sample = data.find((p) => p.name === "Frost Bloom") ?? data[0];

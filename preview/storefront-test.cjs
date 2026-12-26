@@ -182,7 +182,7 @@ for (const patch of [
     assert.equal(await p.locator(".storeCard").count(), 24);
     assert.equal(
       (await p.innerText(".storeBar h2")).replace(/\D/g, ""),
-      "1741",
+      "1759",
     );
     await photo("products", 1366);
     await photo("products");

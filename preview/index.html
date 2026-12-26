@@ -1489,7 +1489,7 @@
     const availableOffers = new Set(/*LAB_AVAILABLE*/ []);
     const fixturePrices = new Map(/*LAB_OVERRIDES*/ []);
     for (const row of products)
-      if (fixturePrices.has(row.slug))
+      if (!row.upcoming && fixturePrices.has(row.slug))
         row.variants[0].sellPriceUsdCents = fixturePrices.get(row.slug);
     const words = [
       ["Giỏ", "Cart", "Корзина"],
@@ -1745,6 +1745,9 @@
     const t = (i) => words[i][lang],
       v = (x) => x.variants[0],
       price = (x) => acceptedDecorPrices.get(x.slug) ?? v(x).sellPriceUsdCents;
+    const comingSoon = () => tr("Sắp ra mắt", "Coming soon", "Скоро");
+    const decorPrice = (x) => (x.upcoming ? comingSoon() : money(price(x)));
+    const releaseTitle = () => tr("Decor mới", "New Decor", "Новый декор");
     function valid(r) {
       let age = Date.now() - r?.time_last_update_unix * 1000;
       return (
@@ -1878,6 +1881,7 @@
     function renderCompare(main) {
       if (picks === null) openCompare();
       const chosen = picks.map((k) => bySlug.get(k));
+      const priced = chosen.every((x) => !x.upcoming);
       const already = chosen.every((x) => cart.has(x.slug));
       main.innerHTML =
         back() +
@@ -1891,11 +1895,11 @@
         chosen
           .map(
             (x) =>
-              `<section class="choice"><a href="#${x.slug}">${frame(x)}</a><div class="info"><small>${esc(x.collectionName)}</small><h3>${esc(x.name)}</h3><b>${money(price(x))}</b><small>${apiStatus(x.slug, t(12))}</small></div><div class="row"><a class="btn" href="#${x.slug}">${t(42)}</a><button class="drop" data-drop="${x.slug}" aria-label="${t(39)} · ${esc(x.name)}">×</button></div></section>`,
+              `<section class="choice"><a href="#${x.slug}">${frame(x)}</a><div class="info"><small>${esc(x.collectionName)}</small><h3>${esc(x.name)}</h3><b>${decorPrice(x)}</b><small>${x.upcoming ? "" : apiStatus(x.slug, t(12))}</small></div><div class="row"><a class="btn" href="#${x.slug}">${t(42)}</a><button class="drop" data-drop="${x.slug}" aria-label="${t(39)} · ${esc(x.name)}">×</button></div></section>`,
           )
           .join("") +
         "</div>" +
-        (chosen.length
+        (chosen.length && priced
           ? `<div class="compareCost"><span>${t(16)} · <b>${money(chosen.reduce((sum, x) => sum + price(x), 0))}</b></span><button id="addSelection">${icon("bag")}${already ? copy("added") : t(13)}</button></div>`
           : "") +
         '<p role="status">' +
@@ -1927,7 +1931,7 @@
           results
             .map(
               (x) =>
-                `<button data-pick="${x.slug}" aria-label="${t(43)} · ${esc(x.name)}"><img src="${esc(x.imageUrl)}" alt=""><span>${esc(x.name)}<small>${money(price(x))}</small></span><b aria-hidden="true">+</b></button>`,
+                `<button data-pick="${x.slug}" aria-label="${t(43)} · ${esc(x.name)}"><img src="${esc(x.imageUrl)}" alt=""><span>${esc(x.name)}<small>${decorPrice(x)}</small></span><b aria-hidden="true">+</b></button>`,
             )
             .join("") || t(18);
       };
@@ -2046,8 +2050,8 @@
           const title = (added ? copy("added") : t(13)) + " · " + esc(y.name);
           return `<div class="shelfItem">
               <a href="#${y.slug}">${!isAvatar(y) ? browseMedia(y) : `<div class="media">${portrait("thumb", '<span class="mascot"></span>')}<img loading="lazy" src="${esc(y.imageUrl)}" alt=""></div>`}
-              <strong>${esc(y.name)}</strong><small>${money(price(y))}</small><span class="shelfStock">${apiStatus(y.slug, t(12))}</span></a>
-              <button class="quickCart${added ? " inBag" : ""}" data-quick="${y.slug}" aria-label="${title}" title="${title}">${icon(added ? "tick" : "cart")}</button>
+              <strong>${esc(y.name)}</strong><small>${decorPrice(y)}</small><span class="shelfStock">${y.upcoming ? "" : apiStatus(y.slug, t(12))}</span></a>
+              <button ${y.upcoming ? "hidden" : ""} class="quickCart${added ? " inBag" : ""}" data-quick="${y.slug}" aria-label="${title}" title="${title}">${icon(added ? "tick" : "cart")}</button>
             </div>`;
         })
         .join("");
@@ -2057,6 +2061,7 @@
       main.querySelectorAll("[data-quick]").forEach((b) => {
         b.onclick = () => {
           const id = b.dataset.quick;
+          if (!canAdd(id)) return;
           if (cart.has(id)) {
             openBag(b.closest(".grid article")?.querySelector("a") || null);
             return;
@@ -2117,6 +2122,14 @@
         (y) =>
           y.collectionSlug === x.collectionSlug && y.decorType === x.decorType,
       );
+      const styles = x.style
+        ? collection.filter((y) => y.series === x.series && y.style)
+        : [];
+      const chooseStyle =
+        styles.length > 1
+          ? `<nav class="stylePicker" aria-label="${tr("Chọn kiểu", "Select style", "Вариант")}">
+       ${styles.map((y) => `<a href="#${y.slug}" ${x === y ? 'aria-current="true"' : ""}>${x === y ? icon("tick") : ""}${esc(y.style)}</a>`).join("")}</nav>`
+          : "";
       const related = collection.filter((y) => y.slug !== id).slice(0, 4);
       const position = collection.indexOf(x);
       const adjacent = (step) =>
@@ -2162,11 +2175,12 @@
      <div class="summary">
      <div class="detailTools"><span class="studioLabel">${icon("sparkle")}${kindLabel(x.decorType)}</span>
      <button id="love" aria-label="${t(11)}" title="${t(11)}" aria-pressed="${saved.has(id)}">${icon("heart")}</button></div>
-     <h1>${esc(x.name)}</h1>
-     <div class="priceLine"><h2>${money(price(x))}</h2>${cur !== "USD" ? `<small>${money(price(x), "USD")}</small>` : ""}${decorTag(x)}${discordFeed?.server ? `<button type="button" id="checkDecor">${tr("Kiểm tra hàng", "Check availability", "Проверить наличие")}</button>` : ""}</div>
+     <h1>${esc(x.series || x.name)}</h1>
+     ${chooseStyle}
+     <div class="priceLine"><h2>${decorPrice(x)}</h2>${!x.upcoming && cur !== "USD" ? `<small>${money(price(x), "USD")}</small>` : ""}${x.upcoming ? "" : decorTag(x)}${!x.upcoming && discordFeed?.server ? `<button type="button" id="checkDecor">${tr("Kiểm tra hàng", "Check availability", "Проверить наличие")}</button>` : ""}</div>
      <div class="package"><span class="iconTile">${giftArt}</span><div><small>${copy("type")}</small><strong>${variantLabel(x)}</strong></div><span class="qty">× 1</span></div>
-     <div class="detailActions"><button id="add">${icon("cart")}${cart.has(id) ? copy("added") : t(13)}</button>${isAvatar(x) ? `<button id="match">${icon("compare")}${copy("shortCompare")}</button>` : ""}</div>
-     <a class="shopLink" href="https://punistore.com/product/${id}">${t(20)}${icon("external")}</a>
+     <div class="detailActions">${x.upcoming ? watchButton(id) : `<button id="add">${icon("cart")}${cart.has(id) ? copy("added") : t(13)}</button>`}${isAvatar(x) ? `<button id="match">${icon("compare")}${copy("shortCompare")}</button>` : ""}</div>
+     ${x.upcoming ? `<p class="launchNote">${tr("Puni sẽ cập nhật giá khi mở bán.", "Prices will be posted at launch.", "Цена появится при запуске продаж.")}</p>` : `<a class="shopLink" href="https://punistore.com/product/${id}">${t(20)}${icon("external")}</a>`}
      </div>
      </section>
      ${related.length ? frameShelf(related, t(33), true) : ""}`;
@@ -2380,14 +2394,15 @@
           render();
           $("#love").focus();
         };
-        $("#add").onclick = () => {
-          cartEdit = null;
-          cart.add(id);
-          openBag();
-        };
+        if (!x.upcoming)
+          $("#add").onclick = () => {
+            cartEdit = null;
+            cart.add(id);
+            openBag();
+          };
       } else if (["cart", "review"].includes(id)) {
         showBag(main);
-      } else if (id === "catalog" || id === "decor") {
+      } else if (id === "catalog" || id === "decor" || id === "new-decor") {
         showBrowse(main, id === "decor");
       } else {
         showShop(
@@ -2416,7 +2431,9 @@
         openBag();
         return;
       }
-      const step = e.target.closest(".studio .stepFrame");
+      const step = e.target.closest(
+        ".studio .stepFrame,.studio .stylePicker a",
+      );
       if (
         plainClick &&
         step instanceof HTMLAnchorElement &&
@@ -2587,6 +2604,7 @@
       noteDetailOrigin();
       const target = serviceRoute(location.hash);
       const previousList = resumeListing();
+      if (!previousList && target === "new-decor") resetBrowse();
       if (
         !previousList &&
         (!target || target === "products" || storeSections.includes(target))
@@ -2628,7 +2646,7 @@
       if (standalone && Array.isArray(s.recent))
         recent = s.recent.filter((k) => lookupItem(k)).slice(0, 6);
       if (standalone && Array.isArray(s.cart))
-        cart = new Set(s.cart.filter((k) => lineItem(k)));
+        cart = new Set(s.cart.filter(canAdd));
       if (standalone && Array.isArray(s.unchecked))
         for (const id of s.unchecked) if (cart.has(id)) unchecked.add(id);
       if (standalone && Array.isArray(s.saved))

@@ -233,7 +233,9 @@ const targets = [320, 360, 390, 480, 640, 768, 801, 952, 1100, 1366];
     await photo("filters", 390);
     await p.click("#applyFilters");
     assert.equal(await p.innerText("#openFilters span"), "1");
-    const expected = data.filter((x) => price(x) <= 128).length;
+    const expected = data.filter(
+      (x) => price(x) !== null && price(x) <= 128,
+    ).length;
     await count(expected);
     await select("#cur", 3);
     await count(expected);

@@ -88,7 +88,7 @@ const collections = [...groups.values()].map(({ count, ...g }) => {
   return g;
 });
 const feed = { collections, extra };
-const data = catalog(feed, avatars);
+const data = catalog(feed, avatars,false);
 const dest = path.join(__dirname, "decor-feed.json");
 if (process.argv[3] === "--write") {
   const lines = (rows) => rows.map((x) => "  " + JSON.stringify(x)).join(",\n");

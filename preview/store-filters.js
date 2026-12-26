@@ -17,7 +17,7 @@ function filterStore(items, terms, filters) {
       return false;
     if (!filters.pricing) return true;
     const cents = storeCents(x, terms);
-    if (filters.pricing === "contact") return cents === null;
+    if (filters.pricing === "contact") return service && cents === null;
     return cents !== null && (!filters.cap || cents <= filters.cap);
   });
 }

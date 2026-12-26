@@ -11,6 +11,7 @@ const decor = require("./media-source.cjs").catalog(
 );
 const filtered = decor.filter(
   (x) =>
+    !x.upcoming &&
     x.decorType === "AVATAR_DECORATION" &&
     x.variants[0].sellPriceUsdCents <= 128,
 );
@@ -109,7 +110,7 @@ const filtered = decor.filter(
     await p.goto(entry, { waitUntil: "domcontentloaded" });
     await p.waitForSelector("#cur option:nth-child(4)", { state: "attached" });
     await tap(".storeHero .btn");
-    await count(1741);
+    await count(1759);
     await p.waitForSelector(".serviceArt .serviceBrand.loaded");
     await tap("#switchStoreView");
     await p.waitForSelector(".asList");
@@ -133,9 +134,9 @@ const filtered = decor.filter(
     await filter();
     await tap("#resetFilters");
     await choose("decor");
-    await count(1729, "#applyFilters span");
+    await count(1747, "#applyFilters span");
     await p.selectOption("#shopKind", "1");
-    await count(694, "#applyFilters span");
+    await count(700, "#applyFilters span");
     await choose("priced");
     await p.selectOption("#shopCap", "2");
     await count(filtered.length, "#applyFilters span");
@@ -167,7 +168,8 @@ const filtered = decor.filter(
     await fit(390);
     await tap('[data-drop-filter="scope"]');
     await count(
-      decor.filter((x) => x.variants[0].sellPriceUsdCents <= 128).length + 1,
+      decor.filter((x) => !x.upcoming && x.variants[0].sellPriceUsdCents <= 128)
+        .length + 1,
     );
     await p.fill("#storeSearch", "boost 3 thang");
     await count(0);

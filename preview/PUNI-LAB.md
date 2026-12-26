@@ -2,6 +2,12 @@
 
 Mở **Puni-Boost.html** để vào thẳng Server Boost hoặc **Puni.html** để đi từ trang chủ. Chọn kỳ hạn, gõ số chẵn từ 2 đến 200 hoặc dùng nút − và +. Dán link mời dạng discord.gg hoặc discord.com/invite, rồi bấm **Kiểm tra máy chủ**. Đối chiếu tên, ID, số lượng, kỳ hạn và tổng tiền trước khi xác nhận. Đổi thông tin sẽ yêu cầu kiểm tra lại. Khi mở tệp, có thể lưu bản nháp, xem giao diện và thử giỏ. Nút thanh toán thật luôn khóa.
 
+## Decor mới
+
+Mở **Puni-Decor-Moi.html** hoặc chọn **Mới** trong trang Decor. Bản thử bổ sung 18 mẫu từ bốn bộ sưu tập. Chọn bảng tên Pandoran Seas để đổi qua lại giữa Squid và Ilu. Có thể lưu các mẫu sắp ra mắt vào Yêu thích hoặc theo dõi trong bản thử. Chưa gửi thông báo thật.
+
+Hai gói Mando và Grogu đã có giá công khai của Puni, mỗi gói 5,27 USD và chưa mở bán khi đối chiếu. 16 mẫu còn lại hiển thị **Sắp ra mắt**. Các mẫu này chỉ cho xem trước và theo dõi, không được tính vào tổng hoặc đưa vào giỏ.
+
 ## Kết nối danh mục Decor trên Windows
 
 Trong gói đã giải nén, mở **Ket-noi-Decor.cmd** với Node.js 24 và Windows PowerShell. Khi chạy từ mã nguồn, dựng `Puni.html` bằng `node build.cjs` trước. Nhập khóa đại lý có quyền đọc trong ô ẩn, bấm **Kết nối**, đợi kết quả rồi bấm **Mở Decor**. Giữ cửa sổ kết nối mở khi thử. Bấm **Đóng** để tắt máy chủ cục bộ và kết thúc phiên. Lần sau cần nhập lại khóa.
@@ -81,7 +87,7 @@ Trong gói Puni-Lab đã giải nén, mở **Mo-Puni-Thu.cmd** trên Windows. Đ
 
 ## Phạm vi và dữ liệu
 
-Ảnh sản phẩm và tỷ giá cần kết nối Internet. Danh mục gồm 12 dịch vụ với 14 gói cùng 1.729 mã Decor, dựa trên bản chụp công khai của cửa hàng. Nhãn giá và trạng thái khi mở tệp phản ánh thời điểm chụp. Các biến thể Discord dùng nguồn API, không có chức năng nhập kho tay, tự đặt giá vốn hoặc đánh dấu giao hàng tùy ý.
+Ảnh sản phẩm và tỷ giá cần kết nối Internet. Danh mục gồm 12 dịch vụ với 14 gói cùng 1.747 mã Decor trong 100 bộ sưu tập, gồm 1.729 mã từ bản chụp Puni và 18 mã bổ sung. Nhãn giá và trạng thái khi mở tệp phản ánh thời điểm chụp. Các biến thể Discord dùng nguồn API, không có chức năng nhập kho tay, tự đặt giá vốn hoặc đánh dấu giao hàng tùy ý.
 
 Bước tra cứu dùng [Get Invite của Discord](https://docs.discord.com/developers/resources/invite#get-invite). Chỉ gửi mã mời đến đường dẫn Discord cố định sau thao tác kiểm tra. Không tham gia máy chủ, không đi theo chuyển hướng và không đọc URL ngoài danh sách cho phép. Link mời không được lưu vào giỏ, URL trang, nhật ký hoặc cơ sở dữ liệu. Bản duyệt đơn thử giữ ID cùng tên máy chủ để đối chiếu, mã phê duyệt ràng buộc với phiên, gói, số lượng và giá, có hiệu lực tối đa 5 phút và chỉ áp dụng một lần. Không dùng avatar làm căn cứ xác thực.
 

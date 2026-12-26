@@ -169,9 +169,9 @@ async function run() {
     0,
   );
   const all = new Set();
-  for (let i = 0; i < 1729; i += 100) {
+  for (let i = 0; i < 1747; i += 100) {
     const data = (await test.get(path + "?limit=100&offset=" + i)).data;
-    assert.equal(data.total, 1729);
+    assert.equal(data.total, 1747);
     for (const x of data.products) {
       assert(!noPrivate.test(JSON.stringify(x)));
       assert(
@@ -181,7 +181,29 @@ async function run() {
       all.add(x.sku);
     }
   }
-  assert.equal(all.size, 1729);
+  assert.equal(all.size, 1747);
+  const release = require("./decor-release.json").flatMap(
+    (group) => group.items,
+  );
+  assert.equal(release.length, 18);
+  for (const item of release) {
+    const row = (await test.get(path + "/" + item.sku)).data;
+    assert.equal(row.sku, item.sku);
+    assert.equal(row.name, item.name);
+    assert.equal(row.image, item.imageUrl);
+    assert(!noPrivate.test(JSON.stringify(row)));
+    if (item.retail) {
+      assert.equal(row.priceUsdCents, 527);
+      continue;
+    }
+    assert.equal(row.upcoming, true);
+    assert.equal(row.priceUsdCents, null);
+    assert.equal(
+      (await test.get(path + "/" + item.sku + "/availability?priceUsdCents=1"))
+        .code,
+      409,
+    );
+  }
   for (const bad of [
     "?limit=-1",
     "?offset=2.5",
@@ -341,7 +363,7 @@ async function run() {
     server.close();
   }
   console.log(
-    "PASS Decor: 1729 SKUs, 5 types, exact ID and collection, 501-item pagination, cache, refresh, blocked/changed stock, USD cents, test-only orders, privacy",
+    "PASS Decor: 1747 SKUs, 5 types, exact ID and collection, 501-item pagination, cache, refresh, blocked/changed stock, USD cents, test-only orders, privacy",
   );
 }
 if (require.main === module)

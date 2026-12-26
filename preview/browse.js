@@ -102,7 +102,9 @@ const compactKinds = {
 const kindTabs = () =>
   `<div class="kindTabs" role="group" aria-label="${browse("title")}">${[
     "",
-    ...Object.keys(kindLabels),
+    ...Object.keys(kindLabels).filter(
+      (k) => !latestPage() || newDecor.some((x) => x.decorType === k),
+    ),
   ]
     .map((k) => {
       const [symbol, ...labels] = compactKinds[k];
@@ -156,7 +158,19 @@ for (const x of catalogOrder) {
 }
 const groupNames = [...groups.keys()].sort((a, b) => a.localeCompare(b, "en"));
 const cols = ["", ...groupNames];
-const prices = [...new Set(products.map(price))].sort((a, b) => a - b);
+const newDecor = products.filter((x) => x.latest);
+const latestPage = () => location.hash === "#new-decor";
+const newGroups = cols.filter(
+  (name) => !name || newDecor.some((x) => x.collectionName === name),
+);
+const scopeGroups = () => (latestPage() ? newGroups : cols);
+const scopePrices = () =>
+  latestPage()
+    ? prices.filter((p) => newDecor.some((x) => price(x) === p))
+    : prices;
+const prices = [
+  ...new Set(products.map(price).filter(Number.isSafeInteger)),
+].sort((a, b) => a - b);
 let maxPrice = 0,
   showFaces = null,
   heroIndex = 0;
@@ -182,7 +196,7 @@ function browseNav(id) {
   return `<nav class="wideNav" aria-label="Puni Store">
  <a href="#" data-browse="home" ${!id ? 'aria-current="page"' : ""}>${browse("home")}</a>
  <a href="#products" ${id === "products" || (storeSections.includes(id) && id !== "decor") || serviceBySlug.has(id) ? 'aria-current="page"' : ""}>${shopText("products")}</a>
- <a href="#catalog" data-browse="catalog" ${id === "catalog" || id === "decor" ? 'aria-current="page"' : ""}>${shopText("decor")}</a>
+ <a href="#catalog" data-browse="catalog" ${id === "catalog" || id === "decor" || id === "new-decor" ? 'aria-current="page"' : ""}>${shopText("decor")}</a>
  <a href="#saved" ${id === "saved" ? 'aria-current="page"' : ""}>${t(11)}</a>
  <a href="#compare" ${id === "compare" ? 'aria-current="page"' : ""}>${t(37)}</a></nav>`;
 }
@@ -246,6 +260,9 @@ function groupCard(name) {
     <span class="groupName"><b>${esc(name)}</b><small>${items.length} ${browse("frames")}</small></span></button>`;
 }
 const stripNames = [...groups.keys()].slice(0, 5);
+const newGroup = newDecor[0]?.collectionName;
+if (newGroup && !stripNames.includes(newGroup))
+  stripNames.splice(1, 1, newGroup);
 let stripIndex = 0;
 function stripCards() {
   return [0, 1]
@@ -332,22 +349,22 @@ function browseMedia(x) {
         '<span class="catalogPortrait mascot"></span>',
       )
     : "";
-  return `<div class="media decorMedia">${photo}<img class="frameImg" src="${esc(x.imageUrl)}" alt="" loading="lazy" width="240" height="240"></div>`;
+  return `<div class="media decorMedia${x.latest ? " freshArt" : ""}">${photo}<img class="frameImg" src="${esc(x.imageUrl)}" alt="" loading="lazy" width="240" height="240"></div>`;
 }
 function productCard(x) {
   const name = esc(x.name),
     id = x.slug,
     added = cart.has(id);
   const cartLabel = (added ? copy("added") : t(13)) + " · " + name;
-  return `<article data-product-kind="${x.decorType}">
+  return `<article data-product-kind="${x.decorType}"${x.latest ? ' data-latest="true"' : ""}>
  <a href="#${id}">${browseMedia(x)}
  <div class="info"><small>${esc(x.collectionName)}</small><strong>${name}</strong>
  <div class="shopFormat">${icon("layers")}${kindLabel(x.decorType)}</div>
- <b>${money(price(x))}</b>
- <span class="unavailable">${apiStatus(id, t(12))}</span>
+ <b>${decorPrice(x)}</b>
+ ${x.upcoming ? "" : `<span class="unavailable">${apiStatus(id, t(12))}</span>`}
  </div></a>
  <button class="saveFrame" data-save="${id}" aria-label="${t(11)} · ${name}" aria-pressed="${saved.has(id)}">${icon("heart")}</button>
- <button class="buyFrame${added ? " inBag" : ""}" data-quick="${id}" aria-label="${cartLabel}" title="${cartLabel}">${icon(added ? "tick" : "cart")}</button>
+ <button ${x.upcoming ? "hidden" : ""} class="buyFrame${added ? " inBag" : ""}" data-quick="${id}" aria-label="${cartLabel}" title="${cartLabel}">${icon(added ? "tick" : "cart")}</button>
 ${peek()} </article>`;
 }
 function priceLimit(cents) {
@@ -356,12 +373,12 @@ function priceLimit(cents) {
 function list(reset = false) {
   if (reset) page = 1;
   const terms = decorWords(q);
-  let a = catalogOrder.filter(
+  let a = (latestPage() ? newDecor : catalogOrder).filter(
     (x) =>
       (!activeKind || activeKind === x.decorType) &&
       (!fav || saved.has(x.slug)) &&
       (!col || x.collectionName === col) &&
-      (!maxPrice || price(x) <= maxPrice) &&
+      (!maxPrice || (price(x) !== null && price(x) <= maxPrice)) &&
       matchesDecor(terms, x, searchIndex.get(x.slug)),
   );
   if (sort === 3)
@@ -369,7 +386,13 @@ function list(reset = false) {
       x.name.localeCompare(y.name, langs[lang], { numeric: true }),
     );
   else if (sort)
-    a.sort((x, y) => (price(x) - price(y)) * (sort === 1 ? 1 : -1));
+    a.sort((x, y) => {
+      const l = price(x),
+        r = price(y);
+      return l === null || r === null
+        ? Number(l === null) - Number(r === null)
+        : (l - r) * (sort === 1 ? 1 : -1);
+    });
   $("#count").textContent = a.length;
   $("#clearSearch").hidden = !q;
   document
@@ -382,7 +405,7 @@ function list(reset = false) {
     );
   collectionPage();
   $(".grid").dataset.kind = activeKind;
-  $(".viewActions").hidden = !a.some(isAvatar);
+  $(".viewActions").classList.toggle("noAvatar", !a.some(isAvatar));
   $("#fav").setAttribute("aria-pressed", String(fav));
   $(".priceSelect").classList.toggle("applied", Boolean(maxPrice));
   $(".collectionSelect").classList.toggle("applied", Boolean(col));
@@ -484,8 +507,8 @@ function openFilters() {
   };
   $("#applyFilters").onclick = () => {
     for (const [id, alias] of rows) $("#" + id).value = $("#" + alias).value;
-    col = cols[+$("#col").value];
-    maxPrice = prices[+$("#budget").value - 1] || 0;
+    col = scopeGroups()[+$("#col").value];
+    maxPrice = scopePrices()[+$("#budget").value - 1] || 0;
     sort = +$("#sort").value;
     dlg.close();
     list(true);
@@ -538,17 +561,18 @@ function showBrowse(main, home) {
   const titleTag = home ? "h2" : "h1";
   main.innerHTML =
     (home ? hero() + shelfGroups() : "") +
-    `<div id="collectionPage"></div><section class="browse${home ? "" : " catalogPage"}">
- <div class="browseHeading"><${titleTag}>${browse("title")} <span id="count" aria-live="polite"></span></${titleTag}>
+    `<div id="collectionPage"></div><section class="browse${home ? "" : " catalogPage"}${latestPage() ? " latestPage" : ""}">
+ <div class="browseHeading"><${titleTag}>${latestPage() ? releaseTitle() : browse("title")} <span id="count" aria-live="polite"></span></${titleTag}>
  <div class="viewActions">
+ ${newDecor.length ? `<a class="newToggle" href="${latestPage() ? "#catalog" : "#new-decor"}" ${latestPage() ? 'data-browse="catalog"' : ""}>${icon(latestPage() ? "back" : "sparkle")}${latestPage() ? t(7) : tr("Mới", "New", "Новое")}</a>` : ""}
  <button id="faces">${icon("person")}<span></span></button>
  <a class="goCompare" href="#compare" aria-label="${t(37)}">${icon("compare")}<span>${copy("shortCompare")}</span></a>
  </div></div>
  ${kindTabs()}<div class="tools">
  <div class="searchBox">${icon("search")}<input type="search" aria-label="${t(36)}" placeholder="${browse("shortSearch")}" value="${esc(q)}">
  <button id="clearSearch" aria-label="${browse("clean")}">${icon("close")}</button></div>
- <label class="selectBox collectionSelect">${icon("layers")}<span aria-hidden="true">${t(5)}</span><select id="col" aria-label="${t(5)}">${options([t(5), ...groupNames], cols.indexOf(col))}</select>${icon("downSmall")}</label>
- <label class="selectBox priceSelect"><span aria-hidden="true">${browse("price")}</span><select id="budget" aria-label="${browse("max")}">${options([browse("price"), ...prices.map((c) => priceLimit(c))], prices.indexOf(maxPrice) + 1)}</select>${icon("downSmall")}</label>
+ <label class="selectBox collectionSelect">${icon("layers")}<span aria-hidden="true">${t(5)}</span><select id="col" aria-label="${t(5)}">${options([t(5), ...scopeGroups().slice(1)], scopeGroups().indexOf(col))}</select>${icon("downSmall")}</label>
+ <label class="selectBox priceSelect"><span aria-hidden="true">${browse("price")}</span><select id="budget" aria-label="${browse("max")}">${options([browse("price"), ...scopePrices().map(priceLimit)], scopePrices().indexOf(maxPrice) + 1)}</select>${icon("downSmall")}</label>
  <label class="selectBox sortSelect">${icon("sort")}<select id="sort" aria-label="${browse("sort")}">${options([browse("picks"), t(9), t(10), browse("names")], sort)}</select>${icon("downSmall")}</label>
  <button id="fav" aria-label="${t(11)}" title="${t(11)}">${icon("heart")}<span>${t(11)}</span></button>
  <button id="openFilters" aria-haspopup="dialog" aria-controls="filterSheet">${icon("sliders")}<span aria-hidden="true"></span></button>
@@ -589,7 +613,7 @@ function showBrowse(main, home) {
     search.focus();
   };
   $("#col").onchange = (e) => {
-    col = cols[+e.target.value];
+    col = scopeGroups()[+e.target.value];
     list(true);
   };
   $("#sort").onchange = (e) => {
@@ -597,7 +621,7 @@ function showBrowse(main, home) {
     list(true);
   };
   $("#budget").onchange = (e) => {
-    maxPrice = prices[+e.target.value - 1] || 0;
+    maxPrice = scopePrices()[+e.target.value - 1] || 0;
     list(true);
   };
   $("#fav").onclick = () => {

@@ -278,7 +278,7 @@ ${o.id ? `<div class="progressTrack" data-state="${o.status}"><i></i><i></i><i><
     (b) =>
       (b.onclick = () => {
         const order = orders[+b.dataset.repeat];
-        const ids = order.keys.filter(lineItem);
+        const ids = order.keys.filter(canAdd);
         for (const entry of order.boosts || []) {
           boostQty.set(entry.sku, entry.qty);
           boostApprovals.delete(entry.sku);

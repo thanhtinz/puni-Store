@@ -3,8 +3,10 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { chromium } = require("playwright");
 const { catalog, sourceMedia, banner, types } = require("./media-source.cjs");
-const feed = require("./decor-feed.json");
-const rows = catalog(feed, require("./catalog.json"));
+const feed = require("./media-source.cjs").mergeRelease(
+  require("./decor-feed.json"),
+);
+const rows = catalog(feed, require("./catalog.json"), false);
 const sku = (s) => rows.find((x) => x.decorSku === s);
 const bySlug = new Map(rows.map((x) => [x.slug, x]));
 const frameSpecs = require("./frame-spec.json");
@@ -49,9 +51,34 @@ assert.equal(
 );
 assert.equal(banner(nameplate.imageUrl), null);
 for (const x of rows) assert.equal(sourceMedia(x), x.imageUrl);
-assert.equal(rows.length, 1729);
-assert.equal(new Set(rows.map((x) => x.variants[0].id)).size, rows.length);
-assert.equal(feed.collections.filter((x) => x.bannerUrl).length, 98);
+assert.equal(rows.length, 1747);
+const release = require("./decor-release.json"),
+  { mergeRelease } = require("./media-source.cjs");
+assert.deepEqual(mergeRelease(feed), feed);
+assert.equal(
+  new Set(rows.filter((x) => x.latest).map((x) => x.imageUrl)).size,
+  18,
+);
+assert.equal(feed.collections.length, 100);
+assert.equal(
+  rows.filter(
+    (x) =>
+      x.upcoming &&
+      x.variants[0].sellPriceUsdCents === null &&
+      x.variants[0].id === null,
+  ).length,
+  16,
+);
+assert.throws(() =>
+  mergeRelease(require("./decor-feed.json"), [release[0], release[0]]),
+);
+const wrong = structuredClone(release);
+wrong[0].items[2].imageUrl = wrong[0].items[3].imageUrl;
+assert.throws(() => mergeRelease(require("./decor-feed.json"), wrong));
+const priced = rows.filter((x) => !x.upcoming);
+assert.equal(priced.length, 1731);
+assert.equal(new Set(priced.map((x) => x.variants[0].id)).size, priced.length);
+assert.equal(feed.collections.filter((x) => x.bannerUrl).length, 99);
 (async () => {
   const browser = await chromium.launch({ channel: "msedge" });
   try {
@@ -126,7 +153,7 @@ assert.equal(feed.collections.filter((x) => x.bannerUrl).length, 98);
     await p.click(".closeGroups");
     await p.click('[data-collection="12-days-of-discord"]');
     await p.waitForSelector(".catalogPage");
-    assert.equal(await p.innerText("#count"), "19");
+    assert.equal(await p.innerText("#count"), "20");
     await p.waitForFunction(() =>
       [...document.querySelectorAll(".grid article")]
         .slice(0, 8)
@@ -232,7 +259,7 @@ assert.equal(feed.collections.filter((x) => x.bannerUrl).length, 98);
     }
     assert.deepEqual(errors, []);
     console.log(
-      "PASS 1729 SKUs, 98 banners + custom, 5 types: catalog, detail, zoom, cart; duplicate names and cross-type rejection",
+      "PASS 1747 SKUs, 99 banners + custom, 5 types: catalog, detail, zoom, cart; duplicate names and cross-type rejection",
     );
   } finally {
     await browser.close();

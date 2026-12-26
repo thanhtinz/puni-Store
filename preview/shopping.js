@@ -95,6 +95,10 @@ for (const item of services)
       offer,
     });
 const lineItem = (k) => staged.get(k) || bySlug.get(k);
+const canAdd = (id) => {
+  const row = lineItem(id);
+  return Boolean(row && !row.upcoming);
+};
 const lineHref = (x) =>
   "#" + (x.service ? x.service.slug + "?variant=" + x.offer.id : x.slug);
 function lineText(x, quantity = boostCount(x.slug)) {
@@ -112,7 +116,11 @@ const linePrice = (x) =>
       ? x.offer.minTotalCents
       : price(x);
 const lineMoney = (x) =>
-  linePrice(x) === null ? shopText("contact") : money(linePrice(x));
+  x.upcoming
+    ? comingSoon()
+    : linePrice(x) === null
+      ? shopText("contact")
+      : money(linePrice(x));
 const lineArt = (x, lazy = false) =>
   x.service ? serviceArt(x.service) : frame(x, lazy);
 const selectedLines = () =>
@@ -159,7 +167,7 @@ function lineLink(id) {
   return `<a class="orderLine" href="${lineHref(x)}"><span class="orderThumb">${lineArt(x, true)}</span><span><strong>${esc(x.name)}</strong><small>${esc(lineText(x))}</small></span><b>${lineMoney(x)}</b></a>`;
 }
 function addProduct(key) {
-  if (!lineItem(key)) return;
+  if (!canAdd(key)) return;
   cart.add(key);
   unchecked.delete(key);
   cartEdit = null;
@@ -188,7 +196,7 @@ function openItemPreview(link) {
   const id = svc ? stageKey(chosen) : x.slug;
   const row = lineItem(id);
   const multi = svc && x.variants.length > 1;
-  box.innerHTML = `<button class="closePeek" aria-label="${tr("Đóng", "Close", "Закрыть")}" autofocus>${icon("close")}</button><div class="peekArt">${lineArt(row)}</div><small>${esc(lineText(row))}</small><h2 id="peekTitle">${esc(x.name)}</h2><div class="peekCost">${lineMoney(row)} <span class="supply">${svc ? apiStatus(id) : t(12)}</span></div><div class="peekActions"><a class="violet" href="${lineHref(row)}">${multi ? shopText("chooseTerm") : detailsTitle()} ${icon("arrow")}</a>${multi ? "" : `<button class="soft" id="quickAdd">${cart.has(id) ? copy("added") : t(13)}</button>`}</div>`;
+  box.innerHTML = `<button class="closePeek" aria-label="${tr("Đóng", "Close", "Закрыть")}" autofocus>${icon("close")}</button><div class="peekArt">${lineArt(row)}</div><small>${esc(lineText(row))}</small><h2 id="peekTitle">${esc(x.name)}</h2><div class="peekCost">${lineMoney(row)} <span class="supply">${row.upcoming ? "" : apiStatus(id, svc ? shopText("out") : t(12))}</span></div><div class="peekActions"><a class="violet" href="${lineHref(row)}">${multi ? shopText("chooseTerm") : detailsTitle()} ${icon("arrow")}</a>${multi || !canAdd(id) ? "" : `<button class="soft" id="quickAdd">${cart.has(id) ? copy("added") : t(13)}</button>`}</div>`;
   box.querySelector(".closePeek").onclick = () => box.close();
   box.querySelector("a").onclick = (e) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -230,8 +238,11 @@ function serviceCartLine(item) {
 function collectionPage() {
   const root = $("#collectionPage");
   if (!root) return;
-  const all = groups.get(col);
-  if (!all) {
+  const all =
+    latestPage() && col
+      ? newDecor.filter((x) => x.collectionName === col)
+      : groups.get(col);
+  if (!all?.length) {
     root.replaceChildren();
     return;
   }
@@ -361,10 +372,10 @@ function enhanceStore(main, id, x) {
   ]
     .map(
       ([hash, glyph, text]) =>
-        `<a href="#${hash}" ${hash === id ? 'aria-current="page"' : ""}>${icon(glyph)}${text}</a>`,
+        `<a href="#${hash}" ${hash === id || (hash === "products" && (storeSections.includes(id) || id === "catalog" || id === "new-decor")) ? 'aria-current="page"' : ""}>${icon(glyph)}${text}</a>`,
     )
     .join("");
-  if (detail) {
+  if (detail && !x?.upcoming) {
     if (x)
       $("#add")
         .closest(".detailActions")

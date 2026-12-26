@@ -6,9 +6,17 @@ Xem [hướng dẫn Server Boost, giỏ chung, tài khoản và quản trị API
 
 main 5fa71eb có web/src/app/gio-hang, allproduct. Trang công khai dùng /cart, /products, /decor và CSS 2c54ac21ccd9f2c4. Không thấy nhánh codex-puni-intl-dev trên origin. DNS khớp máy SSH nhưng phiên không tương tác bị từ chối. Chưa xác minh checkout, service, schema, backup hay tình trạng bot V2. Không dùng DB production hoặc triển khai main. Kiểm thử PostgreSQL riêng được mô tả trong PUNI-QA.md.
 
-Bản thử độc lập cho giao diện V2. Danh mục có 12 sản phẩm dịch vụ với 14 gói và 1.729 mã decor từ 99 bộ sưu tập của Puni tại thời điểm chụp, gồm 694 khung avatar, 309 bảng tên, 365 hiệu ứng hồ sơ, 89 khung hồ sơ và 272 gói. Bản định giá riêng vẫn giữ phạm vi 694 mẫu avatar. Ảnh lấy từ Discord CDN, riêng gói Custom dùng ảnh sản phẩm từ nhà cung cấp. Không suy diễn stock null thành tồn bằng 0. Bản mở từ tệp lưu tùy chọn, mã sản phẩm, kỳ hạn, số lượng, lựa chọn theo dõi và tỷ giá trong trình duyệt. Xóa dữ liệu puni-preview-v1 để đặt lại. Tổng quy đổi một lần trên tổng USD cent nên có thể lệch phần làm tròn từng dòng. Tỷ giá open.er-api.com cập nhật sau 24 giờ, về USD nếu quá 48 giờ hoặc thiếu dữ liệu hợp lệ. Không dùng tỷ giá trình duyệt để thu tiền.
+Bản thử độc lập cho giao diện V2. Danh mục có 12 sản phẩm dịch vụ với 14 gói và 1.747 mã Decor thuộc 100 bộ sưu tập, gồm 700 khung avatar, 312 bảng tên, 368 hiệu ứng hồ sơ, 89 khung hồ sơ và 278 gói. Bản định giá riêng vẫn giữ phạm vi 694 mẫu avatar. Ảnh lấy từ Discord CDN, riêng gói Custom dùng ảnh sản phẩm từ nhà cung cấp. Không suy diễn stock null thành tồn bằng 0. Bản mở từ tệp lưu tùy chọn, mã sản phẩm, kỳ hạn, số lượng, lựa chọn theo dõi và tỷ giá trong trình duyệt. Xóa dữ liệu puni-preview-v1 để đặt lại. Tổng quy đổi một lần trên tổng USD cent nên có thể lệch phần làm tròn từng dòng. Tỷ giá open.er-api.com cập nhật sau 24 giờ, về USD nếu quá 48 giờ hoặc thiếu dữ liệu hợp lệ. Không dùng tỷ giá trình duyệt để thu tiền.
 
 Trong preview chạy node build.cjs rồi mở Puni.html. Cài Playwright riêng và dùng Edge với node test.cjs Puni.html. Kiểm thử mock FX, 3 ngôn ngữ, 4 đơn vị, lọc tên, yêu thích, giỏ hàng và xóa. Phân trang 24 mẫu, lưu 6 sản phẩm đã xem. Kiểm lại dữ liệu bằng node verify.cjs <thư-mục-HTML> với avatars.html và avatars2.html đến avatars24.html từ phiên thu thập. Không kiểm thử giao dịch. Không đưa tệp preview lên máy chủ.
+
+## Bổ sung Decor
+
+Mở **Puni-Decor-Moi.html** sau khi dựng trang hoặc chọn **Mới** từ danh mục. `decor-release.json` chứa 18 mã bổ sung với ảnh Discord. Dữ liệu cơ sở từ V2 vẫn nằm riêng trong `decor-feed.json` và `catalog.json`. Khi cập nhật bản chụp, bản ghi V2 có cùng mã được ưu tiên. Chạy lại kiểm thử ảnh và số lượng trước khi phát hành.
+
+Mando Bundle và Grogu Bundle dùng giá bán và mã biến thể đã đối chiếu trên trang Puni. 16 mẫu còn lại có giá và mã biến thể trống. Không dùng giá nguồn để niêm yết, không cấp mã giả hoặc tự mở bán. Để gỡ đợt bổ sung trong bản thử, thay nội dung `decor-release.json` bằng `[]` và dựng lại. Để quay về phiên bản trước của cả giao diện, hoàn tác commit này và dựng lại bản thử. Không có thay đổi cơ sở dữ liệu.
+
+Dùng `node decor-release-test.cjs Puni.html` với Playwright và Edge để kiểm tra ảnh, ghi nhớ bộ lọc, kiểu bảng tên, tiền tệ, giỏ hàng, giao diện và danh sách chờ. Chạy thêm `node decor-api-test.cjs Puni.html` để kiểm tra dữ liệu công khai và chặn yêu cầu kiểm tra giá giả.
 
 ## Trước phát hành
 
