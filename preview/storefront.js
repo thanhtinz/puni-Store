@@ -47,7 +47,11 @@ const storeText = {
     "Find products, services, collections…",
     "Поиск товаров, услуг и коллекций…",
   ],
-  short: ["Tìm sản phẩm, dịch vụ…", "Search the store…", "Поиск по магазину…"],
+  short: [
+    "Tìm sản phẩm, dán link Discord…",
+    "Search or paste a Discord link…",
+    "Поиск или ссылка Discord…",
+  ],
   from: ["Từ", "From", "От"],
   contact: ["Liên hệ", "Contact us", "Уточнить цену"],
   out: ["Hết hàng", "Out of stock", "Нет в наличии"],
@@ -569,7 +573,7 @@ function showResultsPage(box, route, items, terms) {
 function storeResults(route) {
   const home = !route,
     box = $("#storeResults");
-  const words = fold(storeQuery.trim()).split(/\s+/).filter(Boolean);
+  const words = decorWords(storeQuery);
   const results = words.length || route === "products";
   if (home) $(".storeHero").hidden = !!results;
   if (!results) {
@@ -582,7 +586,11 @@ function storeResults(route) {
   if (results) {
     const decor = words.length
       ? catalogOrder.filter((x) =>
-          matches(searchIndex.get(x.slug) + decorTypeTerms.get(x.decorType)),
+          matchesDecor(
+            words,
+            x,
+            searchIndex.get(x.slug) + decorTypeTerms.get(x.decorType),
+          ),
         )
       : catalogOrder;
     showResultsPage(box, route, [...serviceList, ...decor], words);

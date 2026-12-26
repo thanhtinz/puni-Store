@@ -66,6 +66,10 @@ for (const [src, dest] of [
   const html = fs
     .readFileSync(src, "utf8")
     .replace("PUNI_MASCOT", mascot)
+    .replace(
+      "/*DECOR_QUERY*/",
+      () => fs.readFileSync("decor-query.js", "utf8").split("/*NODE_ONLY*/")[0],
+    )
     .replace("/*BROWSE_COMPONENT*/", () => fs.readFileSync("browse.js", "utf8"))
     .replace("/*BROWSE_STYLES*/", () => fs.readFileSync("browse.css", "utf8"))
     .replace("/*CART_COMPONENT*/", () => fs.readFileSync("cart.js", "utf8"))
@@ -111,7 +115,7 @@ for (const [src, dest] of [
       ).replaceAll("<", "\\u003c"),
     );
   if (
-    /subsavr|veyraboosts|unit_eur_cents|providerOpen|supplier|available_boosts|"stock":/i.test(
+    /cheapcord|subsavr|veyraboosts|unit_eur_cents|providerOpen|supplier|available_boosts|"stock":/i.test(
       html,
     )
   )

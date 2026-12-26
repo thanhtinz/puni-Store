@@ -2,6 +2,31 @@
 
 Mở **Puni-Boost.html** để vào thẳng Server Boost hoặc **Puni.html** để đi từ trang chủ. Chọn kỳ hạn, gõ số chẵn từ 2 đến 200 hoặc dùng nút − và +. Dán link mời dạng discord.gg hoặc discord.com/invite, rồi bấm **Kiểm tra máy chủ**. Đối chiếu tên, ID, số lượng, kỳ hạn và tổng tiền trước khi xác nhận. Đổi thông tin sẽ yêu cầu kiểm tra lại. Khi mở tệp, có thể lưu bản nháp, xem giao diện và thử giỏ. Nút thanh toán thật luôn khóa.
 
+## Decor và tìm kiếm từ Discord Shop
+
+Chạy **Mo-Puni-API.cmd** trên Windows với Node.js 24 và mở địa chỉ có đuôi `/#catalog`. Dán mã `1556807371660206281` hoặc `https://discord.com/shop#itemSkuId=1556807371660206281` vào ô tìm kiếm. Mở Bloodweb, bấm **Kiểm tra hàng**. Có thể kiểm tra trên cả ba ngôn ngữ. Tìm theo mã và link cũng hoạt động trên trang chủ, danh sách sản phẩm và phần so sánh khung. Puni đọc mã tại máy và không mở đường dẫn vừa dán.
+
+Các trang HTML mở trực tiếp vẫn hỗ trợ tìm kiếm bằng mã và link. Để kiểm tra tình trạng bán mới nhất cần chạy máy chủ cục bộ. Bản thử không xử lý thanh toán.
+
+### Đường dẫn dành cho giao diện
+
+| Yêu cầu | Kết quả |
+| --- | --- |
+| `GET /api/decor/products?q=Bloodweb&type=avatar_decoration&limit=24&offset=0` | Mẫu Puni theo tên hoặc mã. Hỗ trợ `collection` theo slug, `limit` từ 1 đến 100. Nếu tìm bằng link, mã hóa toàn bộ giá trị `q`. |
+| `GET /api/decor/products/1556807371660206281` | Tên, loại, bộ sưu tập, ảnh Puni và giá bán theo cent USD. |
+| `GET /api/decor/products/1556807371660206281/availability` | Trạng thái bán và thời điểm hết hiệu lực tính bằng mili giây Unix. Sau khi hết hạn cần kiểm tra lại. |
+
+Giá hiển thị lấy từ danh mục Puni. Khi kiểm tra, máy chủ xác minh SKU, loại, mã biến thể và giá với trang Puni đang chạy. `paused` là chưa mở bán, `changed` là giá đã đổi và `available` là mẫu đã qua kiểm tra. Nếu không đủ dữ liệu, yêu cầu trả lỗi chung, giao diện hiện chưa thể kiểm tra. Không coi kết quả này là giữ hàng. Ảnh, mô tả, giá bán và chương trình giảm giá không bị thay bằng dữ liệu của đại lý.
+
+### Ghi chú riêng cho người vận hành
+
+Theo [tài liệu CheapCord](https://cheapcord.com/docs), kết nối cần tài khoản đại lý và khóa có quyền `read`. Cấp `PUNI_CHEAPCORD_API_KEY` qua cấu hình bí mật của tiến trình máy chủ. Không đưa khóa vào mã nguồn, trình duyệt, trình mở ứng dụng hoặc tin nhắn. Không dùng lại khóa của dịch vụ khác.
+
+- `decor-source.cjs` đọc danh mục riêng theo từng trang 500 mẫu. Chỉ sử dụng kết quả khi đủ trang, không trùng SKU. Làm mới sau 5 phút theo nhu cầu. Đối chiếu từng mẫu theo mã Discord và loại sản phẩm, kiểm tra lại giá vốn USD khi Puni cho bán. Dừng khi giá không khớp hoặc vượt giá bán. Các mẫu ngoài danh mục Puni cần duyệt trước khi thêm. Không dùng giá đại lý làm giá bán.
+- Máy chủ chỉ công bố thông tin mua sắm của Puni. Không đưa tên nguồn, giá vốn, tên miền nhà cung cấp, lỗi thô, khóa, số lượng nguồn hoặc link quà tặng vào giao diện. Đường dẫn công khai không nhận thao tác mua hàng.
+- Hàm `testOrder` chỉ dành cho khóa thử, giới hạn một món, yêu cầu cùng mã tham chiếu cho cùng lần thử, đặt trần giá và đối chiếu kết quả thử. Giao diện và chương trình khởi động không gọi hàm này. Không gửi dữ liệu khách hàng. Chưa chạy bằng tài khoản đại lý thật.
+- Chạy `node decor-api-test.cjs Puni.html` và `node decor-browser-test.cjs Puni.html` để thử cục bộ. Thêm `--public` vào bài trình duyệt để đọc đúng trang Bloodweb của Puni và ảnh công khai. Kiểm tra qua tài khoản đại lý và tích hợp vào mã production V2 vẫn cần thực hiện riêng.
+
 ## Kết nối đọc dữ liệu Discord
 
 Mở **Mo-Puni-API.cmd** trong gói đã giải nén trên máy có Node.js 24 hoặc chạy `node discord-server.cjs Puni.html` sau khi dựng trang. Mở địa chỉ cục bộ được in ra. Đây là chế độ xem riêng trên máy vận hành. Không có chức năng thu tiền, tạo đơn, giao hàng, quản trị, truy cập số dư hay gửi tin. Dừng bằng Ctrl+C. Tệp **Puni-API.html** là ảnh chụp dữ liệu vào lúc kiểm thử, không tự cập nhật giá.

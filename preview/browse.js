@@ -15,7 +15,11 @@ const browseWords = {
   filter: ["Bộ lọc", "Filters", "Фильтры"],
   apply: ["Áp dụng", "Apply", "Применить"],
   clear: ["Đặt lại", "Reset", "Сбросить"],
-  shortSearch: ["Tìm mẫu…", "Find an item…", "Найти декор…"],
+  shortSearch: [
+    "Tên hoặc link Discord…",
+    "Name or Discord link…",
+    "Имя или ссылка…",
+  ],
   price: ["Mức giá", "Price", "Цена"],
   max: ["Giá tối đa", "Max price", "Цена до"],
   sort: ["Sắp xếp", "Sort by", "Сортировка"],
@@ -340,7 +344,7 @@ function productCard(x) {
  <div class="info"><small>${esc(x.collectionName)}</small><strong>${name}</strong>
  <div class="shopFormat">${icon("layers")}${kindLabel(x.decorType)}</div>
  <b>${money(price(x))}</b>
- <span class="unavailable">${t(12)}</span>
+ <span class="unavailable">${apiStatus(id, t(12))}</span>
  </div></a>
  <button class="saveFrame" data-save="${id}" aria-label="${t(11)} · ${name}" aria-pressed="${saved.has(id)}">${icon("heart")}</button>
  <button class="buyFrame${added ? " inBag" : ""}" data-quick="${id}" aria-label="${cartLabel}" title="${cartLabel}">${icon(added ? "tick" : "cart")}</button>
@@ -351,14 +355,14 @@ function priceLimit(cents) {
 }
 function list(reset = false) {
   if (reset) page = 1;
-  const terms = fold(q.trim()).split(/\s+/).filter(Boolean);
+  const terms = decorWords(q);
   let a = catalogOrder.filter(
     (x) =>
       (!activeKind || activeKind === x.decorType) &&
       (!fav || saved.has(x.slug)) &&
       (!col || x.collectionName === col) &&
       (!maxPrice || price(x) <= maxPrice) &&
-      terms.every((word) => searchIndex.get(x.slug).includes(word)),
+      matchesDecor(terms, x, searchIndex.get(x.slug)),
   );
   if (sort === 3)
     a.sort((x, y) =>

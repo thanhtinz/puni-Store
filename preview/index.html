@@ -782,6 +782,44 @@
       align-items: center;
       gap: 7px;
     }
+    #checkDecor {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: #f4eeff;
+      color: #5b2aab;
+      border: 1px solid #e3d6fa;
+      padding: 8px 13px;
+      border-radius: 12px;
+      min-height: 40px;
+      font-size: 13px;
+      font-weight: 680;
+      line-height: 1.35;
+    }
+    #checkDecor:hover {
+      background: #ece1ff;
+    }
+    #checkDecor:disabled {
+      opacity: 0.7;
+      cursor: progress;
+    }
+    .priceLine:has(#checkDecor) {
+      gap: 8px 12px;
+    }
+    .priceLine:has(#checkDecor) .availability[data-state="unknown"] {
+      color: #5e576c;
+      background: #f4f1f8;
+    }
+    .priceLine:has(#checkDecor) .availability[data-state="unknown"]:before {
+      background: #8c7f9c;
+    }
+    .priceLine .availability[data-state="available"] {
+      color: #12643d;
+      background: #def8eb;
+    }
+    .priceLine .availability[data-state="available"]:before {
+      background: #19a764;
+    }
     .availability:before {
       content: "";
       background: #e79024;
@@ -1444,6 +1482,7 @@
   <footer></footer>
   <script>
     /*DETAIL_ENTRY*/
+    /*DECOR_QUERY*/
     const products = CATALOG_DATA;
     const discordFeed = /*DISCORD_FEED*/ null;
     const availableOffers = new Set(/*LAB_AVAILABLE*/ []);
@@ -1503,9 +1542,9 @@
       ["Bỏ ảnh", "Clear photo", "Убрать фото"],
       ["Đổi ảnh", "Change photo", "Изменить фото"],
       [
-        "Tìm mẫu hoặc bộ sưu tập…",
-        "Search items or collections…",
-        "Поиск по названию или коллекции…",
+        "Tên, bộ sưu tập hoặc link Discord Shop…",
+        "Name, collection or Discord Shop link…",
+        "Название, коллекция или ссылка Discord Shop…",
       ],
     );
     words.push(
@@ -1851,7 +1890,7 @@
         chosen
           .map(
             (x) =>
-              `<section class="choice"><a href="#${x.slug}">${frame(x)}</a><div class="info"><small>${esc(x.collectionName)}</small><h3>${esc(x.name)}</h3><b>${money(price(x))}</b><small>${t(12)}</small></div><div class="row"><a class="btn" href="#${x.slug}">${t(42)}</a><button class="drop" data-drop="${x.slug}" aria-label="${t(39)} · ${esc(x.name)}">×</button></div></section>`,
+              `<section class="choice"><a href="#${x.slug}">${frame(x)}</a><div class="info"><small>${esc(x.collectionName)}</small><h3>${esc(x.name)}</h3><b>${money(price(x))}</b><small>${apiStatus(x.slug, t(12))}</small></div><div class="row"><a class="btn" href="#${x.slug}">${t(42)}</a><button class="drop" data-drop="${x.slug}" aria-label="${t(39)} · ${esc(x.name)}">×</button></div></section>`,
           )
           .join("") +
         "</div>" +
@@ -1871,7 +1910,7 @@
           openBag();
         };
       const refreshMatches = () => {
-        const terms = fold(filterMatch.trim()).split(/\s+/);
+        const terms = decorWords(filterMatch);
         const results = [
           ...new Set([...saved, ...recent, ...products.map((x) => x.slug)]),
         ]
@@ -1879,7 +1918,7 @@
             (k) =>
               isAvatar(bySlug.get(k)) &&
               !picks.includes(k) &&
-              terms.every((word) => searchIndex.get(k).includes(word)),
+              matchesDecor(terms, bySlug.get(k), searchIndex.get(k)),
           )
           .slice(0, 8)
           .map((k) => bySlug.get(k));
@@ -2006,7 +2045,7 @@
           const title = (added ? copy("added") : t(13)) + " · " + esc(y.name);
           return `<div class="shelfItem">
               <a href="#${y.slug}">${!isAvatar(y) ? browseMedia(y) : `<div class="media">${portrait("thumb", '<span class="mascot"></span>')}<img loading="lazy" src="${esc(y.imageUrl)}" alt=""></div>`}
-              <strong>${esc(y.name)}</strong><small>${money(price(y))}</small><span class="shelfStock">${t(12)}</span></a>
+              <strong>${esc(y.name)}</strong><small>${money(price(y))}</small><span class="shelfStock">${apiStatus(y.slug, t(12))}</span></a>
               <button class="quickCart${added ? " inBag" : ""}" data-quick="${y.slug}" aria-label="${title}" title="${title}">${icon(added ? "tick" : "cart")}</button>
             </div>`;
         })
@@ -2123,7 +2162,7 @@
      <div class="detailTools"><span class="studioLabel">${icon("sparkle")}${kindLabel(x.decorType)}</span>
      <button id="love" aria-label="${t(11)}" title="${t(11)}" aria-pressed="${saved.has(id)}">${icon("heart")}</button></div>
      <h1>${esc(x.name)}</h1>
-     <div class="priceLine"><h2>${money(price(x))}</h2>${cur !== "USD" ? `<small>${money(price(x), "USD")}</small>` : ""}<span class="availability">${t(12)}</span></div>
+     <div class="priceLine"><h2>${money(price(x))}</h2>${cur !== "USD" ? `<small>${money(price(x), "USD")}</small>` : ""}<span class="availability" data-state="${decorState(id)}" aria-live="polite">${apiStatus(id, t(12))}</span>${discordFeed?.server ? `<button type="button" id="checkDecor">${tr("Kiểm tra hàng", "Check availability", "Проверить наличие")}</button>` : ""}</div>
      <div class="package"><span class="iconTile">${giftArt}</span><div><small>${copy("type")}</small><strong>${variantLabel(x)}</strong></div><span class="qty">× 1</span></div>
      <div class="detailActions"><button id="add">${icon("cart")}${cart.has(id) ? copy("added") : t(13)}</button>${isAvatar(x) ? `<button id="match">${icon("compare")}${copy("shortCompare")}</button>` : ""}</div>
      <a class="shopLink" href="https://punistore.com/product/${id}">${t(20)}${icon("external")}</a>
@@ -2131,6 +2170,7 @@
      </section>
      ${related.length ? frameShelf(related, t(33), true) : ""}`;
       bindShelf(main);
+      bindDecorCheck(x);
       if (collection.length > 1) {
         const stage = $(".frameStage .fit");
         let start;

@@ -41,7 +41,7 @@ async function read(response, max) {
 }
 
 // Puni V2 exposes its public product as Next.js data. Parse JSON only and discard the rest.
-function publicVariants(html, s) {
+function publicProduct(html) {
   const text = Array.from(
     html.matchAll(/self\.__next_f\.push\((\[1,.*?\])\)<\/script>/gs),
     (m) => JSON.parse(m[1])[1],
@@ -70,7 +70,10 @@ function publicVariants(html, s) {
     }
   }
   check(end > start);
-  const row = JSON.parse(text.slice(start, end));
+  return JSON.parse(text.slice(start, end));
+}
+function publicVariants(html, s) {
+  const row = publicProduct(html);
   const families = {
     boost: "BOOST",
     nitro: "NITRO",
@@ -376,4 +379,4 @@ function createFeed({ request = fetch, now = Date.now, apiKey = "" } = {}) {
   }
   return { snapshot, review };
 }
-module.exports = { createFeed, publicVariants };
+module.exports = { createFeed, publicVariants, publicProduct, read, cache };

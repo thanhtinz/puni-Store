@@ -259,7 +259,7 @@ function cartLine(item, index) {
  <small>${esc(item.collectionName)} · ${kindLabel(item.decorType)}</small><a href="#${id}">${name}</a>
  <div class="lineInfo">${icon("gift")}${variantLabel(item)} <span>× 1</span></div>
  <div class="cartActions"><button class="cartText" data-later="${id}" title="${cartT("later")}" aria-label="${cartT("later")} · ${name}">${icon("heart")}<span>${cartT("later")}</span></button><button class="cartText" data-remove="${id}" title="${t(19)}" aria-label="${t(19)} · ${name}">${icon("bin")}<span>${t(19)}</span></button></div>
- </div><div class="rowCost"><strong>${money(price(item))}</strong>${cur === "USD" ? "" : "<small>" + money(price(item), "USD") + "</small>"}<span class="availability">${t(12)}</span></div></div>`;
+ </div><div class="rowCost"><strong>${money(price(item))}</strong>${cur === "USD" ? "" : "<small>" + money(price(item), "USD") + "</small>"}<span class="availability">${apiStatus(id, t(12))}</span></div></div>`;
 }
 function orderSummary(items, cents) {
   const quoted = items.filter((x) => linePrice(x) === null).length;

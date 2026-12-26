@@ -1,6 +1,8 @@
 const http = require("node:http"),
   fs = require("node:fs");
 const { createFeed } = require("./discord-feed.cjs");
+const { createDecorApi } = require("./decor-api.cjs");
+const { createDecorSource } = require("./decor-source.cjs");
 const artwork = require("./store-art.cjs");
 const ids = require("./services.json").flatMap((s) =>
   s.variants.map((v) => "svc-" + v.id),
@@ -48,7 +50,10 @@ function render(raw, state, server = false) {
   );
   return raw.replace(marker, () => data);
 }
-function startDiscord(filename, { feed = createFeed() } = {}) {
+function startDiscord(
+  filename,
+  { feed = createFeed(), decor = createDecorApi() } = {},
+) {
   const raw = artwork.local(fs.readFileSync(filename, "utf8"));
   render(raw, {});
   let recent = [],
@@ -80,6 +85,8 @@ function startDiscord(filename, { feed = createFeed() } = {}) {
         )
           return send(403);
         if (artwork.serve(req, res)) return;
+        if (req.method === "GET" && req.url.startsWith("/api/decor/"))
+          return await decor.handle(req.url, send);
         if (req.method === "GET" && req.url === "/") {
           const data = await feed.snapshot();
           res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
@@ -141,26 +148,42 @@ if (require.main === module) {
   if (process.argv.length > 3 || process.argv[2]?.startsWith("--"))
     throw Error("Use node discord-server.cjs Puni.html");
   const feed = createFeed({ apiKey: process.env.PUNI_SUBSAVR_API_KEY });
-  startDiscord(process.argv[2] || "Puni.html", { feed }).then(({ url }) => {
-    console.log(
-      "Puni Store · chỉ kiểm tra dịch vụ, không đặt hàng\n" +
-        url +
-        "/#server-boost?variant=1",
-    );
-    feed
-      .snapshot()
-      .then((s) =>
-        console.log(
-          "Gói Puni",
-          Object.keys(s.offers).length,
-          "/ 14 | Trạng thái API",
-          s.providerOpen === null ? "?" : s.providerOpen ? "OK" : "Tạm dừng",
-          "| Kho Boost",
-          s.boostAt ? "OK" : "Chưa xác minh",
-          "| Kho Decor",
-          s.decorAt ? "OK" : "Chưa xác minh",
-        ),
-      );
+  const decor = createDecorApi({
+    source: createDecorSource({ key: process.env.PUNI_CHEAPCORD_API_KEY }),
   });
+  startDiscord(process.argv[2] || "Puni.html", { feed, decor }).then(
+    ({ url }) => {
+      console.log(
+        "Puni Store · chỉ kiểm tra dịch vụ, không đặt hàng\n" +
+          url +
+          "/#server-boost?variant=1\nDecor · " +
+          url +
+          "/#catalog",
+      );
+      decor
+        .sync()
+        .then((summary) =>
+          console.log(
+            "Decor · số mẫu đối chiếu được",
+            summary?.matched ?? "Chưa xác minh",
+          ),
+        )
+        .catch(() => console.log("Decor · Chưa cập nhật"));
+      feed
+        .snapshot()
+        .then((s) =>
+          console.log(
+            "Gói Puni",
+            Object.keys(s.offers).length,
+            "/ 14 | Trạng thái API",
+            s.providerOpen === null ? "?" : s.providerOpen ? "OK" : "Tạm dừng",
+            "| Kho Boost",
+            s.boostAt ? "OK" : "Chưa xác minh",
+            "| Kho Decor",
+            s.decorAt ? "OK" : "Chưa xác minh",
+          ),
+        );
+    },
+  );
 }
 module.exports = { startDiscord, render };

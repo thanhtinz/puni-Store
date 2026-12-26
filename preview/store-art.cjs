@@ -17,4 +17,9 @@ function serve(req, res) {
   res.end(png);
   return true;
 }
-module.exports = { inline, serve, local: (html) => html.replace(inline, url) };
+module.exports = {
+  inline,
+  url,
+  serve,
+  local: (html) => html.replace(inline, url),
+};
