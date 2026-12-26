@@ -1,9 +1,12 @@
 /* Shopping cart */
+body:has(.cartHead) {
+  background: #faf9fc;
+}
+body:has(.cartHead) header {
+  border-bottom: 1px solid #eae7ed;
+}
 .cartHead,
 .cartActions,
-.cartFoot,
-.cartRow,
-.receiptHead,
 .pricePair,
 .savedRow,
 .lineInfo,
@@ -15,41 +18,47 @@
   gap: 10px;
 }
 .cartHead,
-.receiptHead,
 .pricePair,
 .savedRow,
-.notice,
-.cartFoot {
+.notice {
   justify-content: space-between;
 }
 .cartHead {
-  margin: 10px 0 22px;
+  margin: 10px 0 24px;
   flex-wrap: wrap;
 }
 .cartHead h1 {
   margin: 0;
-  font-size: clamp(30px, 3.5vw, 46px);
+  font-size: clamp(32px, 3.6vw, 48px);
   letter-spacing: -0.05em;
   line-height: 1.12;
+  display: flex;
+  align-items: center;
+  gap: 13px;
 }
 .cartHead h1 span {
-  font-weight: 600;
-  font-size: 0.56em;
+  font-weight: 700;
+  font-size: 0.45em;
   letter-spacing: 0;
-  color: #746585;
-  vertical-align: middle;
+  color: #693bc2;
+  background: #ede6ff;
+  min-width: 1.75em;
+  line-height: 1.75;
+  text-align: center;
+  padding: 0 0.35em;
+  border-radius: 14px;
 }
 .cartLayout {
   display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(340px, 1fr);
-  gap: clamp(24px, 3vw, 46px);
+  grid-template-columns: minmax(0, 1.65fr) minmax(335px, 1fr);
+  gap: clamp(22px, 2.6vw, 40px);
   align-items: start;
 }
 .cartLayout > * {
   min-width: 0;
 }
-.cartLayout svg,
 .cartHead svg,
+.cartLayout svg:not(.orbit),
 .notice svg,
 .emptyBag svg {
   height: 19px;
@@ -67,61 +76,70 @@
   font-size: 14px;
   line-height: 1.35;
   font-weight: 600;
-  color: #603cac;
+  color: #613bb2;
 }
 .cartText:hover {
   text-decoration: underline;
 }
-.cartBoard,
-.receipt,
-.emptyBag {
-  background: #fff;
-  border-radius: 24px;
-  border: 1px solid #e6e2ec;
+#compareCart {
+  min-height: 42px;
+  border: 1px solid #ded5ee;
+  background: white;
+  padding: 9px 15px;
+  border-radius: 13px;
+}
+#compareCart:hover {
+  background: #eee7ff;
+  text-decoration: none;
+}
+#jumpTotal {
+  display: none;
+  margin-left: auto;
 }
 .cartBoard {
-  padding: 0 24px;
+  display: grid;
+  gap: 14px;
+}
+.cartLayout .cartRow,
+.receipt,
+.emptyBag {
+  background: white;
+  border-radius: 23px;
+  border: 1px solid #e6e1ed;
+  box-shadow: 0 5px 15px #240f4805;
 }
 .cartLayout .cartRow {
   display: grid;
-  grid-template-columns: 122px minmax(0, 1fr) auto;
+  grid-template-columns: 130px minmax(0, 1fr) auto;
   gap: 20px;
-  border: none;
-  border-bottom: 1px solid #edeaf2;
-  padding: 22px 0;
+  padding: 18px 23px 18px 18px;
   align-items: center;
-  position: relative;
 }
-.cartRow:last-child {
-  border: none;
+.cartRow .thumbLink {
+  display: block;
+  border-radius: 17px;
 }
 .cartRow .fit,
 .savedRow .fit {
-  container-type: normal;
   aspect-ratio: 1;
   padding: 0;
   isolation: isolate;
   overflow: hidden;
-  border-radius: 19px;
+  border-radius: 17px;
+  background: radial-gradient(ellipse at 55% 45%, #b591f1, #442780);
+}
+.cartRow:nth-child(even) .fit {
+  background: radial-gradient(ellipse at 50% 40%, #87cfdf, #1d416e);
 }
 .cartRow .fit > *,
 .savedRow .fit > * {
-  width: 84%;
+  width: 89%;
   height: auto;
-  margin: auto;
+  object-fit: cover;
 }
 .cartRow .fit .portrait,
 .savedRow .fit .portrait {
-  width: 67.2%;
-  height: auto;
-  max-width: none;
-}
-.cartRow:nth-child(even) .fit {
-  background: radial-gradient(circle, #6cabbc, #193d5e);
-}
-.cartRow .fit .overlay,
-.savedRow .fit .overlay {
-  width: 84%;
+  width: 71.2%;
   height: auto;
 }
 .itemText {
@@ -133,158 +151,193 @@
   display: block;
   color: #241b39;
   font-weight: 750;
-  font-size: 19px;
-  letter-spacing: -0.03em;
+  font-size: 21px;
+  letter-spacing: -0.035em;
   line-height: 1.25;
-  margin: 4px 0;
+  margin: 3px 0 7px;
 }
 .itemText > a:hover,
 .savedRow a.name:hover {
   color: #6a39c9;
 }
 .itemText small {
+  display: block;
   font-size: 13px;
+  color: #6c5c82;
 }
 .lineInfo {
-  gap: 7px;
+  gap: 6px;
   font-size: 13px;
   flex-wrap: wrap;
-  color: #706380;
+  color: #5f526f;
+  line-height: 1.4;
 }
-.lineInfo .availability {
-  font-size: 12px;
-  padding: 3px 8px;
-  font-weight: 550;
+.cartLayout .lineInfo svg:not(.orbit) {
+  width: 16px;
+  height: 16px;
+  color: #8862cc;
 }
-.lineInfo .availability:before {
-  width: 6px;
-  height: 6px;
+.lineInfo span {
+  font-weight: 600;
+  white-space: nowrap;
 }
 .cartActions {
   flex-wrap: wrap;
-  gap: 14px;
-  margin-top: 7px;
+  gap: 18px;
+  margin-top: 12px;
 }
 .cartActions button {
   font-size: 13px;
-  padding: 5px 0;
+  padding: 6px 0;
 }
-.cartActions button svg {
+.cartActions button svg:not(.orbit) {
   width: 16px;
   height: 16px;
 }
 .cartActions button[data-remove] {
-  color: #71647e;
+  color: #776781;
+}
+.cartActions button[data-remove]:hover {
+  color: #ae2454;
 }
 .cartRow .rowCost {
-  text-align: right;
+  display: grid;
+  justify-items: end;
   align-self: start;
-  padding-top: 19px;
-}
-.rowCost strong,
-.rowCost small {
-  display: block;
+  gap: 6px;
+  padding-top: 18px;
   font-variant-numeric: tabular-nums;
 }
 .rowCost strong {
-  font-size: 18px;
+  font-size: 20px;
   letter-spacing: -0.025em;
 }
 .rowCost small {
-  margin-top: 4px;
   font-size: 13px;
+}
+.rowCost .availability {
+  font-size: 12px;
+  padding: 4px 9px;
+  white-space: nowrap;
+}
+.rowCost .availability:before {
+  width: 6px;
+  height: 6px;
 }
 .receipt {
   position: sticky;
-  top: 14px;
-  background:
-    radial-gradient(ellipse at top right, #4e347d, transparent 70%), #251941;
-  color: white;
+  top: 105px;
   overflow: hidden;
-  padding: clamp(22px, 2.2vw, 32px);
-  border: 0;
-  box-shadow: 0 14px 38px #30175312;
+  box-shadow: 0 12px 34px #3017530b;
 }
-.receiptHead {
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-  margin-bottom: 22px;
-}
-.receiptHead svg {
-  width: 23px;
-  height: 23px;
-  color: #dcfe95;
-}
-.receipt .pricePair {
-  font-size: 14px;
-  margin: 10px 0;
-  align-items: baseline;
-  flex-wrap: wrap;
-  color: #e2d9f4;
-}
-.receipt .pricePair b {
-  font-size: 16px;
+.totalArt {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 87% 20%, #8251dd, transparent 65%),
+    linear-gradient(114deg, #221841, #5730aa);
   color: white;
-  font-weight: 620;
+  padding: 22px 26px 24px;
 }
-.receipt .pricePair button {
-  padding: 0;
-  color: #e3ffd4;
-  font-size: 14px;
+.totalArt .orbit {
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  right: 0;
+  width: 100%;
+  height: auto;
+  transform: translateY(-24%);
+  color: #dfd6ff;
+  mask-image: linear-gradient(95deg, transparent 18%, #000 74%);
 }
 .receipt h2 {
-  font-size: clamp(25px, 2.15vw, 32px);
-  margin: 20px 0 7px;
-  padding: 18px 0 0;
-  border-top: 1px dashed #ffffff4a;
+  margin: 0;
+  position: relative;
+  z-index: 1;
+  font-size: clamp(28px, 2.6vw, 36px);
+  font-weight: 750;
   line-height: 1.25;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.receipt h2 span {
+  display: block;
+  font-size: 15px;
+  letter-spacing: 0;
+  font-weight: 550;
+  color: #ede9ff;
+  margin-bottom: 5px;
+}
+.receiptBody {
+  padding: 20px 26px 25px;
+}
+.pricePair {
+  font-size: 14px;
+  flex-wrap: wrap;
+  color: #665976;
+  min-height: 35px;
+}
+.pricePair b {
+  color: #2d2140;
+  font-weight: 650;
+  font-size: 15px;
+}
+.pricePair button {
+  padding: 5px 10px;
+  background: #f3edff;
+  border-radius: 10px;
 }
 .receipt small {
   display: block;
-  color: #e1d6f4;
+  color: #685982;
   line-height: 1.45;
+  margin-top: 6px;
+  font-size: 12px;
 }
 .receipt p {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
   font-size: 13px;
-  color: #e1d6f4;
-  margin: 14px 0 0;
+  color: #655571;
+  margin: 13px 0 0;
+  padding-top: 17px;
+  border-top: 1px dashed #e3deeb;
+}
+.cartLayout .receipt p svg:not(.orbit) {
+  color: #7a50c4;
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
 }
 .cartButton {
-  display: flex;
   justify-content: center;
   padding: 15px 12px;
-  font-size: 16px;
   font-weight: 700;
+  font-size: 16px;
   line-height: 1.3;
-  background: #d6fa89;
-  color: #24173c;
+  background: #6d39da;
+  color: white;
   border-radius: 15px;
   min-height: 50px;
-  margin-top: 20px;
+  margin-top: 18px;
   text-align: center;
   border: none;
 }
 .cartButton:hover {
-  background: #c3f071;
-  color: #170f24;
+  background: #5524c0;
+  color: white;
 }
 .receipt #checkout:disabled {
   width: 100%;
-  background: #e5e1ed;
-  color: #625874;
+  background: #ece8f3;
+  color: #655878;
   cursor: not-allowed;
 }
 .cartFoot {
-  margin: 12px 0;
-  flex-wrap: wrap;
-  gap: 0 14px;
-}
-.cartFoot a {
-  font-size: 13px;
+  margin-top: 14px;
 }
 .notice {
   margin: 0 0 16px;
@@ -371,119 +424,156 @@
 }
 @media (max-width: 1060px) {
   .cartLayout {
-    grid-template-columns: minmax(0, 1.6fr) minmax(295px, 1fr);
-    gap: 20px;
+    grid-template-columns: minmax(0, 1.5fr) minmax(295px, 1fr);
+    gap: 18px;
   }
-  .cartLayout .cartRow {
-    grid-template-columns: 98px minmax(0, 1fr);
-    gap: 9px 14px;
+  .receiptBody {
+    padding: 15px 18px 19px;
   }
-  .cartRow .thumbLink {
-    grid-row: 1/3;
-    align-self: start;
+  .totalArt {
+    padding: 19px;
   }
-  .cartRow .rowCost {
-    text-align: left;
-    padding: 0;
-    display: flex;
-    gap: 10px;
-    align-items: baseline;
-    flex-wrap: wrap;
-  }
-  .cartActions {
-    margin-top: 4px;
-  }
-  .cartBoard {
-    padding: 0 17px;
-  }
-  .rowCost strong {
-    font-size: 17px;
-  }
-  .cartRow .rowCost small {
-    margin: 0;
+}
+@media (max-height: 620px) {
+  .receipt {
+    position: static;
   }
 }
 @media (max-width: 800px) {
   body:has(.cartHead) header {
     padding: 13px 0;
-    border-bottom: 1px solid #eae7ed;
   }
   .cartLayout {
-    grid-template-columns: 1fr;
-    gap: 12px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
   }
   .receipt {
     position: static;
   }
+  .cartBoard {
+    gap: 10px;
+  }
   .cartHead {
-    margin: 8px 0 16px;
+    margin: 10px 0 16px;
+    gap: 7px;
   }
-  .cartLayout .cartRow {
-    grid-template-columns: 88px minmax(0, 1fr);
-    padding: 16px 0;
-    gap: 6px 13px;
+  .cartHead h1 {
+    gap: 8px;
+    font-size: 29px;
   }
-  .cartRow .fit {
-    border-radius: 15px;
+  .cartHead h1 span {
+    font-size: 15px;
+    border-radius: 10px;
   }
-  .itemText > a {
-    font-size: 17px;
+  .totalArt {
+    padding: 16px 19px;
   }
-  .lineInfo {
-    font-size: 12px;
+  .receiptBody {
+    padding: 11px 18px 17px;
   }
-  .cartHead .cartText {
-    font-size: 13px;
+  .receipt p {
+    margin-top: 8px;
+    padding-top: 11px;
   }
-  .cartFoot {
-    margin: 5px 0;
-  }
-  .receiptHead {
-    margin-bottom: 14px;
-  }
-  .receipt h2 {
-    margin-top: 14px;
-    padding-top: 14px;
+  .receipt .cartButton {
+    margin-top: 13px;
+    min-height: 46px;
+    padding: 12px;
   }
   .savedCart {
     margin-top: 20px;
   }
-  .cartActions {
-    gap: 4px 14px;
+  #compareCart {
+    font-size: 13px;
+    gap: 5px;
+    padding: 8px 11px;
+    min-height: 38px;
   }
-  .cartBoard {
-    padding: 0 14px;
-  }
-  .cartActions button {
-    padding: 6px 0;
-  }
-  .cartRow .rowCost {
-    grid-column: 2;
-  }
-  .receipt {
-    padding: 20px;
-  }
-  .receipt .cartButton {
-    margin-top: 15px;
+  #jumpTotal {
+    display: inline-flex;
+    font-size: 13px;
   }
 }
-@media (max-width: 400px) {
+@media (max-width: 1060px) and (min-width: 801px), (max-width: 650px) {
   .cartLayout .cartRow {
-    grid-template-columns: 70px minmax(0, 1fr);
-    gap: 6px 10px;
+    padding: 14px 14px 6px;
+    border-radius: 20px;
+    grid-template-columns: clamp(74px, 23vw, 110px) minmax(0, 1fr);
+    gap: 4px 14px;
   }
-  .cartActions button {
+  .cartRow .thumbLink {
+    grid-column: 1;
+    grid-row: 1/5;
+    align-self: center;
+  }
+  .itemText {
+    display: contents;
+  }
+  .itemText > *,
+  .cartRow .rowCost {
+    grid-column: 2;
+    overflow-wrap: anywhere;
+  }
+  .itemText > a {
+    margin: 0;
+    font-size: 18px;
+  }
+  .itemText small,
+  .lineInfo {
     font-size: 12px;
-    gap: 5px;
-  }
-  .cartActions {
-    gap: 0 10px;
   }
   .cartRow .rowCost {
-    gap: 0 9px;
+    grid-row: 4;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: 1px 0 0;
+    gap: 4px 8px;
   }
   .rowCost strong {
     font-size: 16px;
+  }
+  .rowCost small {
+    font-size: 12px;
+  }
+  .rowCost .availability {
+    font-size: 11px;
+    padding: 3px 7px;
+    gap: 4px;
+  }
+  .cartRow .cartActions {
+    grid-column: 1/-1;
+    grid-row: 5;
+    justify-content: flex-end;
+    margin: 6px 0 0;
+    border-top: 1px solid #f1eef5;
+    padding-top: 3px;
+    gap: 18px;
+  }
+  .cartRow .cartActions button {
+    min-height: 36px;
+    padding: 6px 4px;
+  }
+}
+@media (max-width: 365px) {
+  .cartLayout .cartRow {
+    padding-inline: 11px;
+    column-gap: 10px;
+  }
+  .cartHead h1 {
+    font-size: 25px;
+    gap: 6px;
+  }
+  #compareCart {
+    font-size: 12px;
+    padding: 7px;
+    gap: 3px;
+  }
+  .itemText > a {
+    font-size: 16px;
+  }
+  .cartRow .cartActions {
+    gap: 9px;
   }
   .savedRow {
     gap: 8px;
@@ -495,12 +585,6 @@
     padding: 9px 8px;
     font-size: 13px;
   }
-  .receipt h2 {
-    font-size: 23px;
-  }
-}
-.cartRow .rowCost strong {
-  margin-left: 0;
 }
 .compareCost {
   margin: 18px 0 10px;
@@ -537,43 +621,5 @@
     flex-direction: column;
     padding: 16px;
     text-align: center;
-  }
-}
-@media (max-width: 1060px) {
-  .cartRow .itemText {
-    display: contents;
-  }
-  .cartRow .itemText > *,
-  .cartRow .rowCost {
-    grid-column: 2;
-  }
-  .cartRow .thumbLink {
-    grid-row: 1 / 5;
-  }
-  .cartRow .itemText > a {
-    margin: 0;
-  }
-  .cartRow .rowCost {
-    grid-row: 4;
-  }
-  .cartRow .cartActions {
-    grid-row: 5;
-    grid-column: 1 / 3;
-    justify-content: flex-end;
-    margin: 1px 0 0;
-    border-top: 1px solid #f1eef5;
-    padding: 4px 0 0;
-  }
-  .cartLayout .cartRow {
-    padding: 14px 0 8px;
-    row-gap: 5px;
-  }
-  .cartRow .cartActions button {
-    font-size: 13px;
-    padding-inline: 6px;
-    min-height: 34px;
-  }
-  .cartRow .lineInfo .availability {
-    white-space: nowrap;
   }
 }

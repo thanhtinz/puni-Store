@@ -33,7 +33,13 @@ Nếu trang chạy đúng origin https://punistore.com và không có thuộc t�
 
 Với URL ảnh Discord hợp lệ, avatar tài khoản thay cho linh vật và không cần tải ảnh thủ công. Khi không có URL hợp lệ hoặc tải ảnh thất bại, dùng linh vật và cho phép thử ảnh cục bộ. Không lưu URL avatar vào bộ nhớ trình duyệt lâu dài. Chạy node viewer-test.cjs Puni-detail.html để kiểm tra với dữ liệu mô phỏng và yêu cầu mạng đã chặn. Chưa triển khai vào ứng dụng V2.
 
-## Giỏ hàng
+## Trang chi tiết và giỏ hàng
+
+Mở Puni-detail.html để xem Frost Bloom. Chọn Avatar hoặc Chỉ khung. Có thể đổi mẫu trong cùng bộ sưu tập bằng nút hai bên ảnh, phím mũi tên trái và phải hoặc vuốt ngang trên ảnh. Chế độ xem hiện tại được giữ khi đổi khung hoặc phóng to. Avatar Discord được ưu tiên khi có phiên đăng nhập được ứng dụng cung cấp.
+
+Biểu tượng xe đẩy trên thanh đầu trang có số lượng ở góc trên bên phải. Thanh này ghim khi màn hình cao từ 480 px. Nút xe đẩy ở các thẻ gợi ý thêm một mẫu, sau đó chuyển thành dấu tích để mở giỏ. Số lượng tính theo số mẫu khác nhau. Khi có ít nhất 3 mẫu trên màn hình rộng tối đa 800 px, dùng Xem tổng cộng để đến ngay phần tổng tiền.
+
+Để kiểm tra từ trang chủ, chạy `node shopping-test.cjs Puni.html` sau khi dựng bản xem trước. Bài thử dùng Edge với thao tác chạm mô phỏng và tỷ giá cố định, kiểm tra chuyển khung, thêm nhanh, số lượng, bàn phím và hoàn tác. Chạy `node detail-test.cjs Puni-detail.html` để kiểm tra tên dài và chụp trang chi tiết ở nhiều kích thước.
 
 Chạy node build.cjs trong preview để nhúng cart.css và cart.js vào các tệp HTML. Mở Puni-compare.html, chọn tối đa 4 mẫu rồi bấm "Thêm vào giỏ". Cũng có thể thêm từng khung từ trang chi tiết. Mỗi SKU Gift chỉ xuất hiện một lần. Các mẫu trong bản chụp chưa mở bán. Nút Thanh toán bị khóa vì toàn bộ mẫu chưa mở bán.
 

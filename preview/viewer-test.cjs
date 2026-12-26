@@ -81,7 +81,10 @@ const base = "https://punistore.com/",
     await check(first);
     await p.click(".cartRow .thumbLink");
     await p.waitForSelector("#zoom");
-    assert.equal(await p.innerText("header a.dark"), "Giỏ (1)");
+    assert.equal(
+      await p.getAttribute("header .headerCart", "aria-label"),
+      "Giỏ hàng (1)",
+    );
     assert.deepEqual(
       await p.evaluate(() => {
         const data = JSON.parse(localStorage.getItem("puni-preview-v1"));
@@ -95,7 +98,10 @@ const base = "https://punistore.com/",
     await focus();
     await check(second);
     assert(!(await p.isVisible("#zoomView")));
-    assert.equal(await p.innerText("header a.dark"), "Giỏ (0)");
+    assert.equal(
+      await p.getAttribute("header .headerCart", "aria-label"),
+      "Giỏ hàng (0)",
+    );
     assert.equal(await p.getAttribute("#love", "aria-pressed"), "false");
     assert(!(await p.locator('img[src*="/avatars/123"]').count()));
     await p.click("#match");
