@@ -18,9 +18,11 @@ function Write-PuniNotice([string]$State,[int]$Matched=0,[int]$Total=0,[int]$Ver
 <TextBlock Margin="0,20,0,7" Foreground="#211A33" FontWeight="SemiBold" FontSize="14">Khóa API đại lý có quyền đọc</TextBlock>
 <PasswordBox Name="Entry" Height="44" FontSize="17" VerticalContentAlignment="Center" Padding="10,0" BorderBrush="#916FD6" MaxLength="512" />
 <TextBlock Foreground="#696079" TextWrapping="Wrap" FontSize="13" Margin="0,8,0,16">Khóa chỉ dùng cho phiên này, gửi đến api.cheapcord.com qua HTTPS. Đóng cửa sổ để kết thúc phiên.</TextBlock>
+<CheckBox Name="MakeReview" FontSize="14" Foreground="#352755" Margin="0,0,0,14">Lưu bảng đối chiếu riêng bên cạnh Puni.html</CheckBox>
 <Border Background="#F1ECFE" CornerRadius="10" Padding="13"><TextBlock Name="Note" Foreground="#4A3281" TextWrapping="Wrap" FontSize="14">Nhập khóa vào ô ẩn rồi chọn Kết nối. Không gửi khóa trong cuộc trò chuyện.</TextBlock></Border>
 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,23,0,2">
 <Button Name="Cancel" Width="100" Height="40" Margin="0,0,10,0" BorderThickness="0" FontSize="14" Background="#EEEAF6">Đóng</Button>
+<Button Name="Review" Width="136" Height="40" Margin="0,0,10,0" Visibility="Collapsed" BorderThickness="0" FontSize="14" Background="#EEEAF6">Xem đối chiếu</Button>
 <Button Name="Go" Width="175" Height="40" IsDefault="True" Background="#6838CB" BorderThickness="0" Foreground="White" FontSize="14" FontWeight="SemiBold">Kết nối</Button>
 </StackPanel></StackPanel>
 </Window>
@@ -29,10 +31,20 @@ $window=[Windows.Markup.XamlReader]::Load([Xml.XmlNodeReader]::new($markup))
 $entry=$window.FindName('Entry')
 $note=$window.FindName('Note')
 $go=$window.FindName('Go')
+$makeReview=$window.FindName('MakeReview')
+$review=$window.FindName('Review')
+$script:reviewFile=$null
+$review.Add_Click({
+ if($script:reviewFile -and [IO.File]::Exists($script:reviewFile)){Start-Process -FilePath $script:reviewFile}
+ else{$note.Text='Không tìm thấy bảng đối chiếu đã lưu.'}
+})
 $timer=[Windows.Threading.DispatcherTimer]::new()
 $timer.Interval=[TimeSpan]::FromMilliseconds(250)
 function Stop-PuniDecorSession {
  $timer.Stop()
+ $script:reviewFile=$null
+ $review.Visibility='Collapsed'
+ $makeReview.IsEnabled=$true
  if($script:child){
   try{if(-not $script:child.HasExited){$script:child.Kill()}}catch{}
   $script:child.Dispose()
@@ -74,6 +86,13 @@ $timer.Add_Tick({
   if($port -lt 1 -or $port -gt 65535){throw 'Invalid port'}
   $script:localUrl="http://127.0.0.1:$port/#catalog"
   $note.Text="Đã kết nối. Khớp $([int]$reply.matched) trong $([int]$reply.total) mẫu. Đã kiểm tra chi tiết $([int]$reply.verified)/$([int]$reply.groups) nhóm. Giữ cửa sổ này mở khi dùng Puni."
+  if($makeReview.IsChecked){
+   if($reply.status -eq 'ready' -and $reply.report -cmatch '^Puni-Decor-Review-[0-9a-f]{8}\.html$'){
+    $script:reviewFile=Join-Path ([IO.Path]::GetDirectoryName($StorePage)) $reply.report
+    $review.Visibility='Visible'
+   }elseif($reply.status -eq 'partial'){$note.Text+=' Chưa đủ nhóm để tạo bảng đối chiếu.'}
+   else{$note.Text+=' Không lưu được bảng. Hãy kiểm tra quyền ghi thư mục.'}
+  }
   $go.Content='Mở Decor'
   $go.IsEnabled=$true
   $entry.IsEnabled=$false
@@ -84,6 +103,7 @@ $go.Add_Click({
  if($script:localUrl){Start-Process -FilePath $script:localUrl;return}
  if(-not $entry.SecurePassword.Length){[void]$entry.Focus();return}
  $go.IsEnabled=$false
+ $makeReview.IsEnabled=$false
  $go.Content='Đang kết nối…'
  $entry.IsEnabled=$false
  $note.Text='Đang đối chiếu mã sản phẩm và loại Decor. Vui lòng giữ cửa sổ mở.'
@@ -92,6 +112,7 @@ $go.Add_Click({
   $info.FileName=$nodeExe
   $info.WorkingDirectory=$PSScriptRoot
   $info.Arguments='decor-connect.cjs "'+$StorePage+'"'
+  if($makeReview.IsChecked){$info.Arguments+=' --review'}
   $info.UseShellExecute=$false
   $info.CreateNoWindow=$true
   $info.RedirectStandardInput=$true

@@ -56,12 +56,12 @@ function startDiscord(
 ) {
   const raw = artwork.local(fs.readFileSync(filename, "utf8"));
   render(raw, {});
+  let host;
   let recent = [],
     active = 0;
   const server = http.createServer(
     { requestTimeout: 12000, headersTimeout: 8000 },
     async (req, res) => {
-      const host = "127.0.0.1:" + server.address().port;
       res.setHeader("Cache-Control", "no-store");
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Referrer-Policy", "no-referrer");
@@ -133,15 +133,25 @@ function startDiscord(
   );
   return new Promise((resolve, reject) => {
     server.on("error", reject);
-    server.listen(0, "127.0.0.1", () =>
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (
+        !address ||
+        typeof address === "string" ||
+        address.address !== "127.0.0.1"
+      ) {
+        server.close();
+        return reject(new Error("Loopback address required"));
+      }
+      host = "127.0.0.1:" + address.port;
       resolve({
-        url: "http://127.0.0.1:" + server.address().port,
+        url: "http://" + host,
         close() {
           server.close();
           server.closeAllConnections();
         },
-      }),
-    );
+      });
+    });
   });
 }
 if (require.main === module) {

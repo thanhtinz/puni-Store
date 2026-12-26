@@ -31,7 +31,12 @@ function parseItem(x) {
   };
 }
 
-function createDecorSource({ key = "", request = fetch, now = Date.now } = {}) {
+function createDecorSource({
+  key = "",
+  request = fetch,
+  now = Date.now,
+  reviewDetails = null,
+} = {}) {
   const enabled =
     typeof key === "string" && /^cc_(?:live|test)_[A-Za-z0-9_-]+$/.test(key);
   let failure = enabled ? "pending" : "format";
@@ -100,7 +105,10 @@ function createDecorSource({ key = "", request = fetch, now = Date.now } = {}) {
         for (const raw of page.products) {
           const p = parseItem(raw);
           requireValid(!rows.has(p.sku) && !slugs.has(p.slug));
-          rows.set(p.sku, p);
+          rows.set(
+            p.sku,
+            reviewDetails ? { ...p, detail: reviewDetails(raw) } : p,
+          );
           slugs.add(p.slug);
         }
       } while (rows.size < total);
@@ -131,8 +139,8 @@ function createDecorSource({ key = "", request = fetch, now = Date.now } = {}) {
     );
     return one;
   }
-  // Private connection check: counts only, never exported by the HTTP server.
-  async function inspect(items) {
+  // Return counts only. The optional operator callback runs after all sample checks pass.
+  async function inspect(items, onReady) {
     const summary = await sync(items);
     if (!summary) return { status: failure };
     const entries = await catalog();
@@ -152,6 +160,7 @@ function createDecorSource({ key = "", request = fetch, now = Date.now } = {}) {
         if (blockedUntil > now()) break;
       }
     }
+    if (verified === samples.size && onReady) onReady(entries.values());
     return {
       status:
         verified === samples.size ? "ready" : verified ? "partial" : failure,

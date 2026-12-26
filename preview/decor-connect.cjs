@@ -20,19 +20,50 @@ function readOnlyRequest(url, options) {
     throw Error("Rejected operation");
   return fetch(url, options);
 }
-async function connect(key, file, request = readOnlyRequest) {
-  const source = createDecorSource({ key, request });
-  const result = await source.inspect(products);
+async function connect(
+  key,
+  file,
+  request = readOnlyRequest,
+  createReview = false,
+) {
+  const review = createReview ? require("./decor-review.cjs") : null;
+  const source = createDecorSource({
+    key,
+    request,
+    reviewDetails: review?.details,
+  });
+  let changes;
+  const result = await source.inspect(
+    products,
+    review
+      ? (entries) => {
+          changes = review.compare(products, entries);
+        }
+      : undefined,
+  );
   if (!["ready", "partial"].includes(result.status)) return { result };
   const decor = createDecorApi({ source });
   const server = await startDiscord(file, { decor });
+  let report;
+  if (changes) {
+    try {
+      report = review.writeReview(file, changes);
+    } catch {
+      report = null;
+    }
+  }
   return {
-    result: { ...result, port: Number(new URL(server.url).port) },
+    result: {
+      ...result,
+      ...(changes ? { report } : {}),
+      port: Number(new URL(server.url).port),
+    },
     server,
   };
 }
 async function main() {
-  if (process.stdin.isTTY || process.argv.length > 3)
+  const createReview = process.argv[3] === "--review";
+  if (process.stdin.isTTY || process.argv.length > (createReview ? 4 : 3))
     throw Error("Private input required");
   const bytes = Buffer.alloc(512);
   let size = 0;
@@ -46,7 +77,12 @@ async function main() {
     const key = bytes.toString("utf8", 0, size).trim();
     bytes.fill(0);
     const file = process.argv[2] || path.join(__dirname, "Puni.html");
-    const { result, server } = await connect(key, file);
+    const { result, server } = await connect(
+      key,
+      file,
+      readOnlyRequest,
+      createReview,
+    );
     process.stdout.write(JSON.stringify(result) + "\n");
     if (!server) process.exitCode = 1;
   } finally {

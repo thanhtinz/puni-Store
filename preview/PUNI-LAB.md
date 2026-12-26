@@ -12,6 +12,16 @@ Trong gói đã giải nén, mở **Ket-noi-Decor.cmd** với Node.js 24 và Win
 - Kết nối danh mục không tự mở bán. Puni vẫn quyết định sản phẩm, giá niêm yết và tình trạng bán. Mẫu chỉ có ở nguồn cần được duyệt riêng và gói tùy chỉnh không được ghép theo tên.
 - `node decor-connect-test.cjs Puni.html` kiểm tra kết nối bằng phản hồi giả lập, lỗi xác thực, danh sách đường dẫn được phép, năm loại sản phẩm và giới hạn hiển thị thông tin nội bộ. Không cần khóa để chạy kiểm thử này.
 
+### Đối chiếu mẫu mới trên máy
+
+Trước khi kết nối, đánh dấu **Lưu bảng đối chiếu riêng bên cạnh Puni.html** nếu muốn tạo báo cáo. Khi mọi nhóm khớp đều qua kiểm tra chi tiết, bấm **Xem đối chiếu**. Mỗi lần lưu tạo một tệp HTML mới. Không có thêm yêu cầu API cho báo cáo. Phiên có lỗi một phần sẽ không tạo tệp.
+
+- **Mẫu mới** gồm mã chưa có trong Puni. Lọc theo bộ sưu tập, loại, tên, kiểu hoặc mã. Hai kiểu cùng tên vẫn giữ hai mã riêng. Bộ lọc không xóa lựa chọn.
+- **Khác loại**, **Thiếu trên API** và **Riêng Puni** tách riêng các mục cần kiểm tra. Không tự xóa sản phẩm hay đổi ảnh. Ảnh xem trước chỉ tải từ Discord khi mở báo cáo.
+- **Tải danh sách** lưu JSON chứa thời điểm lập bảng, loại đối chiếu, phiên bản và các cặp mã, loại đã chọn. Đây là danh sách để duyệt, không nhập hàng hoặc mở bán. Cần kiểm tra lại mã và giá trước khi áp dụng.
+- Tệp ở lại trên máy sau khi đóng phiên. Chỉ lưu trong thư mục riêng, không đưa lên máy chủ web. Máy chủ thử nghiệm Puni không có đường dẫn tải báo cáo.
+- Chạy `node decor-review-test.cjs Puni.html` trong mã nguồn để thử nhiều trang danh mục, dữ liệu sai, cách ly báo cáo và lựa chọn ghi tệp bằng dữ liệu mô phỏng.
+
 ## Decor và tìm kiếm từ Discord Shop
 
 Chạy **Mo-Puni-API.cmd** trên Windows với Node.js 24 và mở địa chỉ có đuôi `/#catalog`. Dán mã `1556807371660206281` hoặc `https://discord.com/shop#itemSkuId=1556807371660206281` vào ô tìm kiếm. Mở Bloodweb, bấm **Kiểm tra hàng**. Có thể kiểm tra trên cả ba ngôn ngữ. Tìm theo mã và link cũng hoạt động trên trang chủ, danh sách sản phẩm và phần so sánh khung. Puni đọc mã tại máy và không mở đường dẫn vừa dán.
