@@ -67,6 +67,7 @@
     details {
       position: relative;
     }
+    summary::-webkit-details-marker { display: none; }
     summary {
       list-style: none;
     }
@@ -639,7 +640,7 @@
         x = products.find((y) => y.slug === id),
         main = $("main");
       $("header").innerHTML =
-        `<button id="burger" aria-label="Menu" aria-haspopup="dialog" aria-controls="drawer"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button><a class="logo" href="#">puni<b>✦</b>store</a><details><summary>${langs[lang].toUpperCase()} · ${cur} ▾</summary><div class="panel"><label>${t(1)}<select id="lang">${options(["Tiếng Việt", "English", "Русский"], lang)}</select></label><label>${t(2)}<select id="cur">${options(valid(fx) ? cs : ["USD"], cs.indexOf(cur))}</select></label><small>${t(17)}</small></div></details><a class="dark btn" href="#cart">${t(0)} (${cart.size})</a>`;
+        `<button id="burger" aria-label="Menu" aria-haspopup="dialog" aria-controls="drawer"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button><a class="logo" href="#">puni<b>✦</b>store</a><details><summary>${langs[lang].toUpperCase()} · ${cur}</summary><div class="panel"><label>${t(1)}<select id="lang">${options(["Tiếng Việt", "English", "Русский"], lang)}</select></label><label>${t(2)}<select id="cur">${options(valid(fx) ? cs : ["USD"], cs.indexOf(cur))}</select></label><small>${t(17)}</small></div></details><a class="dark btn" href="#cart">${t(0)} (${cart.size})</a>`;
       $("#burger").onclick = () => {
         const d = $("#drawer");
         const labels = [
