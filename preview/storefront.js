@@ -304,10 +304,13 @@ function resetStore() {
 const returnViews = new Map();
 let returnId = 0,
   pendingDetailId = 0;
-function rememberListing(link) {
+function rememberListing(link, detail = true) {
   const id = ++returnId;
   returnViews.set(id, {
     route: location.hash,
+    decor: link.closest(".grid")
+      ? { activeKind, q, col, page, sort, maxPrice, fav }
+      : null,
     query: storeQuery,
     order: storeOrder,
     listMode,
@@ -318,8 +321,9 @@ function rememberListing(link) {
   });
   if (returnViews.size > 20)
     returnViews.delete(returnViews.keys().next().value);
-  pendingDetailId = id;
+  pendingDetailId = detail ? id : 0;
   history.replaceState({ ...history.state, puniListing: id }, "");
+  return id;
 }
 function noteDetailOrigin() {
   const view = returnViews.get(pendingDetailId);
@@ -342,7 +346,14 @@ function bindListingReturn(main) {
 }
 function resumeListing() {
   const view = returnViews.get(history.state?.puniListing);
-  if (!view || view.route !== location.hash) return null;
+  if (
+    !view ||
+    (view.route !== location.hash &&
+      !(view.decor && location.hash === "#catalog"))
+  )
+    return null;
+  if (view.decor)
+    ({ activeKind, q, col, page, sort, maxPrice, fav } = view.decor);
   storeQuery = view.query;
   storeOrder = view.order;
   listMode = view.listMode;
@@ -351,9 +362,11 @@ function resumeListing() {
   return view;
 }
 function returnToItem(view) {
-  const link = Array.from(document.querySelectorAll("main .storeCard a")).find(
-    (el) => el instanceof HTMLAnchorElement && el.hash === view.href,
-  );
+  const link = Array.from(
+    document.querySelectorAll(
+      view.decor ? ".browse .grid article > a" : "main .storeCard a",
+    ),
+  ).find((el) => el instanceof HTMLAnchorElement && el.hash === view.href);
   if (!(link instanceof HTMLAnchorElement)) return false;
   link.focus({ preventScroll: true });
   const top = Math.max(
@@ -362,6 +375,67 @@ function returnToItem(view) {
   );
   scrollBy(0, link.getBoundingClientRect().top - top);
   return true;
+}
+// The cart can be opened directly from a listing or after trying several
+// items. Reuse its in-memory snapshot, never the search string in the URL.
+function openBag(originLink = null) {
+  if (location.hash === "#cart") {
+    $("main").focus({ preventScroll: true });
+    scrollTo(0, 0);
+    return;
+  }
+  let origin = history.state?.puniOrigin ?? history.state?.puniBag;
+  if (
+    !originLink &&
+    ($(".browse .grid") ||
+      ($("#storeSearch") &&
+        (location.hash === "#products" || storeQuery.trim())))
+  ) {
+    const top = $("header").getBoundingClientRect().bottom;
+    const links = Array.from(
+      document.querySelectorAll(
+        ".browse .grid article > a,#storeResults .storeCard > a",
+      ),
+    );
+    originLink =
+      links.find((el) => el.getBoundingClientRect().bottom > top + 32) ||
+      links.at(-1);
+  }
+  if (originLink) origin = rememberListing(originLink, false);
+  showBagRoute("#cart", origin);
+}
+function showBagRoute(hash, origin) {
+  history.pushState(
+    returnViews.has(origin) ? { puniBag: origin } : null,
+    "",
+    hash,
+  );
+  ticket++;
+  $("details").open = false;
+  render();
+  $("main").focus({ preventScroll: true });
+  scrollTo(0, 0);
+}
+function bindCartReturn(main) {
+  const id = history.state?.puniBag;
+  const view = returnViews.get(id);
+  if (!view) return;
+  const link = main.querySelector(".bagTrail a");
+  const route = view.decor ? "#catalog" : view.route || "#";
+  link.href = route;
+  if (!view.decor) link.innerHTML = icon("back") + shopText("products");
+  link.onclick = (e) => {
+    if (e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+    e.preventDefault();
+    history.pushState({ puniListing: id }, "", route);
+    ticket++;
+    const previous = resumeListing();
+    render();
+    if (!previous || !returnToItem(previous)) {
+      $("main").focus({ preventScroll: true });
+      scrollTo(0, 0);
+    }
+  };
 }
 function serviceRoute(hash) {
   const id = hash.slice(1).split("?")[0];

@@ -73,13 +73,17 @@ Chạy `node mobile-test.cjs Puni.html` để mô phỏng thao tác chạm ở 7
 
 Mở Puni-detail.html để xem Frost Bloom. Chọn Avatar hoặc Chỉ khung. Có thể đổi mẫu trong cùng bộ sưu tập bằng nút hai bên ảnh, phím mũi tên trái và phải hoặc vuốt ngang trên ảnh. Chế độ xem hiện tại được giữ khi đổi khung hoặc phóng to. Avatar Discord được ưu tiên khi có phiên đăng nhập được ứng dụng cung cấp.
 
-Biểu tượng xe đẩy trên thanh đầu trang có số lượng ở góc trên bên phải. Thanh này ghim khi màn hình cao từ 480 px. Nút xe đẩy ở các thẻ gợi ý thêm một mẫu, sau đó chuyển thành dấu tích để mở giỏ. Số lượng tính theo số mẫu khác nhau. Khi có ít nhất 3 mẫu trên màn hình rộng tối đa 800 px, dùng Xem tổng cộng để đến ngay phần tổng tiền.
+Biểu tượng xe đẩy trên thanh đầu trang có số lượng ở góc trên bên phải. Thanh này ghim khi màn hình cao từ 480 px. Nút xe đẩy ở các thẻ gợi ý thêm một mẫu, sau đó chuyển thành dấu tích để mở giỏ. Số lượng tính theo số mẫu khác nhau. Nếu giỏ có từ 3 mẫu, trên màn hình rộng tối đa 800 px có thể chạm số tiền cạnh ô chọn tất cả để đi thẳng đến phần tổng. Số trên biểu tượng giỏ luôn tính mọi mẫu, kể cả mẫu bỏ chọn.
 
 Để kiểm tra từ trang chủ, chạy `node shopping-test.cjs Puni.html` sau khi dựng bản xem trước. Bài thử dùng Edge với thao tác chạm mô phỏng và tỷ giá cố định, kiểm tra chuyển khung, thêm nhanh, số lượng, bàn phím và hoàn tác. Chạy `node detail-test.cjs Puni-detail.html` để kiểm tra tên dài và chụp trang chi tiết ở nhiều kích thước.
 
 Chạy node build.cjs trong preview để nhúng cart.css và cart.js vào các tệp HTML. Mở Puni-compare.html, chọn tối đa 4 mẫu rồi bấm "Thêm vào giỏ". Cũng có thể thêm từng khung từ trang chi tiết. Mỗi SKU Gift chỉ xuất hiện một lần. Các mẫu trong bản chụp chưa mở bán. Nút Thanh toán bị khóa vì toàn bộ mẫu chưa mở bán.
 
-Giỏ có thể chuyển mẫu sang Yêu thích, thêm lại hoặc hoàn tác ngay lần xóa gần nhất. Từ giỏ chứa 2–4 mẫu, chọn So sánh khung để so đúng các mẫu đã thêm. Dùng biểu tượng sửa tiền hiển thị để đổi đơn vị. Tính tổng theo cent USD trước khi quy đổi. Dòng chênh lệch chỉ hiện khi tổng quy đổi khác tổng từng dòng đã làm tròn.
+Tích từng mẫu hoặc chọn tất cả để tính tổng, lưu vào Yêu thích hoặc bỏ khỏi giỏ. Hoàn tác khôi phục vị trí và trạng thái lựa chọn của các mẫu vừa bỏ, giữ nguyên các mục đã yêu thích từ trước. Chọn riêng 2–4 khung avatar để so sánh, kể cả khi giỏ có các loại sản phẩm khác. Đổi tiền hiển thị ở phần tổng. Bản thử cộng giá của các mục đã chọn theo cent USD rồi quy đổi một lần. Dòng chênh lệch chỉ hiện khi tổng quy đổi khác tổng từng dòng đã làm tròn.
+
+Khi đi từ danh sách sản phẩm hoặc lưới Decor vào chi tiết, có thể vuốt giữa các mẫu cùng loại trong bộ sưu tập. Số cạnh tên bộ sưu tập cho biết vị trí hiện tại. Quay lại từ trang chi tiết hoặc dùng liên kết đầu giỏ để trở về đúng kết quả, bộ lọc và vị trí ban đầu. Vị trí được giữ trong bộ nhớ của thẻ trình duyệt, tối đa 20 lần mở danh sách, không giữ sau khi tải lại trang.
+
+Chạy `node basket-test.cjs Puni.html` để kiểm tra đường đi từ tìm kiếm đến chi tiết và giỏ, quay lại trang 2 của Decor, chọn một phần giỏ, so sánh, quy đổi tổng, lưu và hoàn tác nhiều mẫu, bàn phím và bố cục ở 9 độ rộng với 3 ngôn ngữ. Bài thử dùng tỷ giá cố định, không tạo đơn.
 
 Trong tệp file://, giỏ, danh sách đã xem và yêu thích lưu cục bộ trong phạm vi trình duyệt cho phép. Các tệp khác nhau có thể không dùng chung dữ liệu. Khi nhúng trên web, các danh sách thử này chỉ nằm trong bộ nhớ trang và được xóa khi chuyển tài khoản, gọi setViewer hoặc rời trang. Chỉ gọi setViewer khi trạng thái đăng nhập thay đổi. Chưa đồng bộ với giỏ thật của V2. Không dùng URL avatar để xác nhận chủ tài khoản.
 

@@ -97,23 +97,133 @@ body:has(.cartHead) header {
   margin-left: auto;
 }
 .cartBoard {
-  display: grid;
-  gap: 14px;
+  position: relative;
+  border: 1px solid #e8e3ef;
+  background: white;
+  box-shadow: 0 5px 16px #2b154606;
+  border-radius: 22px;
 }
-.cartLayout .cartRow,
+.bagCompare:empty {
+  display: none;
+}
+.bagTools,
+.bagAll,
+.bagBatch,
+.bagBatch button,
+.bagCheck {
+  display: flex;
+  align-items: center;
+}
+.bagTools {
+  padding: 5px 14px 5px 10px;
+  border-radius: 21px 21px 0 0;
+  border-bottom: 1px solid #e9e4f2;
+  background: #f4f1fc;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.bagTools button {
+  font-size: 13px;
+}
+.bagAll,
+.bagCheck {
+  cursor: pointer;
+  color: #312746;
+  gap: 7px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.bagAll b {
+  background: #e9e2fc;
+  padding: 2px 6px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: #6b3bd0;
+}
+.bagCheck {
+  width: 40px;
+  align-self: stretch;
+  justify-content: center;
+}
+.bagAll input,
+.bagCheck input {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  cursor: pointer;
+  accent-color: #713be0;
+  border-radius: 6px;
+  margin: 0;
+  padding: 0;
+}
+.bagAll input {
+  margin: 0 10.5px;
+}
+.bagBatch {
+  margin-left: auto;
+  gap: 5px;
+}
+.bagBatch button {
+  justify-content: center;
+  gap: 6px;
+  min-width: 40px;
+  min-height: 40px;
+  color: #593898;
+  border: 0;
+  background: none;
+  padding: 6px 10px;
+  font-weight: 600;
+}
+.bagBatch button[data-batch="remove"] {
+  color: #9f3559;
+}
+.bagBatch button:hover {
+  background: white;
+}
+.bagBatch button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.cartBoard input:focus-visible,
+.cartHead button:focus-visible {
+  outline: 3px solid #9977f5;
+  outline-offset: 3px;
+}
+.cartLayout .cartRow {
+  display: grid;
+  grid-template-columns: 40px 106px minmax(0, 1fr) auto;
+  column-gap: 14px;
+  padding: 18px 20px 18px 10px;
+  align-items: center;
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+  position: relative;
+  scroll-margin-top: 168px;
+}
+.cartRow + .cartRow {
+  border-top: 1px solid #eeebf2;
+}
+.cartRow:has(input:not(:checked)) .rowCost strong {
+  color: #706878;
+}
+.cartRow:has(input:checked) .rowCost strong {
+  color: #612dcb;
+}
+.cartBoard .cartActions button {
+  min-height: 38px;
+}
+.cartBoard .cartActions {
+  margin-top: 5px;
+}
 .receipt,
 .emptyBag {
   background: white;
   border-radius: 23px;
   border: 1px solid #e6e1ed;
   box-shadow: 0 5px 15px #240f4805;
-}
-.cartLayout .cartRow {
-  display: grid;
-  grid-template-columns: 130px minmax(0, 1fr) auto;
-  gap: 20px;
-  padding: 18px 23px 18px 18px;
-  align-items: center;
 }
 .cartRow .thumbLink {
   display: block;
@@ -224,9 +334,11 @@ body:has(.cartHead) header {
   width: 6px;
   height: 6px;
 }
-.receipt {
+.bagSummary {
   position: sticky;
   top: 105px;
+}
+.receipt {
   overflow: hidden;
   box-shadow: 0 12px 34px #3017530b;
 }
@@ -354,6 +466,13 @@ body:has(.cartHead) header {
 .savedCart {
   margin-top: 26px;
 }
+.savedHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
 .savedCart h3 {
   font-size: 20px;
   letter-spacing: -0.03em;
@@ -435,7 +554,7 @@ body:has(.cartHead) header {
   }
 }
 @media (max-height: 620px) {
-  .receipt {
+  .bagSummary {
     position: static;
   }
 }
@@ -447,11 +566,8 @@ body:has(.cartHead) header {
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
   }
-  .receipt {
+  .bagSummary {
     position: static;
-  }
-  .cartBoard {
-    gap: 10px;
   }
   .cartHead {
     margin: 10px 0 16px;
@@ -491,44 +607,92 @@ body:has(.cartHead) header {
   }
   #jumpTotal {
     display: inline-flex;
+    background: white;
+    justify-content: center;
+    min-height: 36px;
+    padding: 6px 10px;
+    border-radius: 12px;
+    font-weight: 700;
+    gap: 5px;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
     font-size: 13px;
   }
 }
-@media (max-width: 1060px) and (min-width: 801px), (max-width: 650px) {
+@media (min-height: 620px) and (max-width: 800px) {
+  .bagTools {
+    position: sticky;
+    top: 70px;
+    z-index: 3;
+  }
+  .cartLayout input,
+  .cartLayout a,
+  .cartLayout button {
+    scroll-margin-top: 84px;
+  }
+}
+@media (max-width: 1060px) {
+  .bagBatch button span {
+    display: none;
+  }
+  .bagBatch button {
+    padding: 5px;
+    min-width: 40px;
+  }
+  .bagBatch {
+    gap: 0;
+  }
+  .bagTools {
+    padding: 3px 6px 3px 1px;
+  }
   .cartLayout .cartRow {
-    padding: 14px 14px 6px;
-    border-radius: 20px;
-    grid-template-columns: clamp(74px, 23vw, 110px) minmax(0, 1fr);
-    gap: 4px 14px;
+    grid-template-columns: 34px clamp(72px, 20vw, 94px) minmax(0, 1fr) 38px;
+    column-gap: 6px;
+    row-gap: 4px;
+    padding: 15px 5px 15px 1px;
+  }
+  .bagCheck {
+    width: 34px;
+    grid-column: 1;
+    grid-row: 1/5;
+  }
+  .bagAll input {
+    margin: 0 7.5px;
   }
   .cartRow .thumbLink {
-    grid-column: 1;
+    grid-column: 2;
     grid-row: 1/5;
     align-self: center;
   }
-  .itemText {
+  .cartRow .itemText {
     display: contents;
   }
-  .itemText > *,
+  .cartRow .itemText > *,
   .cartRow .rowCost {
-    grid-column: 2;
+    grid-column: 3;
+    padding-left: 5px;
     overflow-wrap: anywhere;
   }
-  .itemText > a {
-    margin: 0;
-    font-size: 18px;
+  .cartRow .itemText small {
+    font-size: 11px;
+    line-height: 1.35;
   }
-  .itemText small,
-  .lineInfo {
+  .cartRow .itemText > a {
+    font-size: 17px;
+    line-height: 1.18;
+    margin: 0;
+  }
+  .cartRow .lineInfo {
     font-size: 12px;
+    gap: 4px;
   }
   .cartRow .rowCost {
     grid-row: 4;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    padding: 1px 0 0;
-    gap: 4px 8px;
+    gap: 4px 7px;
+    padding-top: 2px;
   }
   .rowCost strong {
     font-size: 16px;
@@ -538,28 +702,46 @@ body:has(.cartHead) header {
   }
   .rowCost .availability {
     font-size: 11px;
-    padding: 3px 7px;
+    padding: 2px 6px;
     gap: 4px;
   }
-  .cartRow .cartActions {
-    grid-column: 1/-1;
-    grid-row: 5;
-    justify-content: flex-end;
-    margin: 6px 0 0;
-    border-top: 1px solid #f1eef5;
-    padding-top: 3px;
-    gap: 18px;
+  .cartRow .itemText .cartActions {
+    grid-area: 1/4/5/5;
+    align-self: center;
+    flex-direction: column;
+    gap: 1px;
+    margin: 0;
+    padding: 0;
   }
   .cartRow .cartActions button {
-    min-height: 36px;
-    padding: 6px 4px;
+    padding: 0;
+    justify-content: center;
+    width: 38px;
+    min-height: 42px;
+  }
+  .cartRow .cartActions button span {
+    display: none;
+  }
+  .cartRow .cartActions button svg:not(.orbit) {
+    width: 18px;
+    height: 18px;
+  }
+}
+@media (max-width: 540px) {
+  .bagTools:has(#jumpTotal) .bagAll span {
+    display: none;
+  }
+  .bagTools .bagAll {
+    gap: 2px;
+  }
+  .bagTools #jumpTotal {
+    margin: 0 auto;
+  }
+  .bagTools:has(#jumpTotal) .bagBatch {
+    margin-left: 0;
   }
 }
 @media (max-width: 365px) {
-  .cartLayout .cartRow {
-    padding-inline: 11px;
-    column-gap: 10px;
-  }
   .cartHead h1 {
     font-size: 25px;
     gap: 6px;
@@ -569,11 +751,20 @@ body:has(.cartHead) header {
     padding: 7px;
     gap: 3px;
   }
-  .itemText > a {
+  .cartLayout .cartRow {
+    grid-template-columns: 32px 63px minmax(0, 1fr) 34px;
+    column-gap: 3px;
+  }
+  .cartRow .itemText > a {
     font-size: 16px;
   }
-  .cartRow .cartActions {
-    gap: 9px;
+  .bagTools #jumpTotal {
+    padding: 4px 5px;
+    gap: 2px;
+    font-size: 12px;
+  }
+  .cartRow .cartActions button {
+    width: 34px;
   }
   .savedRow {
     gap: 8px;

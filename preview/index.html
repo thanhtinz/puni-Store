@@ -441,7 +441,21 @@
       background: none;
       flex-shrink: 0;
     }
+    .trail .detailIndex {
+      margin-left: auto;
+      white-space: nowrap;
+      flex: none;
+      color: #6034b2;
+      background: #f1eaff;
+      border-radius: 20px;
+      padding: 4px 9px;
+      font-size: 12px;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+    }
     .trail #same {
+      min-width: 0;
+      overflow-wrap: anywhere;
       color: #352751;
       font-weight: 600;
       flex-shrink: 1;
@@ -1700,6 +1714,7 @@
     function clearViewerSelections() {
       if (standalone) return;
       cart.clear();
+      unchecked.clear();
       saved.clear();
       savedTerms.clear();
       recentTerms.clear();
@@ -1722,6 +1737,9 @@
             lang,
             cur,
             cart: standalone ? [...cart] : [],
+            unchecked: standalone
+              ? [...unchecked].filter((id) => cart.has(id))
+              : [],
             saved: standalone ? [...saved] : [],
             savedTerms: standalone ? Object.fromEntries(savedTerms) : {},
             recentTerms: standalone
@@ -1834,8 +1852,7 @@
       if ($("#addSelection"))
         $("#addSelection").onclick = () => {
           for (const item of chosen) cart.add(item.slug);
-          persist();
-          location.hash = "cart";
+          openBag();
         };
       const refreshMatches = () => {
         const terms = fold(filterMatch.trim()).split(/\s+/);
@@ -1980,7 +1997,7 @@
         b.onclick = () => {
           const id = b.dataset.quick;
           if (cart.has(id)) {
-            location.hash = "cart";
+            openBag(b.closest(".grid article")?.querySelector("a") || null);
             return;
           }
           cartEdit = null;
@@ -2050,7 +2067,7 @@
         return `<a class="stepFrame" data-step="${step}" aria-label="${label}" title="${label}" href="#${item.slug}">${icon("next")}</a>`;
       };
       main.innerHTML = `
-     <nav class="trail"><a href="#catalog">${icon("back")}${t(5)}</a>${icon("next", "sep")}<button id="same">${esc(x.collectionName)}</button></nav>
+     <nav class="trail"><a href="#catalog">${icon("back")}${t(5)}</a>${icon("next", "sep")}<button id="same">${esc(x.collectionName)}</button>${collection.length > 1 ? `<span class="detailIndex">${position + 1} / ${collection.length}</span>` : ""}</nav>
      <section class="studio" data-product-kind="${x.decorType}">
      <div class="showcase" data-tone="${tone}" data-only="${frameOnly}">
      ${orbit}
@@ -2111,7 +2128,9 @@
             dy = e.clientY - start.y;
           start = null;
           if (Math.abs(dx) > Math.max(48, Math.abs(dy) * 1.6))
-            location.hash = adjacent(dx < 0 ? 1 : -1).slug;
+            $(
+              ".frameStage .stepFrame[data-step='" + (dx < 0 ? 1 : -1) + "']",
+            ).click();
         };
       }
       const changeMode = (only) => {
@@ -2218,6 +2237,10 @@
           d.close();
           if (btn.id === "closeNav") return;
           const i = Number(btn.dataset.nav);
+          if (i === 6) {
+            openBag();
+            return;
+          }
           if (i === 7) {
             openCompare();
             return;
@@ -2291,8 +2314,7 @@
         $("#add").onclick = () => {
           cartEdit = null;
           cart.add(id);
-          location.hash = "cart";
-          persist();
+          openBag();
         };
       } else if (["cart", "review"].includes(id)) {
         showBag(main);
@@ -2313,15 +2335,35 @@
     }
     document.onclick = (e) => {
       if (!(e.target instanceof Element)) return;
-      const itemLink = e.target.closest("#storeResults .storeCard a");
-      if (
-        itemLink instanceof HTMLAnchorElement &&
+      const plainClick =
         !e.defaultPrevented &&
         !e.metaKey &&
         !e.ctrlKey &&
         !e.altKey &&
-        !e.shiftKey
-      )
+        !e.shiftKey;
+      if (plainClick && e.target.closest("header .headerCart")) {
+        e.preventDefault();
+        openBag();
+        return;
+      }
+      const step = e.target.closest(".studio .stepFrame");
+      if (
+        plainClick &&
+        step instanceof HTMLAnchorElement &&
+        returnViews.has(history.state?.puniOrigin)
+      ) {
+        e.preventDefault();
+        history.replaceState(history.state, "", step.hash);
+        ticket++;
+        render();
+        $("main").focus({ preventScroll: true });
+        scrollTo(0, 0);
+        return;
+      }
+      const itemLink = e.target.closest(
+        "#storeResults .storeCard a,.browse .grid article > a",
+      );
+      if (plainClick && itemLink instanceof HTMLAnchorElement)
         rememberListing(itemLink);
       if (!(e.target instanceof HTMLElement)) return;
       const activeLink = e.target.closest(".shopLinks a, .wideNav a, .shopAll");
@@ -2501,6 +2543,8 @@
         recent = s.recent.filter((k) => lookupItem(k)).slice(0, 6);
       if (standalone && Array.isArray(s.cart))
         cart = new Set(s.cart.filter((k) => bySlug.has(k)));
+      if (standalone && Array.isArray(s.unchecked))
+        for (const id of s.unchecked) if (cart.has(id)) unchecked.add(id);
       if (standalone && Array.isArray(s.saved))
         saved = new Set(s.saved.filter((k) => lookupItem(k)));
       if (standalone) {
