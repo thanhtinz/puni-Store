@@ -1396,15 +1396,11 @@
       ["Giá giảm", "Price ↓", "Цена ↓"],
       ["Yêu thích", "Saved", "Избранное"],
       ["Chưa mở bán", "Unavailable", "Недоступно"],
-      ["Thêm vào giỏ thử", "Add to preview cart", "В пробную корзину"],
-      ["Giỏ dự toán", "Preview cart", "Пробная корзина"],
-      ["Xem dự toán", "Review estimate", "Проверить сумму"],
-      ["Tổng", "Total", "Итого"],
-      [
-        "Chỉ xem thử · Không tạo đơn · Thanh toán bằng USD",
-        "Preview only · No orders · Charges in USD",
-        "Предпросмотр · Без заказа · Оплата в USD",
-      ],
+      ["Thêm vào giỏ", "Add to cart", "В корзину"],
+      ["Giỏ hàng", "Shopping cart", "Корзина"],
+      ["Thanh toán", "Checkout", "Перейти к оплате"],
+      ["Tổng cộng", "Total", "Итого"],
+      ["Thanh toán bằng USD", "Payments are processed in USD", "Оплата в USD"],
       ["Chưa có sản phẩm", "No items", "Нет товаров"],
       ["Xóa", "Remove", "Удалить"],
       ["Xem trên Puni Store", "View on Puni Store", "Открыть Puni Store"],
@@ -1814,7 +1810,7 @@
           .join("") +
         "</div>" +
         (chosen.length
-          ? `<div class="compareCost"><span>${t(16)} · <b>${money(chosen.reduce((sum, x) => sum + price(x), 0))}</b></span><button id="addSelection">${icon("bag")}${already ? copy("added") : cartT("addSelection")}</button></div>`
+          ? `<div class="compareCost"><span>${t(16)} · <b>${money(chosen.reduce((sum, x) => sum + price(x), 0))}</b></span><button id="addSelection">${icon("bag")}${already ? copy("added") : t(13)}</button></div>`
           : "") +
         '<p role="status">' +
         (chosen.length === 4 ? t(40) : t(41)) +
@@ -1890,13 +1886,11 @@
       theme2: ["Hồng", "Rose", "Розовый"],
       theme3: ["Than", "Charcoal", "Графитовый"],
       shortCompare: ["So sánh", "Compare", "Сравнить"],
-      add: ["Thêm vào giỏ thử", "Add to test cart", "В тестовую корзину"],
-      added: ["Xem giỏ thử", "View test cart", "Открыть корзину"],
+      added: ["Xem giỏ hàng", "View cart", "Открыть корзину"],
     };
     const copy = (k) => studioCopy[k][lang];
     const shapes = {
       edit: "M14 5l5 5M4 20l5-1L21 7l-5-5L4 14Z",
-      print: "M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6ZM17 11.5h1",
       bin: "M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7m4-7v7",
       heart: "M12 21l-8.2-8C-1 8 4 1.5 9 4.3L12 6.4l3-2.1C20 1.5 25 8 20.2 13Z",
       arrow: "M4 12h16m-7-7 7 7-7 7",
@@ -1971,7 +1965,7 @@
  <h1>${esc(x.name)}</h1>
  <div class="priceLine"><h2>${money(price(x))}</h2><span class="availability">${t(12)}</span></div>
  <div class="package"><span class="iconTile">${icon("gift")}</span><div><small>${copy("type")}</small><strong>${v(x).name === "Gift" ? copy("gift") : esc(v(x).name)}</strong></div><span class="qty">× 1</span></div>
- <div class="detailActions"><button id="add">${icon("bag")}${copy(cart.has(id) ? "added" : "add")}</button><button id="match">${icon("compare")}${copy("shortCompare")}</button></div>
+ <div class="detailActions"><button id="add">${icon("bag")}${cart.has(id) ? copy("added") : t(13)}</button><button id="match">${icon("compare")}${copy("shortCompare")}</button></div>
  <a class="shopLink" href="https://punistore.com/product/${id}">${t(20)}${icon("external")}</a>
  </div>
  </section>
@@ -2018,7 +2012,7 @@
           t(11) + " (" + saved.size + ")",
           t(25) + " (" + recent.length + ")",
           t(1) + " · " + cur,
-          t(0) + " (" + cart.size + ")",
+          t(14) + " (" + cart.size + ")",
           t(37),
         ];
         d.innerHTML =
@@ -2153,7 +2147,7 @@
           persist();
         };
       } else if (["cart", "review"].includes(id)) {
-        showBag(main, id === "review");
+        showBag(main);
       } else {
         let cols = [
           "",

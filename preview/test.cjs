@@ -70,10 +70,9 @@ const { chromium } = require("playwright"),
       await p.click("#add");
       await p.waitForSelector(".line");
       assert.equal(await p.innerText(".line strong"), amount);
-      await p.click('a[href="#review"]');
-      await p.waitForSelector('a[href="#cart"].btn.dark:not(header a)');
-      assert((await p.innerText("h2")).includes(amount));
-      assert((await p.innerText("main p")).includes("USD"));
+      assert((await p.innerText(".receipt h2")).includes(amount));
+      assert((await p.innerText(".receipt")).includes("USD"));
+      assert(await p.isDisabled("#checkout"));
       await check();
       await p.click('main a[href="#catalog"]');
       await p.waitForSelector("article");

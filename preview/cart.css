@@ -1,4 +1,4 @@
-/* Cart and price review */
+/* Shopping cart */
 .cartHead,
 .cartActions,
 .cartFoot,
@@ -272,12 +272,11 @@
   background: #c3f071;
   color: #170f24;
 }
-.receipt .print {
+.receipt #checkout:disabled {
   width: 100%;
-  background: transparent;
-  color: #f1ebff;
-  border: 1px solid #ffffff55;
-  margin-top: 12px;
+  background: #e5e1ed;
+  color: #625874;
+  cursor: not-allowed;
 }
 .cartFoot {
   margin: 12px 0;
@@ -500,49 +499,6 @@
     font-size: 23px;
   }
 }
-@media print {
-  body:has(.cartLayout) {
-    padding: 0;
-    background: white;
-  }
-  body:has(.cartLayout)
-    :is(
-      header,
-      .trail,
-      .cartActions,
-      .cartText,
-      .cartButton,
-      .cartFoot,
-      .notice,
-      .savedCart,
-      .thumbLink,
-      footer
-    ) {
-    display: none;
-  }
-  .cartLayout {
-    display: block;
-  }
-  .cartLayout .cartRow {
-    grid-template-columns: 1fr auto;
-    break-inside: avoid;
-  }
-  .cartLayout .cartRow .rowCost {
-    grid-column: 2;
-  }
-  .receipt {
-    position: static;
-    margin-top: 16px;
-    background: white !important;
-    border: 1px solid #bbb;
-    box-shadow: none;
-    break-inside: avoid;
-  }
-  .receipt,
-  .receipt * {
-    color: #211936 !important;
-  }
-}
 .cartRow .rowCost strong {
   margin-left: 0;
 }
@@ -619,16 +575,5 @@
   }
   .cartRow .lineInfo .availability {
     white-space: nowrap;
-  }
-}
-@media print {
-  .cartRow .itemText {
-    display: block;
-  }
-  .cartRow .rowCost {
-    grid-row: 1;
-  }
-  .cartRow .cartActions {
-    display: none;
   }
 }

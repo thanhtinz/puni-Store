@@ -4,7 +4,7 @@ main 5fa71eb có web/src/app/gio-hang, allproduct. Trang công khai dùng /cart,
 
 Bản thử độc lập cho giao diện V2. 694 mẫu thuộc 93 bộ sưu tập lấy từ 24 trang /decor?type=AVATAR_DECORATION ngày 26/12/2026 UTC, chỉ lấy avatar một biến thể chưa cho bán. Ảnh từ Discord CDN. Không suy diễn stock null thành tồn bằng 0. Chỉ lưu tùy chọn, mã sản phẩm và tỷ giá ở trình duyệt. Xóa dữ liệu puni-preview-v1 để đặt lại. Tổng quy đổi một lần trên tổng USD cent nên có thể lệch phần làm tròn từng dòng. Tỷ giá open.er-api.com cập nhật sau 24 giờ, về USD nếu quá 48 giờ hoặc thiếu dữ liệu hợp lệ. Không dùng tỷ giá trình duyệt để thu tiền.
 
-Trong preview chạy node build.cjs rồi mở Puni.html. Cài Playwright riêng và dùng Edge với node test.cjs Puni.html. Kiểm thử mock FX, 3 ngôn ngữ, 4 đơn vị, lọc tên, yêu thích, giỏ, dự toán và xóa. Phân trang 24 mẫu, lưu 6 sản phẩm đã xem. Kiểm lại dữ liệu bằng node verify.cjs <thư-mục-HTML> với avatars.html và avatars2.html đến avatars24.html từ phiên thu thập. Không kiểm thử giao dịch. Không đưa tệp preview lên máy chủ.
+Trong preview chạy node build.cjs rồi mở Puni.html. Cài Playwright riêng và dùng Edge với node test.cjs Puni.html. Kiểm thử mock FX, 3 ngôn ngữ, 4 đơn vị, lọc tên, yêu thích, giỏ hàng và xóa. Phân trang 24 mẫu, lưu 6 sản phẩm đã xem. Kiểm lại dữ liệu bằng node verify.cjs <thư-mục-HTML> với avatars.html và avatars2.html đến avatars24.html từ phiên thu thập. Không kiểm thử giao dịch. Không đưa tệp preview lên máy chủ.
 
 ## Trước phát hành
 
@@ -33,12 +33,12 @@ Nếu trang chạy đúng origin https://punistore.com và không có thuộc t�
 
 Với URL ảnh Discord hợp lệ, avatar tài khoản thay cho linh vật và không cần tải ảnh thủ công. Khi không có URL hợp lệ hoặc tải ảnh thất bại, dùng linh vật và cho phép thử ảnh cục bộ. Không lưu URL avatar vào bộ nhớ trình duyệt lâu dài. Chạy node viewer-test.cjs Puni-detail.html để kiểm tra với dữ liệu mô phỏng và yêu cầu mạng đã chặn. Chưa triển khai vào ứng dụng V2.
 
-## Giỏ thử và dự toán
+## Giỏ hàng
 
-Chạy node build.cjs trong preview để nhúng cart.css và cart.js vào các tệp HTML. Mở Puni-compare.html, chọn tối đa 4 mẫu rồi bấm "Thêm các mẫu vào giỏ thử". Cũng có thể thêm từng khung từ trang chi tiết. Mỗi SKU Gift chỉ xuất hiện một lần. Các mẫu trong bản chụp chưa mở bán. Màn hình dự toán chỉ cho phép kiểm tra, in hoặc lưu PDF.
+Chạy node build.cjs trong preview để nhúng cart.css và cart.js vào các tệp HTML. Mở Puni-compare.html, chọn tối đa 4 mẫu rồi bấm "Thêm vào giỏ". Cũng có thể thêm từng khung từ trang chi tiết. Mỗi SKU Gift chỉ xuất hiện một lần. Các mẫu trong bản chụp chưa mở bán. Nút Thanh toán bị khóa vì toàn bộ mẫu chưa mở bán.
 
 Giỏ có thể chuyển mẫu sang Yêu thích, thêm lại hoặc hoàn tác ngay lần xóa gần nhất. Từ giỏ chứa 2–4 mẫu, chọn So sánh khung để so đúng các mẫu đã thêm. Dùng biểu tượng sửa tiền hiển thị để đổi đơn vị. Tính tổng theo cent USD trước khi quy đổi. Dòng chênh lệch chỉ hiện khi tổng quy đổi khác tổng từng dòng đã làm tròn.
 
 Trong tệp file://, giỏ, danh sách đã xem và yêu thích lưu cục bộ trong phạm vi trình duyệt cho phép. Các tệp khác nhau có thể không dùng chung dữ liệu. Khi nhúng trên web, các danh sách thử này chỉ nằm trong bộ nhớ trang và được xóa khi chuyển tài khoản, gọi setViewer hoặc rời trang. Chỉ gọi setViewer khi trạng thái đăng nhập thay đổi. Chưa đồng bộ với giỏ thật của V2. Không dùng URL avatar để xác nhận chủ tài khoản.
 
-Chạy node cart-test.cjs Puni.html và node viewer-test.cjs Puni-detail.html. Bài thử giỏ cần ảnh công khai từ Discord CDN. Đã kiểm tra hiển thị nhiều sản phẩm, không nhân đôi mẫu, hoàn tác, thay đổi đơn vị tiền, cộng số lẻ, tài khoản khác nhau dùng chung avatar, giỏ trống và kết xuất bản in PDF trong Edge. Chưa thử máy in vật lý hoặc mua hàng thật.
+Chạy node cart-test.cjs Puni.html và node viewer-test.cjs Puni-detail.html. Bài thử giỏ cần ảnh công khai từ Discord CDN. Đã kiểm tra hiển thị nhiều sản phẩm, không nhân đôi mẫu, hoàn tác, thay đổi đơn vị tiền, cộng số lẻ, tài khoản khác nhau dùng chung avatar, giỏ trống và chặn thanh toán trong Edge. Chưa kết nối thanh toán thật.

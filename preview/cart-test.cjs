@@ -90,25 +90,10 @@ const start = items.find((x) => x.name === "Frost Bloom"),
       other.name,
       start.name,
     ]);
-    await p.click('a[href="#review"]');
-    await p.waitForSelector("#printCart");
-    assert.equal(await p.locator("[data-remove]").count(), 0);
-    for (const w of [1366, 390]) await screenshot("review", w);
-    await p.emulateMedia({ media: "print" });
-    assert(!(await p.isVisible("header")));
-    assert(!(await p.isVisible("#printCart")));
-    const pdf = await p.pdf({ format: "A4" });
-    assert(pdf.length > 2500);
-    await p.emulateMedia({ media: "screen" });
-    await p.evaluate(() => {
-      window.print = () => {
-        document.body.dataset.print = "yes";
-      };
-    });
-    await p.click("#printCart");
-    assert.equal(await p.getAttribute("body", "data-print"), "yes");
-    await p.click('main a[href="#cart"]');
-    await p.waitForSelector(".cartRow");
+    assert.match(await p.innerText("main h1"), /Giỏ hàng/);
+    assert.equal(await p.innerText("#checkout"), "Thanh toán");
+    assert(await p.isDisabled("#checkout"));
+    assert.equal(await p.locator('#printCart,a[href="#review"]').count(), 0);
     await p.route("https://open.er-api.com/**", (r) =>
       r.fulfill({
         json: {
@@ -154,6 +139,10 @@ const start = items.find((x) => x.name === "Frost Bloom"),
     for (const lang of ["1", "2", "0"]) {
       await p.click("summary");
       await p.selectOption("#lang", lang);
+      assert.doesNotMatch(
+        await p.innerText("body"),
+        /dự toán|giỏ thử|preview cart|test cart|review estimate|пробная корзина/i,
+      );
       for (const width of [320, 360, 390, 768, 820, 1024, 1366]) {
         await p.setViewportSize({ width, height: 844 });
         await noOverflow();
@@ -176,7 +165,7 @@ const start = items.find((x) => x.name === "Frost Bloom"),
     assert.equal(await p.locator(".cartRow").count(), 2);
     assert.deepEqual(errors, []);
     console.log(
-      "PASS cart: add, unique, remove, save, undo, restore, compare, print, currency switch, empty, i18n, responsive",
+      "PASS cart: add, unique, remove, save, undo, restore, compare, blocked checkout, currency switch, empty, i18n, responsive",
     );
   } finally {
     await browser.close();
