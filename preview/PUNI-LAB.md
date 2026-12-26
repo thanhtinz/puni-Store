@@ -2,6 +2,16 @@
 
 Mở **Puni-Boost.html** để vào thẳng Server Boost hoặc **Puni.html** để đi từ trang chủ. Chọn kỳ hạn, gõ số chẵn từ 2 đến 200 hoặc dùng nút − và +. Dán link mời dạng discord.gg hoặc discord.com/invite, rồi bấm **Kiểm tra máy chủ**. Đối chiếu tên, ID, số lượng, kỳ hạn và tổng tiền trước khi xác nhận. Đổi thông tin sẽ yêu cầu kiểm tra lại. Khi mở tệp, có thể lưu bản nháp, xem giao diện và thử giỏ. Nút thanh toán thật luôn khóa.
 
+## Kết nối danh mục Decor trên Windows
+
+Trong gói đã giải nén, mở **Ket-noi-Decor.cmd** với Node.js 24 và Windows PowerShell. Khi chạy từ mã nguồn, dựng `Puni.html` bằng `node build.cjs` trước. Nhập khóa đại lý có quyền đọc trong ô ẩn, bấm **Kết nối**, đợi kết quả rồi bấm **Mở Decor**. Giữ cửa sổ kết nối mở khi thử. Bấm **Đóng** để tắt máy chủ cục bộ và kết thúc phiên. Lần sau cần nhập lại khóa.
+
+- Cửa sổ gửi khóa tới tiến trình Node cục bộ qua đường ống riêng, không truyền trong tham số lệnh, không ghi vào tệp cấu hình và không đưa vào giao diện khách. Chỉ nhập khóa trên máy tin cậy. Nếu dùng clipboard, tự xóa mục đã sao chép sau khi dùng.
+- Chương trình kiểm tra danh mục đại lý, ghép SKU đúng loại, thử đọc chi tiết một mẫu cho mỗi nhóm khớp và báo số lượng. Chỉ cho phép GET danh mục và sản phẩm trên tên miền API chính thức. Không đọc số dư, tạo đơn, gửi thông báo hoặc nhận quà. Máy chủ chỉ nghe trên địa chỉ 127.0.0.1. Không mở cổng này ra ngoài.
+- Nếu chỉ một số nhóm trả chi tiết thành công, số nhóm đã xác minh sẽ nhỏ hơn tổng số nhóm. Kiểm tra lại quyền đọc, giới hạn truy cập hoặc thời hạn khóa khi gặp lỗi. Không gửi khóa qua chat.
+- Kết nối danh mục không tự mở bán. Puni vẫn quyết định sản phẩm, giá niêm yết và tình trạng bán. Mẫu chỉ có ở nguồn cần được duyệt riêng và gói tùy chỉnh không được ghép theo tên.
+- `node decor-connect-test.cjs Puni.html` kiểm tra kết nối bằng phản hồi giả lập, lỗi xác thực, danh sách đường dẫn được phép, năm loại sản phẩm và giới hạn hiển thị thông tin nội bộ. Không cần khóa để chạy kiểm thử này.
+
 ## Decor và tìm kiếm từ Discord Shop
 
 Chạy **Mo-Puni-API.cmd** trên Windows với Node.js 24 và mở địa chỉ có đuôi `/#catalog`. Dán mã `1556807371660206281` hoặc `https://discord.com/shop#itemSkuId=1556807371660206281` vào ô tìm kiếm. Mở Bloodweb, bấm **Kiểm tra hàng**. Có thể kiểm tra trên cả ba ngôn ngữ. Tìm theo mã và link cũng hoạt động trên trang chủ, danh sách sản phẩm và phần so sánh khung. Puni đọc mã tại máy và không mở đường dẫn vừa dán.
@@ -32,12 +42,12 @@ Giá hiển thị lấy từ danh mục Puni. Khi kiểm tra, máy chủ xác mi
 
 ### Ghi chú riêng cho người vận hành
 
-Theo [tài liệu CheapCord](https://cheapcord.com/docs), kết nối cần tài khoản đại lý và khóa có quyền `read`. Cấp `PUNI_CHEAPCORD_API_KEY` qua cấu hình bí mật của tiến trình máy chủ. Không đưa khóa vào mã nguồn, trình duyệt, trình mở ứng dụng hoặc tin nhắn. Không dùng lại khóa của dịch vụ khác.
+Theo [tài liệu CheapCord](https://cheapcord.com/docs), kết nối cần tài khoản đại lý và khóa có quyền `read`. Khi dùng máy chủ không có cửa sổ nhập, có thể cấp `PUNI_CHEAPCORD_API_KEY` qua cấu hình bí mật của tiến trình `discord-server.cjs`. Không đưa khóa vào mã nguồn, trình duyệt, trình mở ứng dụng hoặc tin nhắn. Không dùng lại khóa của dịch vụ khác.
 
 - `decor-source.cjs` đọc danh mục riêng theo từng trang 500 mẫu. Chỉ sử dụng kết quả khi đủ trang, không trùng SKU. Làm mới sau 5 phút theo nhu cầu. Đối chiếu từng mẫu theo mã Discord và loại sản phẩm, kiểm tra lại giá vốn USD khi Puni cho bán. Dừng khi giá không khớp hoặc vượt giá bán. Các mẫu ngoài danh mục Puni cần duyệt trước khi thêm. Không dùng giá đại lý làm giá bán.
 - Máy chủ chỉ công bố thông tin mua sắm của Puni. Không đưa tên nguồn, giá vốn, tên miền nhà cung cấp, lỗi thô, khóa, số lượng nguồn hoặc link quà tặng vào giao diện. Đường dẫn công khai không nhận thao tác mua hàng.
 - Hàm `testOrder` chỉ dành cho khóa thử, giới hạn một món, yêu cầu cùng mã tham chiếu cho cùng lần thử, đặt trần giá và đối chiếu kết quả thử. Giao diện và chương trình khởi động không gọi hàm này. Không gửi dữ liệu khách hàng. Chưa chạy bằng tài khoản đại lý thật.
-- Chạy `node decor-api-test.cjs Puni.html` và `node decor-browser-test.cjs Puni.html` để thử cục bộ. Thêm `--public` vào bài trình duyệt để đọc đúng trang Bloodweb của Puni và ảnh công khai. Kiểm tra qua tài khoản đại lý và tích hợp vào mã production V2 vẫn cần thực hiện riêng.
+- Chạy `node decor-api-test.cjs Puni.html` và `node decor-browser-test.cjs Puni.html` để thử cục bộ. Thêm `--public` vào bài trình duyệt để đọc đúng trang Bloodweb của Puni và ảnh công khai. Việc đọc danh mục và mẫu chi tiết bằng quyền đại lý đã được thử trên máy cục bộ. Còn phải triển khai riêng trên V2.
 
 ## Kết nối đọc dữ liệu Discord
 

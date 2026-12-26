@@ -34,6 +34,7 @@ function parseItem(x) {
 function createDecorSource({ key = "", request = fetch, now = Date.now } = {}) {
   const enabled =
     typeof key === "string" && /^cc_(?:live|test)_[A-Za-z0-9_-]+$/.test(key);
+  let failure = enabled ? "pending" : "format";
   let blockedUntil = 0,
     reads = [];
   async function call(path, body) {
@@ -42,6 +43,7 @@ function createDecorSource({ key = "", request = fetch, now = Date.now } = {}) {
     requireValid(reads.length < 90);
     reads.push(now());
     try {
+      failure = "network";
       const r = await request(origin + path, {
         method: body ? "POST" : "GET",
         headers: {
@@ -56,6 +58,10 @@ function createDecorSource({ key = "", request = fetch, now = Date.now } = {}) {
         cache: "no-store",
         signal: AbortSignal.timeout(8000),
       });
+      failure = r.ok
+        ? "schema"
+        : { 401: "unauthorized", 403: "denied", 429: "limited" }[r.status] ||
+          "http";
       if ([401, 403, 429].includes(r.status)) {
         const delay = Number(r.headers.get("retry-after"));
         blockedUntil =
@@ -125,6 +131,35 @@ function createDecorSource({ key = "", request = fetch, now = Date.now } = {}) {
     );
     return one;
   }
+  // Private connection check: counts only, never exported by the HTTP server.
+  async function inspect(items) {
+    const summary = await sync(items);
+    if (!summary) return { status: failure };
+    const entries = await catalog();
+    if (!entries) return { status: failure };
+    const matched = items.filter(
+      (x) => entries.get(x.decorSku)?.type === x.decorType,
+    );
+    if (!matched.length) return { status: "unmatched", ...summary };
+    const samples = new Map();
+    for (const item of matched)
+      if (!samples.has(item.decorType)) samples.set(item.decorType, item);
+    let verified = 0;
+    for (const sample of samples.values()) {
+      try {
+        if (await verify(sample)) verified++;
+      } catch {
+        if (blockedUntil > now()) break;
+      }
+    }
+    return {
+      status:
+        verified === samples.size ? "ready" : verified ? "partial" : failure,
+      ...summary,
+      verified,
+      groups: samples.size,
+    };
+  }
   // Server-only integration test. It cannot run with live access and is never exposed to HTTP.
   async function testOrder(item, clientRef) {
     requireValid(
@@ -156,6 +191,6 @@ function createDecorSource({ key = "", request = fetch, now = Date.now } = {}) {
     );
     return { confirmed: true, duplicate: r.duplicate === true };
   }
-  return { sync, verify, testOrder };
+  return { sync, verify, testOrder, inspect };
 }
 module.exports = { createDecorSource, usd };
