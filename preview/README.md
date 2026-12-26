@@ -12,3 +12,7 @@ Trong preview chạy node build.cjs rồi mở Puni.html. Cài Playwright riêng
 2. Kiểm tra phân quyền khách và staff, CSRF, XSS, giới hạn tần suất, log ẩn dữ liệu nhạy cảm. Test hai người mua món cuối, webhook sai chữ ký và lặp, khóa tồn trong transaction, giao đúng một lần. Kiểm nhập kho, đối soát, giảm giá và báo cáo. Bot chỉ liên kết một lần, tra đơn theo chủ sở hữu, trả riêng tư, mock gửi tin.
 3. Khi staging đạt, kiểm thử khôi phục backup, phát hành theo service đã xác nhận, kiểm HTTP, hash asset mới và ảnh desktop/mobile trên domain thật. Nếu lỗi trả lại release trước cùng cấu hình, kiểm tra đơn phát sinh. Không phục hồi đè DB đang nhận đơn.
 
+
+## Thử khung trên máy
+
+Chọn sản phẩm rồi bấm Thử ảnh của bạn. Ảnh JPG, PNG hay WebP tối đa 5 MB được cắt vuông ở giữa và thu về 480 px trong bộ nhớ. Bỏ ảnh hoặc tải lại để xóa. Khung là bản xem gần đúng, chưa đối chiếu cách Discord hiển thị. Dùng phím / tại danh sách để tìm theo tên và bộ sưu tập. Trong preview chạy node fit-test.cjs Puni.html sau khi build. Test dùng ảnh kiểm thử, chặn mạng và kiểm tra đổi khung, lỗi ảnh, bỏ ảnh, lưu yêu thích. Chạy menu-test.cjs từ thư mục preview trong checkout với thư mục outputs theo cấu trúc dự án để ghi ảnh.

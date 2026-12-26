@@ -67,7 +67,9 @@
     details {
       position: relative;
     }
-    summary::-webkit-details-marker { display: none; }
+    summary::-webkit-details-marker {
+      display: none;
+    }
     summary {
       list-style: none;
     }
@@ -465,6 +467,101 @@
         padding: 9px 4px;
       }
     }
+
+    .fit {
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle, #6951ac, #241740);
+      border-radius: 24px;
+      padding: 7%;
+      aspect-ratio: 1.3;
+    }
+    .fit > * {
+      grid-area: 1/1;
+      aspect-ratio: 1;
+      width: 78%;
+      min-width: 0;
+    }
+    .fit .portrait {
+      width: 63%;
+      border-radius: 50%;
+      object-fit: cover;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(140deg, #ebe5ff, #ad8bff);
+      font-size: 54px;
+      font-weight: 900;
+      color: #321d66;
+    }
+    .fit .overlay {
+      z-index: 1;
+      pointer-events: none;
+    }
+    .fitrow {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 12px 0;
+    }
+    .fitrow button {
+      font-size: 14px;
+    }
+    #pick {
+      background: #e8defe;
+      color: #391781;
+      font-weight: 700;
+    }
+    #msg {
+      display: block;
+      max-width: 46ch;
+    }
+    .detail > * {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .detail {
+      align-items: center;
+    }
+    .related {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(145px, 44%), 1fr));
+      gap: 12px;
+    }
+    .related a {
+      min-width: 0;
+      overflow-wrap: anywhere;
+      font-weight: 600;
+    }
+    .related .media {
+      margin-bottom: 8px;
+      background-color: #e7e0f8;
+    }
+    .related small {
+      display: block;
+    }
+    #same {
+      border: 0;
+      background: none;
+      padding: 0;
+      color: #6432b7;
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+    @media (max-width: 800px) {
+      .detail h1 {
+        font-size: 26px;
+        margin: 10px 0;
+      }
+      .detail h2 {
+        margin: 8px 0;
+      }
+      .detail {
+        gap: 20px;
+      }
+      .related {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
   </style>
   <header></header>
   <dialog id="drawer" aria-label="Menu"></dialog>
@@ -512,6 +609,77 @@
       ["Xóa bộ lọc", "Reset filters", "Сбросить фильтры"],
       ["Không tải được ảnh", "Image unavailable", "Нет изображения"],
     ];
+    words.push(
+      ["Thử ảnh của bạn", "Try your photo", "Примерить фото"],
+      [
+        "Ảnh chỉ dùng trên thiết bị này. JPG, PNG hoặc WebP tối đa 5 MB.",
+        "Photo stays on this device. JPG, PNG or WebP up to 5 MB.",
+        "Фото остаётся на устройстве. JPG, PNG или WebP до 5 МБ.",
+      ],
+      [
+        "Không đọc được ảnh. Hãy chọn ảnh khác.",
+        "Cannot open this image. Try another.",
+        "Не удалось открыть фото. Выберите другое.",
+      ],
+      ["Cùng bộ sưu tập", "More in this collection", "Из этой коллекции"],
+      ["Bỏ ảnh", "Clear photo", "Убрать фото"],
+      ["Đổi ảnh", "Change photo", "Изменить фото"],
+      [
+        "Tìm mẫu hoặc bộ sưu tập…",
+        "Search items or collections…",
+        "Поиск по названию или коллекции…",
+      ],
+    );
+    let avatar = "",
+      ticket = 0;
+    const fold = (value) =>
+      value
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/\p{M}/gu, "")
+        .replaceAll("đ", "d");
+    const searchIndex = new Map(
+      products.map((x) => [x.slug, fold(x.name + " " + x.collectionName)]),
+    );
+    async function choose(file) {
+      if (!file) return;
+      const token = ++ticket;
+      try {
+        if (
+          file.size > 5 * 1024 * 1024 ||
+          !["image/jpeg", "image/png", "image/webp"].includes(file.type)
+        )
+          throw Error();
+        const bitmap = await createImageBitmap(file);
+        try {
+          if (token !== ticket) return;
+          const side = Math.min(bitmap.width, bitmap.height);
+          const canvas = document.createElement("canvas");
+          canvas.width = canvas.height = 480;
+          canvas
+            .getContext("2d")
+            .drawImage(
+              bitmap,
+              (bitmap.width - side) / 2,
+              (bitmap.height - side) / 2,
+              side,
+              side,
+              0,
+              0,
+              480,
+              480,
+            );
+          avatar = canvas.toDataURL("image/png");
+        } finally {
+          bitmap.close();
+        }
+        render();
+        $("#pick")?.focus();
+      } catch {
+        if (token === ticket && $("#msg"))
+          $("#msg").textContent = t(32) + " " + t(31);
+      }
+    }
     const $ = (s) => document.querySelector(s),
       esc = (s) =>
         String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
@@ -596,7 +764,9 @@
         (x) =>
           (!fav || saved.has(x.slug)) &&
           (!col || x.collectionName === col) &&
-          x.name.toLowerCase().includes(q.trim().toLowerCase()),
+          fold(q.trim())
+            .split(/\s+/)
+            .every((word) => searchIndex.get(x.slug).includes(word)),
       );
       if (sort) a.sort((x, y) => (price(x) - price(y)) * (sort === 1 ? 1 : -1));
       $("#count").textContent = a.length;
@@ -757,7 +927,56 @@
         recent = [id, ...recent.filter((k) => k !== id)].slice(0, 6);
         main.innerHTML =
           back() +
-          `<section class="detail">${media(x)}<div><small>${esc(x.collectionName)}</small><h1>${esc(x.name)}</h1><h2>${money(price(x))}</h2><p>${esc(v(x).name)} × 1 · ${t(12)}</p><button class="dark" id="add">${cart.has(id) ? t(23) : t(13)}</button><p><a href="https://punistore.com/product/${id}">${t(20)} ↗</a></p></div></section>`;
+          `<section class="detail"><div><div class="fit">${avatar ? '<img class="portrait" alt="" src="' + avatar + '">' : '<span class="portrait">P✦</span>'}<img class="overlay" src="${esc(x.imageUrl)}" alt="${esc(x.name)}"></div><div class="fitrow"><input hidden type="file" id="photo" accept="image/png,image/jpeg,image/webp"><button id="pick">${avatar ? t(35) : t(30)}</button>${avatar ? '<button id="clear">' + t(34) + "</button>" : ""}</div><small id="msg" role="status">${t(31)}</small></div><div><button id="same">${esc(x.collectionName)} ↗</button><h1>${esc(x.name)}</h1><h2>${money(price(x))}</h2><p>${esc(v(x).name)} × 1 · ${t(12)}</p><button class="dark" id="add">${cart.has(id) ? t(23) : t(13)}</button> <button id="love" aria-pressed="${saved.has(id)}">${saved.has(id) ? "♥" : "♡"} ${t(11)}</button><p><a href="https://punistore.com/product/${id}">${t(20)} ↗</a></p></div></section>`;
+        const related = products
+          .filter((y) => y.slug !== id && y.collectionName === x.collectionName)
+          .slice(0, 6);
+        if (related.length)
+          main.insertAdjacentHTML(
+            "beforeend",
+            "<h2>" +
+              t(33) +
+              '</h2><div class="related">' +
+              related
+                .map(
+                  (y) =>
+                    '<a href="#' +
+                    y.slug +
+                    '">' +
+                    media(y) +
+                    esc(y.name) +
+                    "<small>" +
+                    money(price(y)) +
+                    "</small></a>",
+                )
+                .join("") +
+              "</div>",
+          );
+        $("#pick").onclick = () => $("#photo").click();
+        $("#photo").onchange = () => {
+          const file = $("#photo").files[0];
+          $("#photo").value = "";
+          choose(file);
+        };
+        if ($("#clear"))
+          $("#clear").onclick = () => {
+            ticket++;
+            avatar = "";
+            render();
+            $("#pick").focus();
+          };
+        $("#same").onclick = () => {
+          q = "";
+          fav = false;
+          col = x.collectionName;
+          page = 1;
+          location.hash = "catalog";
+        };
+        $("#love").onclick = () => {
+          saved.has(id) ? saved.delete(id) : saved.add(id);
+          render();
+          $("#love").focus();
+        };
         $("#add").onclick = () => {
           cart.add(id);
           location.hash = "cart";
@@ -791,7 +1010,7 @@
           (id
             ? ""
             : `<section class="hero"><div><small>PUNI / AVATAR DECOR</small><h1>${t(3)}</h1><a class="btn" href="#catalog">${t(4)} ↗</a></div><a class="art" href="#${products[0].slug}"><img fetchpriority="high" src="${products[0].imageUrl}" alt="${esc(products[0].name)}"></a></section>`) +
-          `<h2>${t(5)} <small id="count" aria-live="polite"></small></h2><div class="tools"><input type="search" aria-label="${t(6)}" placeholder="${t(6)}" value="${esc(q)}"><select id="col" aria-label="${t(5)}">${options([t(7), ...cols.slice(1)], cols.indexOf(col))}</select><select id="sort" aria-label="${t(8)}">${options([t(8), t(9), t(10)], sort)}</select><button id="fav" aria-pressed="${fav}">♡ ${t(11)}</button></div><div class="grid"></div><nav class="pager"></nav>${
+          `<h2>${t(5)} <small id="count" aria-live="polite"></small></h2><div class="tools"><input type="search" aria-label="${t(36)}" placeholder="${t(36)}" value="${esc(q)}"><select id="col" aria-label="${t(5)}">${options([t(7), ...cols.slice(1)], cols.indexOf(col))}</select><select id="sort" aria-label="${t(8)}">${options([t(8), t(9), t(10)], sort)}</select><button id="fav" aria-pressed="${fav}">♡ ${t(11)}</button></div><div class="grid"></div><nav class="pager"></nav>${
             recent.length
               ? "<h2>" +
                 t(25) +
@@ -868,6 +1087,19 @@
       if (!e.target.closest("details")) $("details").open = false;
     };
     document.onkeydown = (e) => {
+      if (
+        e.key === "/" &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.metaKey &&
+        !$("#drawer").open &&
+        !$("details").open &&
+        $("input[type=search]") &&
+        !(e.target instanceof HTMLInputElement)
+      ) {
+        e.preventDefault();
+        $("input[type=search]").focus();
+      }
       if (e.key === "Escape" && $("details").open) {
         $("details").open = false;
         $("summary").focus();
@@ -884,6 +1116,7 @@
       true,
     );
     window.onhashchange = () => {
+      ticket++;
       render();
       $("main").focus();
       scrollTo(0, 0);

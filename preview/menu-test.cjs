@@ -5,7 +5,10 @@ const { chromium } = require("playwright"),
   try {
     const p = await b.newPage();
     p.setDefaultTimeout(3500);
-    await p.goto(require("node:url").pathToFileURL(process.argv[2]).href);
+    await p.goto(require("node:url").pathToFileURL(process.argv[2]).href, {
+      waitUntil: "domcontentloaded",
+    });
+    await p.waitForSelector("#burger");
     await p.waitForTimeout(1700);
     for (let width of [320, 390, 1366]) {
       await p.setViewportSize({ width, height: 844 });
