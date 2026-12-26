@@ -562,6 +562,162 @@
         grid-template-columns: 1fr 1fr;
       }
     }
+
+    .matchTitle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin: 24px 0 12px;
+    }
+    .matchTitle h1,
+    .matchTitle h2 {
+      margin: 0;
+      letter-spacing: -1px;
+    }
+    .goCompare {
+      font-weight: 650;
+      color: #563197;
+      font-size: 15px;
+      display: inline-block;
+      padding: 10px 0;
+    }
+    .matchGrid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(235px, 100%), 1fr));
+      gap: 14px;
+      margin-top: 20px;
+    }
+    .choice {
+      background: white;
+      padding: 12px;
+      border-radius: 24px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid #e6e1ec;
+      overflow-wrap: anywhere;
+    }
+    .choice .fit {
+      border-radius: 16px;
+      aspect-ratio: 1.65;
+    }
+    .choice .fit > * {
+      max-width: 250px;
+    }
+    .choice .fit .portrait {
+      max-width: 202px;
+    }
+    .choice:nth-child(even) .fit {
+      background: radial-gradient(circle, #784e93, #1e1937);
+    }
+    .choice h3 {
+      margin: 5px 0;
+      font-size: 18px;
+      line-height: 1.22;
+    }
+    .choice .info {
+      flex: 1;
+    }
+    .choice .row {
+      gap: 6px;
+      flex-wrap: nowrap;
+    }
+    .choice button {
+      padding: 9px 12px;
+      font-size: 14px;
+    }
+    .choice .drop {
+      margin-left: auto;
+    }
+    .choice .info b {
+      font-size: 19px;
+      color: #563197;
+    }
+    .matchSearch {
+      margin-top: 22px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr));
+      gap: 10px;
+    }
+    .matchSearch button {
+      display: flex;
+      align-items: center;
+      text-align: left;
+      gap: 12px;
+      padding: 9px 12px;
+      overflow-wrap: anywhere;
+    }
+    .matchSearch img {
+      height: 60px;
+      width: 60px;
+      border-radius: 12px;
+      background: #eeeafa;
+    }
+    .matchSearch small {
+      display: block;
+    }
+    .matchSearch b {
+      margin-left: auto;
+      font-size: 24px;
+      color: #6744ca;
+    }
+    #filterMatch {
+      width: min(100%, 440px);
+    }
+    #compareTools {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    #compareTools .fitrow {
+      margin: 0;
+    }
+    @media (max-width: 760px) {
+      .matchGrid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 9px;
+      }
+      .choice {
+        padding: 7px;
+        border-radius: 18px;
+      }
+      .choice .fit {
+        aspect-ratio: 1;
+      }
+      .choice .fit > * {
+        width: 99%;
+      }
+      .choice .fit .portrait {
+        width: 80%;
+        font-size: 25px;
+      }
+      .choice h3,
+      .choice .info b {
+        font-size: 16px;
+      }
+      .choice button {
+        padding: 10px 8px;
+      }
+      .choice .info {
+        padding: 10px 4px;
+        font-size: 14px;
+      }
+      .matchTitle h1 {
+        font-size: 29px;
+      }
+      .matchTitle h2 {
+        font-size: 23px;
+      }
+      .goCompare {
+        font-size: 14px;
+      }
+      .choice .row {
+        flex-wrap: wrap;
+      }
+    }
   </style>
   <header></header>
   <dialog id="drawer" aria-label="Menu"></dialog>
@@ -629,6 +785,23 @@
         "Search items or collections…",
         "Поиск по названию или коллекции…",
       ],
+    );
+    words.push(
+      ["So sánh khung", "Compare frames", "Сравнить рамки"],
+      ["Chọn thêm khung", "Add a frame", "Добавить рамку"],
+      ["Bỏ khỏi so sánh", "Remove from comparison", "Убрать из сравнения"],
+      [
+        "Đã chọn 4 khung. Bỏ một khung để thử mẫu khác.",
+        "Four frames selected. Remove one to try another.",
+        "Выбрано четыре рамки. Уберите одну, чтобы добавить другую.",
+      ],
+      [
+        "Chọn tối đa 4 khung để thử trên cùng một ảnh.",
+        "Try up to four frames on one photo.",
+        "Примерьте до четырёх рамок на одном фото.",
+      ],
+      ["Xem mẫu", "View", "Открыть"],
+      ["Thêm vào so sánh", "Add to comparison", "Добавить к сравнению"],
     );
     let avatar = "",
       ticket = 0;
@@ -802,6 +975,125 @@
           t(28) +
           "</button></p></div>";
     }
+
+    const bySlug = new Map(products.map((x) => [x.slug, x]));
+    const frame = (x) =>
+      `<div class="fit">${avatar ? '<img class="portrait" alt="" src="' + avatar + '">' : '<span class="portrait">P✦</span>'}<img class="overlay" src="${esc(x.imageUrl)}" alt="${esc(x.name)}"></div>`;
+    const photoControls = () =>
+      `<div class="fitrow"><input hidden type="file" id="photo" accept="image/png,image/jpeg,image/webp"><button id="pick">${avatar ? t(35) : t(30)}</button>${avatar ? '<button id="clear">' + t(34) + "</button>" : ""}</div><small id="msg" role="status">${t(31)}</small>`;
+    function attachPhoto() {
+      $("#pick").onclick = () => $("#photo").click();
+      $("#photo").onchange = () => {
+        const file = $("#photo").files[0];
+        $("#photo").value = "";
+        choose(file);
+      };
+      if ($("#clear"))
+        $("#clear").onclick = () => {
+          ticket++;
+          avatar = "";
+          render();
+          $("#pick").focus();
+        };
+    }
+    let picks = null,
+      filterMatch = "";
+    function openCompare(slug = "") {
+      if (picks === null)
+        picks = [
+          ...new Set([
+            slug,
+            ...saved,
+            ...recent,
+            "decor-1574564908169830481",
+            "decor-1572013128617562213",
+          ]),
+        ]
+          .filter((k) => bySlug.has(k))
+          .slice(0, 2);
+      if (slug && !picks.includes(slug)) {
+        if (picks.length === 4) {
+          filterMatch = bySlug.get(slug).name;
+          location.hash = "compare";
+          return;
+        }
+        picks.push(slug);
+      }
+      location.hash = "compare";
+    }
+    function renderCompare(main) {
+      if (picks === null) openCompare();
+      const chosen = picks.map((k) => bySlug.get(k));
+      main.innerHTML =
+        back() +
+        '<div class="matchTitle"><h1>' +
+        t(37) +
+        " <small>" +
+        chosen.length +
+        '/4</small></h1></div><div id="compareTools">' +
+        photoControls() +
+        '</div><div class="matchGrid">' +
+        chosen
+          .map(
+            (x) =>
+              `<section class="choice"><a href="#${x.slug}">${frame(x)}</a><div class="info"><small>${esc(x.collectionName)}</small><h3>${esc(x.name)}</h3><b>${money(price(x))}</b><small>${t(12)}</small></div><div class="row"><a class="btn" href="#${x.slug}">${t(42)}</a><button class="drop" data-drop="${x.slug}" aria-label="${t(39)} · ${esc(x.name)}">×</button></div></section>`,
+          )
+          .join("") +
+        '</div><p role="status">' +
+        (chosen.length === 4 ? t(40) : t(41)) +
+        "</p>" +
+        (chosen.length === 4
+          ? ""
+          : `<div class="matchTitle"><h2>${t(38)}</h2><input type="search" aria-label="${t(36)}" placeholder="${t(36)}" value="${esc(filterMatch)}" id="filterMatch"></div><div class="matchSearch"></div>`);
+      attachPhoto();
+      const refreshMatches = () => {
+        const terms = fold(filterMatch.trim()).split(/\s+/);
+        const results = [
+          ...new Set([...saved, ...recent, ...products.map((x) => x.slug)]),
+        ]
+          .filter(
+            (k) =>
+              !picks.includes(k) &&
+              terms.every((word) => searchIndex.get(k).includes(word)),
+          )
+          .slice(0, 8)
+          .map((k) => bySlug.get(k));
+        $(".matchSearch").innerHTML =
+          results
+            .map(
+              (x) =>
+                `<button data-pick="${x.slug}" aria-label="${t(43)} · ${esc(x.name)}"><img src="${esc(x.imageUrl)}" alt=""><span>${esc(x.name)}<small>${money(price(x))}</small></span><b aria-hidden="true">+</b></button>`,
+            )
+            .join("") || t(18);
+      };
+      if ($("#filterMatch")) {
+        $("#filterMatch").oninput = (e) => {
+          filterMatch = e.target.value;
+          refreshMatches();
+        };
+        refreshMatches();
+      }
+      main.querySelectorAll(".matchGrid,.matchSearch").forEach(
+        (box) =>
+          (box.onclick = (e) => {
+            const btn = e.target.closest("button");
+            if (!btn) return;
+            const { pick, drop } = btn.dataset;
+            if (drop) picks = picks.filter((k) => k !== drop);
+            if (
+              pick &&
+              bySlug.has(pick) &&
+              picks.length < 4 &&
+              !picks.includes(pick)
+            )
+              picks.push(pick);
+            if (pick) filterMatch = "";
+            render();
+            if (pick) $(".choice:last-child a").focus();
+            else $("#filterMatch").focus();
+          }),
+      );
+    }
     function render() {
       if (!valid(fx)) cur = "USD";
       document.documentElement.lang = langs[lang];
@@ -821,6 +1113,7 @@
           t(25) + " (" + recent.length + ")",
           t(1) + " · " + cur,
           t(0) + " (" + cart.size + ")",
+          t(37),
         ];
         d.innerHTML =
           '<div class="row"><strong class="logo">puni<b>✦</b>store</strong><button id="closeNav" autofocus aria-label="' +
@@ -832,7 +1125,7 @@
                 '<button data-nav="' +
                 i +
                 '"><span aria-hidden="true">' +
-                ["⌂", "✧", "⌕", "♡", "◷", "◎", "→"][i] +
+                ["⌂", "✧", "⌕", "♡", "◷", "◎", "→", "⇄"][i] +
                 "</span>" +
                 label +
                 "</button>",
@@ -850,6 +1143,10 @@
           d.close();
           if (btn.id === "closeNav") return;
           const i = Number(btn.dataset.nav);
+          if (i === 7) {
+            openCompare();
+            return;
+          }
           if (i === 5) {
             $("details").open = true;
             $("#lang").focus();
@@ -873,7 +1170,7 @@
           render();
           scrollTo(0, 0);
           if (i === 2) $("input").focus();
-          else $("main").focus();
+          else $("main").focus({ preventScroll: true });
         };
         $("details").open = false;
         d.showModal();
@@ -900,7 +1197,9 @@
             " UTC"
           : t(22)) +
         ' <a href="https://www.exchangerate-api.com/">Rates by ExchangeRate-API</a>';
-      if (id === "recent") {
+      if (id === "compare") {
+        renderCompare(main);
+      } else if (id === "recent") {
         main.innerHTML =
           back() +
           "<h1>" +
@@ -927,7 +1226,7 @@
         recent = [id, ...recent.filter((k) => k !== id)].slice(0, 6);
         main.innerHTML =
           back() +
-          `<section class="detail"><div><div class="fit">${avatar ? '<img class="portrait" alt="" src="' + avatar + '">' : '<span class="portrait">P✦</span>'}<img class="overlay" src="${esc(x.imageUrl)}" alt="${esc(x.name)}"></div><div class="fitrow"><input hidden type="file" id="photo" accept="image/png,image/jpeg,image/webp"><button id="pick">${avatar ? t(35) : t(30)}</button>${avatar ? '<button id="clear">' + t(34) + "</button>" : ""}</div><small id="msg" role="status">${t(31)}</small></div><div><button id="same">${esc(x.collectionName)} ↗</button><h1>${esc(x.name)}</h1><h2>${money(price(x))}</h2><p>${esc(v(x).name)} × 1 · ${t(12)}</p><button class="dark" id="add">${cart.has(id) ? t(23) : t(13)}</button> <button id="love" aria-pressed="${saved.has(id)}">${saved.has(id) ? "♥" : "♡"} ${t(11)}</button><p><a href="https://punistore.com/product/${id}">${t(20)} ↗</a></p></div></section>`;
+          `<section class="detail"><div>${frame(x)}${photoControls()}</div><div><button id="same">${esc(x.collectionName)} ↗</button><h1>${esc(x.name)}</h1><h2>${money(price(x))}</h2><p>${esc(v(x).name)} × 1 · ${t(12)}</p><button class="dark" id="add">${cart.has(id) ? t(23) : t(13)}</button> <button id="love" aria-pressed="${saved.has(id)}">${saved.has(id) ? "♥" : "♡"} ${t(11)}</button><p><button id="match" class="goCompare">⇄ ${t(37)}</button></p><p><a href="https://punistore.com/product/${id}">${t(20)} ↗</a></p></div></section>`;
         const related = products
           .filter((y) => y.slug !== id && y.collectionName === x.collectionName)
           .slice(0, 6);
@@ -952,19 +1251,8 @@
                 .join("") +
               "</div>",
           );
-        $("#pick").onclick = () => $("#photo").click();
-        $("#photo").onchange = () => {
-          const file = $("#photo").files[0];
-          $("#photo").value = "";
-          choose(file);
-        };
-        if ($("#clear"))
-          $("#clear").onclick = () => {
-            ticket++;
-            avatar = "";
-            render();
-            $("#pick").focus();
-          };
+        attachPhoto();
+        $("#match").onclick = () => openCompare(id);
         $("#same").onclick = () => {
           q = "";
           fav = false;
@@ -1010,7 +1298,7 @@
           (id
             ? ""
             : `<section class="hero"><div><small>PUNI / AVATAR DECOR</small><h1>${t(3)}</h1><a class="btn" href="#catalog">${t(4)} ↗</a></div><a class="art" href="#${products[0].slug}"><img fetchpriority="high" src="${products[0].imageUrl}" alt="${esc(products[0].name)}"></a></section>`) +
-          `<h2>${t(5)} <small id="count" aria-live="polite"></small></h2><div class="tools"><input type="search" aria-label="${t(36)}" placeholder="${t(36)}" value="${esc(q)}"><select id="col" aria-label="${t(5)}">${options([t(7), ...cols.slice(1)], cols.indexOf(col))}</select><select id="sort" aria-label="${t(8)}">${options([t(8), t(9), t(10)], sort)}</select><button id="fav" aria-pressed="${fav}">♡ ${t(11)}</button></div><div class="grid"></div><nav class="pager"></nav>${
+          `<div class="matchTitle"><h2>${t(5)} <small id="count" aria-live="polite"></small></h2><a href="#compare" class="goCompare">⇄ ${t(37)}</a></div><div class="tools"><input type="search" aria-label="${t(36)}" placeholder="${t(36)}" value="${esc(q)}"><select id="col" aria-label="${t(5)}">${options([t(7), ...cols.slice(1)], cols.indexOf(col))}</select><select id="sort" aria-label="${t(8)}">${options([t(8), t(9), t(10)], sort)}</select><button id="fav" aria-pressed="${fav}">♡ ${t(11)}</button></div><div class="grid"></div><nav class="pager"></nav>${
             recent.length
               ? "<h2>" +
                 t(25) +
@@ -1152,7 +1440,8 @@
               open = $("details").open;
             render();
             $("details").open = open;
-            if (focus instanceof HTMLInputElement) $("input")?.focus();
+            if (focus instanceof HTMLInputElement)
+              $("input[type=search]")?.focus();
           }
         } catch {}
       if (!valid(fx) && cur !== "USD") render();

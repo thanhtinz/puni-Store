@@ -1,6 +1,6 @@
 # Puni Store · đánh giá 26/12/2026 UTC
 
-main 5fa71eb có web/src/app/gio-hang, allproduct. Trang công khai dùng /cart, /products, /decor và CSS 2c54ac21ccd9f2c4. Không thấy nhánh codex-puni-intl-dev trên origin. DNS khớp máy SSH nhưng phiên không tương tác bị từ chối. Chưa xác minh checkout, service, schema, backup hay tình trạng bot V2. Không dùng DB hoặc triển khai main.
+main 5fa71eb có web/src/app/gio-hang, allproduct. Trang công khai dùng /cart, /products, /decor và CSS 2c54ac21ccd9f2c4. Không thấy nhánh codex-puni-intl-dev trên origin. DNS khớp máy SSH nhưng phiên không tương tác bị từ chối. Chưa xác minh checkout, service, schema, backup hay tình trạng bot V2. Không dùng DB production hoặc triển khai main. Kiểm thử PostgreSQL riêng được mô tả trong PUNI-QA.md.
 
 Bản thử độc lập cho giao diện V2. 694 mẫu thuộc 93 bộ sưu tập lấy từ 24 trang /decor?type=AVATAR_DECORATION ngày 26/12/2026 UTC, chỉ lấy avatar một biến thể chưa cho bán. Ảnh từ Discord CDN. Không suy diễn stock null thành tồn bằng 0. Chỉ lưu tùy chọn, mã sản phẩm và tỷ giá ở trình duyệt. Xóa dữ liệu puni-preview-v1 để đặt lại. Tổng quy đổi một lần trên tổng USD cent nên có thể lệch phần làm tròn từng dòng. Tỷ giá open.er-api.com cập nhật sau 24 giờ, về USD nếu quá 48 giờ hoặc thiếu dữ liệu hợp lệ. Không dùng tỷ giá trình duyệt để thu tiền.
 
@@ -16,3 +16,7 @@ Trong preview chạy node build.cjs rồi mở Puni.html. Cài Playwright riêng
 ## Thử khung trên máy
 
 Chọn sản phẩm rồi bấm Thử ảnh của bạn. Ảnh JPG, PNG hay WebP tối đa 5 MB được cắt vuông ở giữa và thu về 480 px trong bộ nhớ. Bỏ ảnh hoặc tải lại để xóa. Khung là bản xem gần đúng, chưa đối chiếu cách Discord hiển thị. Dùng phím / tại danh sách để tìm theo tên và bộ sưu tập. Trong preview chạy node fit-test.cjs Puni.html sau khi build. Test dùng ảnh kiểm thử, chặn mạng và kiểm tra đổi khung, lỗi ảnh, bỏ ảnh, lưu yêu thích. Chạy menu-test.cjs từ thư mục preview trong checkout với thư mục outputs theo cấu trúc dự án để ghi ảnh.
+
+## So sánh khung và bảng giá nháp
+
+Từ preview chạy node build.cjs để tạo Puni.html và Puni-pricing.html. Dùng Playwright với Edge. Khi chạy các bài thử có chụp ảnh, đặt preview dưới work/store, tạo thư mục outputs cạnh work. Chạy node compare-test.cjs Puni.html và node pricing-test.cjs Puni-pricing.html. Ảnh so sánh cần kết nối tới Discord CDN. Bảng giá nháp chỉ có hiệu lực trong tab, xuất CSV theo cent USD. Xem thêm PUNI-QA.md.

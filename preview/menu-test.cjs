@@ -18,16 +18,16 @@ const { chromium } = require("playwright"),
         });
       await p.click("#burger");
       await p.waitForTimeout(260);
-      assert(await p.isVisible("#drawer"));
+      assert(await p.waitForSelector("#drawer"));
       if (width !== 320)
         await p.screenshot({ path: "../../../outputs/menu" + width + ".jpg" });
       await p.keyboard.press("Escape");
       await p.waitForSelector("#drawer", { state: "hidden" });
-      for (let i of [1, 2, 3, 4, 5, 6, 0]) {
+      for (let i of [1, 2, 3, 4, 5, 6, 7, 0]) {
         await p.click("#burger");
         await p.click('[data-nav="' + i + '"]');
         assert(
-          await p.isVisible(
+          await p.waitForSelector(
             [
               ".hero",
               ".grid",
@@ -36,6 +36,7 @@ const { chromium } = require("playwright"),
               "main h1",
               "details[open]",
               "main h1",
+              ".matchGrid",
             ][i],
           ),
         );
@@ -45,6 +46,7 @@ const { chromium } = require("playwright"),
           ),
         );
       }
+      assert.equal(await p.evaluate(() => scrollY), 0);
       console.log("PASS", width);
     }
   } finally {
