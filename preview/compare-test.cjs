@@ -10,6 +10,7 @@ const { chromium } = require("playwright"),
     await p.goto(require("node:url").pathToFileURL(process.argv[2]).href, {
       waitUntil: "domcontentloaded",
     });
+    await p.click('main a[data-section="decor"]');
     await p.click(".goCompare");
     await p.waitForSelector(".choice");
     assert.equal(await p.locator(".choice").count(), 2);

@@ -3,6 +3,9 @@ const fs = require("node:fs"),
   avatars = require("./catalog.json"),
   feed = require("./decor-feed.json"),
   data = require("./media-source.cjs").catalog(feed, avatars);
+const services = require("./import-services.cjs").validateServices(
+  require("./services.json"),
+);
 const banners = Object.fromEntries(
   feed.collections.map((x) => [x.slug, x.bannerUrl]),
 );
@@ -48,6 +51,15 @@ for (const [src, dest] of [
     .replace("/*BROWSE_STYLES*/", () => fs.readFileSync("browse.css", "utf8"))
     .replace("/*CART_COMPONENT*/", () => fs.readFileSync("cart.js", "utf8"))
     .replace("/*CART_STYLES*/", () => fs.readFileSync("cart.css", "utf8"))
+    .replace("/*STORE_COMPONENT*/", () =>
+      fs.readFileSync("storefront.js", "utf8"),
+    )
+    .replace("/*STORE_STYLES*/", () =>
+      fs.readFileSync("storefront.css", "utf8"),
+    )
+    .replace("SERVICE_DATA", () =>
+      JSON.stringify(services).replaceAll("<", "\\u003c"),
+    )
     .replace("COLLECTION_ART", () => JSON.stringify(banners))
     .replace("CATALOG_DATA", () =>
       JSON.stringify(src === "index.html" ? data : avatars).replaceAll(
@@ -63,6 +75,13 @@ for (const [src, dest] of [
       html.replace(
         "/*DETAIL_ENTRY*/",
         'if(!location.hash)history.replaceState(null,"","#compare");',
+      ),
+    );
+    fs.writeFileSync(
+      path.join(path.dirname(output), "Puni-products.html"),
+      html.replace(
+        "/*DETAIL_ENTRY*/",
+        'if(!location.hash)history.replaceState(null,"","#products");',
       ),
     );
     fs.writeFileSync(

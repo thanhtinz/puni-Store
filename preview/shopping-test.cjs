@@ -60,6 +60,7 @@ const products = require("./catalog.json");
     await p.waitForSelector("#cur option:nth-child(4)", { state: "attached" });
     await counter(0);
     await p.click(".hero a.btn");
+    await p.waitForSelector(".storeHead");
     await p.fill("input[type=search]", "Frost Bloom");
     await p.click("article a");
     await p.waitForSelector(".studio");

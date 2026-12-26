@@ -1,0 +1,115 @@
+// Extract only public display fields. Stock and checkout require V2.
+const fs = require("node:fs"),
+  path = require("node:path"),
+  assert = require("node:assert/strict");
+const sections = ["boost", "nitro", "members", "engagement", "manual-delivery"];
+function validateServices(rows) {
+  const slugs = new Set(),
+    ids = new Set();
+  for (const row of rows) {
+    assert(/^[a-z]+(-[a-z]+)*$/.test(row.slug) && !slugs.has(row.slug));
+    slugs.add(row.slug);
+    assert(
+      sections.includes(row.section) &&
+        typeof row.name === "string" &&
+        row.name.length > 0,
+    );
+    assert(
+      row.from === null || (Number.isSafeInteger(row.from) && row.from > 0),
+    );
+    assert(Array.isArray(row.variants) && row.variants.length);
+    for (const v of row.variants) {
+      assert(
+        Number.isSafeInteger(v.id) &&
+          v.id > 0 &&
+          !ids.has(v.id) &&
+          v.sellable === false &&
+          typeof v.name === "string",
+      );
+      ids.add(v.id);
+    }
+    if (row.quantity) {
+      const { min, max, step } = row.quantity;
+      assert(
+        [min, max, step].every((n) => Number.isSafeInteger(n) && n > 0) &&
+          max >= min &&
+          (max - min) % step === 0,
+      );
+    }
+  }
+  return rows;
+}
+module.exports = { validateServices };
+if (require.main === module) {
+  const read = (key) =>
+    fs
+      .readFileSync(path.join(process.argv[2], key + ".html"), "utf8")
+      .split("<main")[1]
+      .split("</main>")[0];
+  const cards = (key) =>
+    read(key)
+      .split('class="card product-card')
+      .slice(1)
+      .map((x) => x.split("</article>")[0]);
+  const index = cards("products");
+  const rows = [];
+  for (const section of sections) {
+    for (const card of cards(section)) {
+      const [, slug, variant] = card.match(
+        /href="\/product\/([a-z-]+)\?variant=(\d+)"/,
+      );
+      assert(
+        index.some((item) =>
+          item.includes('href="/product/' + slug + "?variant=" + variant + '"'),
+        ),
+      );
+      const name = card.match(/<h3>([^<]+)<\/h3>/)[1];
+      const detail = read(slug);
+      const price = card
+        .match(/class="price">(.*?)<\/div>/)[1]
+        .replace(/<[^>]+>/g, "")
+        .trim();
+      assert(
+        card.includes("is-oos") &&
+          detail.includes("Out of stock") &&
+          detail.includes(">" + name + "<"),
+      );
+      assert(price === "Contact us" || /^From \$\d+\.\d{2}$/.test(price));
+      const from =
+        price === "Contact us" ? null : Number(price.slice(6).replace(".", ""));
+      const variants = [
+        ...detail.matchAll(
+          /<button id="variant-(\d+)"([^>]+)><span class="variant-name">([^<]+)<\/span><span class="variant-price">([^<]+)<\/span>/g,
+        ),
+      ].map(([, id, props, label, status]) => {
+        assert(
+          props.includes("disabled=") && status === "Out of stock",
+          "Check stock and ordering in V2 before updating",
+        );
+        return { id: +id, name: label, sellable: false };
+      });
+      assert.equal(variants[0].id, +variant);
+      const qty = detail.match(
+        /<input id="quantity"[^>]*?min="(\d+)" max="(\d+)" step="(\d+)"/,
+      );
+      const quantity = qty
+        ? { min: +qty[1], max: +qty[2], step: +qty[3] }
+        : null;
+      assert(quantity || section === "nitro");
+      rows.push({ slug, section, name, from, quantity, variants });
+    }
+  }
+  validateServices(rows);
+  assert.equal(index.length, rows.length);
+  const dest = path.join(__dirname, "services.json");
+  if (process.argv[3] === "--write")
+    fs.writeFileSync(dest, JSON.stringify(rows, null, 2) + "\n");
+  else assert.deepEqual(require(dest), rows);
+  console.log(
+    "Verified",
+    rows.length,
+    "products,",
+    rows.flatMap((r) => r.variants).length,
+    "variants, manual catalog checked.",
+  );
+}

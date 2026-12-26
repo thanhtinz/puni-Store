@@ -30,9 +30,9 @@ const { chromium } = require("playwright"),
           await p.waitForSelector(
             [
               ".hero",
-              ".grid",
+              ".storeRows",
               "input:focus",
-              "#fav[aria-pressed=true]",
+              ".storeHead h1",
               "main h1",
               "details[open]",
               "main h1",

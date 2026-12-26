@@ -1,0 +1,224 @@
+[
+  {
+    "slug": "server-boost",
+    "section": "boost",
+    "name": "Server Boost",
+    "from": 60,
+    "quantity": {
+      "min": 2,
+      "max": 200,
+      "step": 2
+    },
+    "variants": [
+      {
+        "id": 1,
+        "name": "1 month",
+        "sellable": false
+      },
+      {
+        "id": 2,
+        "name": "3 months",
+        "sellable": false
+      }
+    ]
+  },
+  {
+    "slug": "discord-nitro",
+    "section": "nitro",
+    "name": "Discord Nitro",
+    "from": null,
+    "quantity": null,
+    "variants": [
+      {
+        "id": 6,
+        "name": "Nitro 1 month",
+        "sellable": false
+      },
+      {
+        "id": 7,
+        "name": "Nitro 12 months",
+        "sellable": false
+      }
+    ]
+  },
+  {
+    "slug": "real-members",
+    "section": "members",
+    "name": "Real Members",
+    "from": null,
+    "quantity": {
+      "min": 100,
+      "max": 10000,
+      "step": 100
+    },
+    "variants": [
+      {
+        "id": 3,
+        "name": "Real members",
+        "sellable": false
+      }
+    ]
+  },
+  {
+    "slug": "online-members",
+    "section": "members",
+    "name": "Online Members",
+    "from": null,
+    "quantity": {
+      "min": 100,
+      "max": 50000,
+      "step": 100
+    },
+    "variants": [
+      {
+        "id": 4,
+        "name": "Online members",
+        "sellable": false
+      }
+    ]
+  },
+  {
+    "slug": "offline-members",
+    "section": "members",
+    "name": "Offline Members",
+    "from": null,
+    "quantity": {
+      "min": 100,
+      "max": 50000,
+      "step": 100
+    },
+    "variants": [
+      {
+        "id": 5,
+        "name": "Offline members",
+        "sellable": false
+      }
+    ]
+  },
+  {
+    "slug": "vc-members",
+    "section": "engagement",
+    "name": "VC Members",
+    "from": null,
+    "quantity": {
+      "min": 10,
+      "max": 10000,
+      "step": 10
+    },
+    "variants": [
+      {
+        "id": 13,
+        "name": "Voice channel",
+        "sellable": false
+      }
+    ]
+  },
+  {
+    "slug": "auto-chat",
+    "section": "engagement",
+    "name": "Auto Chat",
+    "from": null,
+    "quantity": {
+      "min": 10,
+      "max": 10000,
+      "step": 10
+    },
+    "variants": [
+      {
+        "id": 8,
+        "name": "Auto chat",
+        "sellable": false
+      }
+    ]
+  },
+  {
+    "slug": "reactions",
+    "section": "engagement",
+    "name": "Reactions",
+    "from": null,
+    "quantity": {
+      "min": 10,
+      "max": 10000,
+      "step": 10
+    },
+    "variants": [
+      {
+        "id": 9,
+        "name": "Reactions",
+        "sellable": false
+      }
+    ]
+  },
+  {
+    "slug": "button-clicks",
+    "section": "engagement",
+    "name": "Button Clicks",
+    "from": null,
+    "quantity": {
+      "min": 10,
+      "max": 10000,
+      "step": 10
+    },
+    "variants": [
+      {
+        "id": 11,
+        "name": "Button clicks",
+        "sellable": false
+      }
+    ]
+  },
+  {
+    "slug": "poll-votes",
+    "section": "engagement",
+    "name": "Poll Votes",
+    "from": null,
+    "quantity": {
+      "min": 10,
+      "max": 10000,
+      "step": 10
+    },
+    "variants": [
+      {
+        "id": 10,
+        "name": "Poll votes",
+        "sellable": false
+      }
+    ]
+  },
+  {
+    "slug": "event-interested",
+    "section": "engagement",
+    "name": "Event Interested",
+    "from": null,
+    "quantity": {
+      "min": 10,
+      "max": 10000,
+      "step": 10
+    },
+    "variants": [
+      {
+        "id": 12,
+        "name": "Event interested",
+        "sellable": false
+      }
+    ]
+  },
+  {
+    "slug": "vouch",
+    "section": "engagement",
+    "name": "Vouch",
+    "from": null,
+    "quantity": {
+      "min": 10,
+      "max": 10000,
+      "step": 10
+    },
+    "variants": [
+      {
+        "id": 14,
+        "name": "Vouches",
+        "sellable": false
+      }
+    ]
+  }
+]

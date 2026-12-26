@@ -29,9 +29,9 @@ function money(cents, currency = cur) {
 const cartWords = {
   empty: ["Giỏ hàng đang trống", "Your cart is empty", "Корзина пока пуста"],
   hint: [
-    "Khám phá các bộ sưu tập để chọn mẫu trang trí bạn thích.",
-    "Find your favorite decoration in our collections.",
-    "Найдите украшение в наших коллекциях.",
+    "Khám phá sản phẩm và dịch vụ cho Discord của bạn.",
+    "Explore products and services for your Discord.",
+    "Откройте для себя товары и услуги для Discord.",
   ],
   similar: [
     "Gợi ý từ cùng bộ sưu tập",
@@ -170,7 +170,7 @@ function showBag(main) {
     (items.length
       ? `<div class="cartLayout"><div><div class="cartBoard">${items.map(cartLine).join("")}</div>
         ${discordAvatar && items.some(isAvatar) ? `<div class="cartFoot">${activeAvatar()}</div>` : ""}</div>${orderSummary(items)}</div>`
-      : `<section class="emptyBag"><div class="symbol">${icon("cart")}</div><h2>${cartT("empty")}</h2><p>${cartT("hint")}</p><div class="emptyActions"><a class="cartButton" href="#catalog">${t(4)} ${icon("arrow")}</a></div></section>`) +
+      : `<section class="emptyBag"><div class="symbol">${icon("cart")}</div><h2>${cartT("empty")}</h2><p>${cartT("hint")}</p><div class="emptyActions"><a class="cartButton" href="#products">${t(4)} ${icon("arrow")}</a></div></section>`) +
     wishlist +
     (suggested.length
       ? frameShelf(suggested, items.length ? cartT("similar") : t(25))

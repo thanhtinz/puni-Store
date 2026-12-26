@@ -165,6 +165,8 @@ const resetBrowse = () => {
 };
 function goBrowse(home = false, favorites = false, group = "") {
   resetBrowse();
+  storeQuery = "";
+  visibleResults = 24;
   fav = favorites;
   col = group;
   history.pushState(null, "", home ? "#" : "#catalog");
@@ -176,8 +178,9 @@ function goBrowse(home = false, favorites = false, group = "") {
 function browseNav(id) {
   return `<nav class="wideNav" aria-label="Puni Store">
  <a href="#" data-browse="home" ${!id ? 'aria-current="page"' : ""}>${browse("home")}</a>
- <a href="#catalog" data-browse="catalog" ${id === "catalog" && !fav ? 'aria-current="page"' : ""}>${browse("catalog")}</a>
- <a href="#catalog" data-browse="saved" ${id === "catalog" && fav ? 'aria-current="page"' : ""}>${t(11)}</a>
+ <a href="#products" ${id === "products" || (storeSections.includes(id) && id !== "decor") || serviceBySlug.has(id) ? 'aria-current="page"' : ""}>${shopText("products")}</a>
+ <a href="#catalog" data-browse="catalog" ${id === "catalog" || id === "decor" ? 'aria-current="page"' : ""}>${shopText("decor")}</a>
+ <a href="#saved" ${id === "saved" ? 'aria-current="page"' : ""}>${t(11)}</a>
  <a href="#compare" ${id === "compare" ? 'aria-current="page"' : ""}>${t(37)}</a></nav>`;
 }
 function hero() {
@@ -385,12 +388,6 @@ function list(reset = false) {
     "aria-label",
     browse("filter") + (filterCount ? ` (${filterCount})` : ""),
   );
-  if (location.hash === "#catalog") {
-    $(".wideNav [aria-current]")?.removeAttribute("aria-current");
-    $(
-      ".wideNav [data-browse=" + (fav ? "saved" : "catalog") + "]",
-    ).setAttribute("aria-current", "page");
-  }
   $("#faces").setAttribute("aria-pressed", String(withAvatar()));
   $("#faces").title = browse(withAvatar() ? "hide" : "show");
   $("#faces").setAttribute("aria-label", $("#faces").title);

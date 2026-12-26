@@ -96,7 +96,7 @@ const targets = [320, 360, 390, 480, 640, 768, 801, 952, 1100, 1366];
       await p.waitForFunction(() =>
         [
           ...document.querySelectorAll(
-            ".heroFrame,.groupStrip img,.frameImg,.sourceArt,.groupResults img",
+            ".serviceBrand,.heroFrame,.groupStrip img,.frameImg,.sourceArt,.groupResults img",
           ),
         ]
           .filter((i) => {
@@ -120,7 +120,6 @@ const targets = [320, 360, 390, 480, 640, 768, 801, 952, 1100, 1366];
     const lang = async (i) => select("#lang", i);
     await p.goto(url, { waitUntil: "domcontentloaded" });
     await p.waitForSelector("#cur option:nth-child(4)", { state: "attached" });
-    await count(data.length);
     assert.equal(
       await p.innerText(".groupShelf h2 span"),
       String(new Set(data.map((x) => x.collectionName)).size),
@@ -133,6 +132,10 @@ const targets = [320, 360, 390, 480, 640, 768, 801, 952, 1100, 1366];
       assert(bounds.x >= 0 && bounds.x + bounds.width <= w);
     }
     await p.click("summary");
+    await p.click('main a[data-section="decor"]');
+    await p.waitForSelector(".kindTabs");
+    await count(data.length);
+    await photo("decor", 390);
     const strip = p.locator(".groupStrip .groupCard:visible");
     assert.equal(await strip.count(), 1);
     const firstCover = await strip.getAttribute("data-collection");

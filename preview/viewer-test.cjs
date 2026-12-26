@@ -119,6 +119,7 @@ const base = "https://punistore.com/",
     await focus();
     await p.waitForSelector(".emptyBag");
     await p.click(".emptyBag a");
+    await p.click('main a[data-section="decor"]');
     await p.click("article a");
     await p.waitForSelector(".studio");
     customer = null;

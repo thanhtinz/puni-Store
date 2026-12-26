@@ -19,6 +19,8 @@ const { chromium } = require("playwright"),
     );
     await p.goto(require("url").pathToFileURL(process.argv[2]).href);
     await p.waitForSelector("#cur option:nth-child(4)", { state: "attached" });
+    await p.click('main a[data-section="decor"]');
+    await p.waitForSelector(".kindTabs");
     const check = async () =>
       assert(
         await p.evaluate(

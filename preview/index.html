@@ -4,7 +4,7 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   /><meta name="robots" content="noindex" /><title>
-    Puni Store · Avatar Decor
+    Puni Store · Discord Nitro, Boost, Decor
   </title>
   <style>
     * {
@@ -347,7 +347,7 @@
       place-items: center;
       width: 44px;
       height: 44px;
-      margin-inline: 5px 4px;
+      margin-inline: 5px 9px;
       padding: 0;
       border: 1px solid #dedbe6;
       border-radius: 15px;
@@ -1414,6 +1414,7 @@
     }
     /*CART_STYLES*/
     /*BROWSE_STYLES*/
+    /*STORE_STYLES*/
   </style>
   <header></header>
   <span id="cartStatus" role="status" aria-atomic="true"></span>
@@ -1704,6 +1705,8 @@
       picks = null;
       filterMatch = "";
       resetBrowse();
+      storeQuery = "";
+      visibleResults = 24;
     }
     function persist() {
       try {
@@ -1735,6 +1738,7 @@
         .join("");
     const back = () => '<a href="#catalog">← ' + t(5) + "</a>";
     /*BROWSE_COMPONENT*/
+    /*STORE_COMPONENT*/
     const bySlug = new Map(products.map((x) => [x.slug, x]));
     const frame = (x, lazy = false) =>
       !isAvatar(x)
@@ -2155,8 +2159,8 @@
         const d = $("#drawer");
         const labels = [
           ["Trang chủ", "Home", "Главная"][lang],
-          t(5),
-          t(6).replace("…", ""),
+          shopText("all"),
+          ["Tìm kiếm", "Search", "Поиск"][lang],
           t(11) + " (" + saved.size + ")",
           t(25) + " (" + recent.length + ")",
           t(1) + " · " + cur,
@@ -2179,13 +2183,18 @@
                 "</button>",
             )
             .join("") +
-          "</nav>";
+          "</nav>" +
+          shopMenu();
         d.onclick = (e) => {
           if (e.target === d && e.clientX > d.getBoundingClientRect().right) {
             d.close();
             return;
           }
           e.stopPropagation();
+          if (e.target.closest("a")) {
+            d.close();
+            return;
+          }
           const btn = e.target.closest("button");
           if (!btn) return;
           d.close();
@@ -2201,17 +2210,14 @@
             return;
           }
           resetBrowse();
-          fav = i === 3;
+          storeQuery = "";
+          visibleResults = 24;
           history.pushState(
             null,
             "",
-            i === 0
-              ? "#"
-              : i === 6
-                ? "#cart"
-                : i === 4
-                  ? "#recent"
-                  : "#catalog",
+            ["#", "#products", "#products", "#saved", "#recent", null, "#cart"][
+              i
+            ],
           );
           render();
           scrollTo(0, 0);
@@ -2247,21 +2253,11 @@
       if (id !== "cart") cartEdit = null;
       if (id === "compare") {
         renderCompare(main);
-      } else if (id === "recent") {
-        main.innerHTML =
-          back() +
-          "<h1>" +
-          t(25) +
-          "</h1>" +
-          (recent.length
-            ? recent
-                .map((k) => products.find((y) => y.slug === k))
-                .map(
-                  (y) =>
-                    `<a class="line" href="#${y.slug}"><span class="recentArt">${browseMedia(y)}</span>${esc(y.name)}<strong>${money(price(y))}</strong></a>`,
-                )
-                .join("")
-            : t(18));
+      } else if (id === "saved" || id === "recent") {
+        showStoreList(main, id);
+      } else if (serviceBySlug.has(id)) {
+        recent = [id, ...recent.filter((k) => k !== id)].slice(0, 6);
+        showService(main, serviceBySlug.get(id));
       } else if (x) {
         recent = [id, ...recent.filter((k) => k !== id)].slice(0, 6);
         showStudio(main, x);
@@ -2283,15 +2279,42 @@
         };
       } else if (["cart", "review"].includes(id)) {
         showBag(main);
+      } else if (id === "catalog" || id === "decor") {
+        showBrowse(main, id === "decor");
       } else {
-        showBrowse(main, !id);
+        showShop(
+          main,
+          id === "products" || storeSections.includes(id) ? id : "",
+        );
       }
-      document.title =
-        (x?.name || $("h1,h2")?.textContent || "Decor") + " · Puni Store";
+      document.title = id
+        ? (x?.name || $("main h1,main h2")?.textContent || "Discord") +
+          " · Puni Store"
+        : "Puni Store · Discord Nitro, Server Boost, Decor";
       persist();
     }
     document.onclick = (e) => {
       if (!(e.target instanceof HTMLElement)) return;
+      const activeLink = e.target.closest(".shopLinks a, .wideNav a, .shopAll");
+      if (
+        activeLink instanceof HTMLAnchorElement &&
+        activeLink.hash === location.hash &&
+        $("#storeSearch") &&
+        !e.ctrlKey &&
+        !e.metaKey
+      ) {
+        e.preventDefault();
+        storeQuery = "";
+        visibleResults = 24;
+        render();
+        scrollTo(0, 0);
+        return;
+      }
+      const bookmark = e.target.closest("[data-bookmark]");
+      if (bookmark) {
+        toggleBookmark(bookmark);
+        return;
+      }
       const link = e.target.closest("[data-browse]");
       if (
         link instanceof HTMLAnchorElement &&
@@ -2375,10 +2398,26 @@
       }
     };
     document.addEventListener(
+      "load",
+      (event) => {
+        const image = event.target;
+        if (
+          image instanceof HTMLImageElement &&
+          image.classList.contains("serviceBrand")
+        )
+          image.classList.add("loaded");
+      },
+      true,
+    );
+    document.addEventListener(
       "error",
       (event) => {
         let el = event.target;
         if (el instanceof HTMLImageElement) {
+          if (el.classList.contains("serviceBrand")) {
+            el.remove();
+            return;
+          }
           if (
             el.hasAttribute("data-discord-avatar") &&
             el.isConnected &&
@@ -2403,7 +2442,16 @@
       },
       true,
     );
-    window.onhashchange = () => {
+    window.onhashchange = (event) => {
+      const target = location.hash.slice(1),
+        previous = new URL(event.oldURL).hash.slice(1);
+      if (!target || target === "products" || storeSections.includes(target)) {
+        if (!lookupItem(previous)) {
+          storeQuery = "";
+          visibleResults = 24;
+        }
+        if (target === "decor") resetBrowse();
+      }
       if ($("#zoomView").open) $("#zoomView").close();
       if ($("#groupPicker").open) $("#groupPicker").close();
       if ($("#filterSheet").open) $("#filterSheet").close();
@@ -2420,13 +2468,11 @@
         if (["USD", "EUR", "RUB", "VND"].includes(s.cur)) cur = s.cur;
       }
       if (standalone && Array.isArray(s.recent))
-        recent = s.recent
-          .filter((k) => products.some((y) => y.slug === k))
-          .slice(0, 6);
+        recent = s.recent.filter((k) => lookupItem(k)).slice(0, 6);
       if (standalone && Array.isArray(s.cart))
         cart = new Set(s.cart.filter((k) => bySlug.has(k)));
       if (standalone && Array.isArray(s.saved))
-        saved = new Set(s.saved.filter((k) => bySlug.has(k)));
+        saved = new Set(s.saved.filter((k) => lookupItem(k)));
     } catch {}
     render();
     async function refresh() {

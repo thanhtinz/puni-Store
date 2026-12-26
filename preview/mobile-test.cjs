@@ -47,6 +47,8 @@ const widths = [320, 360, 375, 390, 412, 430, 640];
       });
     };
     await shoot("home");
+    await p.tap('main a[data-section="decor"]');
+    await p.waitForSelector(".kindTabs");
     await p.tap('[data-kind="NAMEPLATE"]');
     assert(
       await p.evaluate(

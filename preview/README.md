@@ -2,7 +2,7 @@
 
 main 5fa71eb có web/src/app/gio-hang, allproduct. Trang công khai dùng /cart, /products, /decor và CSS 2c54ac21ccd9f2c4. Không thấy nhánh codex-puni-intl-dev trên origin. DNS khớp máy SSH nhưng phiên không tương tác bị từ chối. Chưa xác minh checkout, service, schema, backup hay tình trạng bot V2. Không dùng DB production hoặc triển khai main. Kiểm thử PostgreSQL riêng được mô tả trong PUNI-QA.md.
 
-Bản thử độc lập cho giao diện V2. Danh mục hiển thị 1.729 mã decor từ 99 bộ sưu tập của Puni tại thời điểm chụp, gồm 694 khung avatar, 309 bảng tên, 365 hiệu ứng hồ sơ, 89 khung hồ sơ và 272 gói. Bản định giá riêng vẫn giữ phạm vi 694 mẫu avatar. Ảnh lấy từ Discord CDN, riêng gói Custom dùng ảnh sản phẩm từ nhà cung cấp. Không suy diễn stock null thành tồn bằng 0. Chỉ lưu tùy chọn, mã sản phẩm và tỷ giá ở trình duyệt. Xóa dữ liệu puni-preview-v1 để đặt lại. Tổng quy đổi một lần trên tổng USD cent nên có thể lệch phần làm tròn từng dòng. Tỷ giá open.er-api.com cập nhật sau 24 giờ, về USD nếu quá 48 giờ hoặc thiếu dữ liệu hợp lệ. Không dùng tỷ giá trình duyệt để thu tiền.
+Bản thử độc lập cho giao diện V2. Danh mục có 12 sản phẩm dịch vụ với 14 gói và 1.729 mã decor từ 99 bộ sưu tập của Puni tại thời điểm chụp, gồm 694 khung avatar, 309 bảng tên, 365 hiệu ứng hồ sơ, 89 khung hồ sơ và 272 gói. Bản định giá riêng vẫn giữ phạm vi 694 mẫu avatar. Ảnh lấy từ Discord CDN, riêng gói Custom dùng ảnh sản phẩm từ nhà cung cấp. Không suy diễn stock null thành tồn bằng 0. Chỉ lưu tùy chọn, mã sản phẩm và tỷ giá ở trình duyệt. Xóa dữ liệu puni-preview-v1 để đặt lại. Tổng quy đổi một lần trên tổng USD cent nên có thể lệch phần làm tròn từng dòng. Tỷ giá open.er-api.com cập nhật sau 24 giờ, về USD nếu quá 48 giờ hoặc thiếu dữ liệu hợp lệ. Không dùng tỷ giá trình duyệt để thu tiền.
 
 Trong preview chạy node build.cjs rồi mở Puni.html. Cài Playwright riêng và dùng Edge với node test.cjs Puni.html. Kiểm thử mock FX, 3 ngôn ngữ, 4 đơn vị, lọc tên, yêu thích, giỏ hàng và xóa. Phân trang 24 mẫu, lưu 6 sản phẩm đã xem. Kiểm lại dữ liệu bằng node verify.cjs <thư-mục-HTML> với avatars.html và avatars2.html đến avatars24.html từ phiên thu thập. Không kiểm thử giao dịch. Không đưa tệp preview lên máy chủ.
 
@@ -43,9 +43,15 @@ Dùng `node import-media.cjs <thư-mục-bản-chụp>` để đối chiếu cá
 
 ## Trang chủ và danh mục
 
-Chạy `node build.cjs` để nhúng giao diện từ browse.js và browse.css. Mở Puni.html từ trang chủ hoặc Puni-catalog.html để vào danh mục. Cả hai dùng cùng dữ liệu sản phẩm. Thao tác trong cùng tệp để giữ giỏ, bộ lọc và ảnh thử khi chuyển màn hình.
+Chạy `node build.cjs` để tạo bản xem trước. Mở Puni.html để bắt đầu từ trang chủ, Puni-products.html để vào Tất cả sản phẩm hoặc Puni-catalog.html để vào danh sách decor. Dùng cùng một tệp để giữ giỏ và danh sách đã lưu trong phiên thử.
 
-Trên trang chủ, chọn chấm dưới ảnh để chuyển giữa ba mẫu. Nhấn vào ảnh để thử mẫu đang xem. Chọn Xem tất cả ở mục Bộ sưu tập để tìm bộ theo tên. Mục Gợi ý đưa một số khung được chọn thủ công lên đầu, không dựa vào doanh số. Có thể đổi thứ tự theo tên hoặc giá. Bộ lọc giá tối đa lưu mốc theo cent USD để giữ nguyên tập kết quả khi đổi tiền hiển thị.
+Trang chủ và menu có Server Boost, Nitro, Decor, Thành viên, Tương tác và Giao thủ công. Flash Sale và Mã giảm giá mở trang Puni thật. Tìm kiếm toàn cửa hàng theo tên, nhóm, gói hoặc bộ sưu tập, có thể nhập tiếng Việt không dấu. Yêu thích và Đã xem gần đây dùng chung cho cả dịch vụ và decor. Giỏ thử chỉ nhận decor. Không đưa dịch vụ hết hàng vào giỏ.
+
+Dữ liệu dịch vụ lấy từ bản chụp công khai của /products và các trang từng nhóm, sau đó đối chiếu từng đường dẫn /product với mã gói đã chọn. Ở thời điểm kiểm tra, 14 gói đều hết hàng, giá khởi điểm của Server Boost là 0,60 USD. 11 sản phẩm khác yêu cầu liên hệ. Mục giao thủ công trống. Đây là dữ liệu tĩnh, không dùng để báo giá hay xác nhận tồn kho khi thanh toán.
+
+Chạy `node import-services.cjs <thư-mục-HTML>` với các tệp products.html, boost.html, nitro.html, members.html, engagement.html, manual-delivery.html và từng tệp theo slug sản phẩm. Chỉ thêm `--write` khi đã kiểm tra nguồn. Công cụ dừng nếu gặp gói đã mở bán. Chạy `node storefront-test.cjs Puni.html` để kiểm tra điều hướng, tìm kiếm, 14 gói, 3 ngôn ngữ, tiền hiển thị và trạng thái khi không tải được ảnh.
+
+Trong mục Decor, chọn chấm dưới ảnh để chuyển giữa ba mẫu. Nhấn vào ảnh để thử mẫu đang xem. Chọn Xem tất cả ở mục Bộ sưu tập để tìm bộ theo tên. Mục Gợi ý đưa một số khung được chọn thủ công lên đầu, không dựa vào doanh số. Có thể đổi thứ tự theo tên hoặc giá. Bộ lọc giá tối đa lưu mốc theo cent USD để giữ nguyên tập kết quả khi đổi tiền hiển thị.
 
 Trên màn hình rộng tối đa 640 px, vuốt ngang bìa hoặc bấm các nút hai bên để chuyển giữa 5 bộ nổi bật. Sáu tab dùng biểu tượng và tên ngắn. Tab Bảng tên mở thẻ rộng để dễ xem họa tiết. Nút cạnh tim mở bảng lọc phía dưới. Chọn bộ, mức giá và thứ tự rồi nhấn Áp dụng. Kéo thanh trên cùng xuống, đóng hoặc bấm Escape để bỏ thay đổi. Đặt lại trong bảng chỉ xóa ba lựa chọn đó sau khi áp dụng.
 
