@@ -1,3 +1,25 @@
+.servicePriceLine .refreshPrice {
+  background: none;
+  border: 0;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 600;
+  font-size: 13px;
+  min-height: 36px;
+  padding: 0 2px;
+  cursor: pointer;
+}
+.boostFields .optQuote {
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 550;
+  margin: 8px 0;
+}
+.optQuote input {
+  vertical-align: middle;
+  accent-color: #6130b0;
+}
 /* Boost destination and verified order summary */
 .boostFields {
   margin: 16px 0 12px;

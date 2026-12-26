@@ -2,6 +2,7 @@ const http = require("node:http"),
   fs = require("node:fs"),
   path = require("node:path");
 const { randomBytes } = require("node:crypto");
+const artwork = require("./store-art.cjs");
 const { createLab } = require("./lab-core.cjs");
 const { readInvite, validBoostQuantity } = require("./boost-invite.cjs");
 const shopper = new Set([
@@ -30,7 +31,7 @@ function startLab(
   filename,
   { admin = false, inviteFetch = fetch, offerFeed = () => [] } = {},
 ) {
-  const html = fs.readFileSync(filename, "utf8"),
+  const html = artwork.local(fs.readFileSync(filename, "utf8")),
     store = createLab(Date.now, offerFeed);
   const adminHtml = fs.readFileSync(
     path.join(__dirname, "lab-admin.html"),
@@ -46,7 +47,7 @@ function startLab(
     res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader(
       "Content-Security-Policy",
-      "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https://punistore.com https://cdn.discordapp.com https://media.discordapp.net data: blob:; connect-src 'self' https://open.er-api.com; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+      "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' https://punistore.com https://cdn.discordapp.com https://media.discordapp.net data: blob:; connect-src 'self' https://open.er-api.com; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
     );
     const fail = (code = 400) => {
       res.writeHead(code);
@@ -60,6 +61,7 @@ function startLab(
         )
       )
         return fail(403);
+      if (artwork.serve(req, res)) return;
       const sid = (req.headers.cookie || "")
         .split("; ")
         .find((s) => s.startsWith(cookie + "="))

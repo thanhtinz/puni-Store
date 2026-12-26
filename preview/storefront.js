@@ -1,17 +1,23 @@
 // Service variants and Decor have separate keys, even when numeric IDs overlap.
 const services = SERVICE_DATA;
-for (const s of services) {
-  for (const offer of s.variants) {
-    const key = "svc-" + offer.id;
-    if (fixturePrices.has(key)) offer.minTotalCents = fixturePrices.get(key);
-  }
-  if (fixturePrices.size) {
-    const priced = s.variants
-      .map((o) => o.minTotalCents)
-      .filter((n) => n !== null);
-    s.from = priced.length ? Math.min(...priced) : null;
+function syncPublicPrices() {
+  for (const s of services) {
+    for (const offer of s.variants) {
+      const key = "svc-" + offer.id;
+      if (discordFeed)
+        offer.minTotalCents = discordFeed.offers[key]?.price ?? null;
+      else if (fixturePrices.has(key))
+        offer.minTotalCents = fixturePrices.get(key);
+    }
+    if (fixturePrices.size || discordFeed) {
+      const priced = s.variants
+        .map((o) => o.minTotalCents)
+        .filter((n) => n !== null);
+      s.from = priced.length ? Math.min(...priced) : null;
+    }
   }
 }
+syncPublicPrices();
 const serviceBySlug = new Map(services.map((x) => [x.slug, x]));
 const storeSections = ["boost", "nitro", "decor", "members", "engagement"];
 const storeText = {
@@ -700,10 +706,10 @@ function showService(main, x) {
  <nav class="trail"><a href="#products">${icon("back")}${shopText("products")}</a>${icon("next", "sep")}<a href="#${x.section}">${shopText(x.section)}</a></nav>
  <section class="servicePage">${serviceArt(x)}
  <div class="serviceBody">${storeSave(x)}<h1>${esc(x.name)}</h1><p>${serviceText[x.slug][lang]}</p>
- <div class="servicePriceLine"><h2 aria-live="polite"></h2><span class="supply">${shopText("out")}</span><small class="usdValue" hidden></small></div>
+ <div class="servicePriceLine"><h2 aria-live="polite"></h2><span class="supply">${shopText("out")}</span>${discordFeed?.server ? `<button type="button" class="refreshPrice" data-sync-feed>${tr("Cập nhật giá", "Refresh price", "Обновить цену")}</button>` : ""}<small class="usdValue" hidden></small></div>
  ${multiple ? `<h3 id="packageTitle">${shopText("duration")}</h3><ul class="packageChoices" aria-labelledby="packageTitle">${variants}</ul>` : ""}
  ${x.section === "boost" ? boostFields() : q ? `<div class="serviceRange"><span>${shopText("amount")}</span><strong>${fmt(q.min)} – ${fmt(q.max)}</strong><small>${shopText("step")} ${fmt(q.step)}</small></div>` : ""}
- <p class="deliveryNote">${icon("info")}<span>${shopText(x.delivery)}</span></p>
+ <p class="deliveryNote">${icon("info")}<span>${discordFeed ? tr("Bản xem trước chỉ lưu vào giỏ. Chưa thể đặt hàng.", "Preview cart only. Ordering is disabled.", "Только корзина для просмотра. Заказ недоступен.") : shopText(x.delivery)}</span></p>
  <div class="serviceButtons"><button type="button" class="violet" id="putService"></button><span id="watchSlot"></span></div>
  <a class="serviceLink">${multiple ? shopText("choose") : t(20)} ${icon("external")}</a>
  <small>${shopText("preview")}</small></div></section>

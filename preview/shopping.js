@@ -8,10 +8,53 @@ document.documentElement.removeAttribute("data-shop-lab");
 const tr = (vi, en, ru) => [vi, en, ru][lang];
 const accountTitle = () => tr("Tài khoản", "Account", "Аккаунт");
 const detailsTitle = () => tr("Xem chi tiết", "View details", "Подробнее");
-const apiStatus = (id, fallback = shopText("out")) =>
-  availableOffers.has(id)
-    ? tr("Có hàng thử", "Test stock", "Тестовый запас")
-    : fallback;
+function apiStatus(id, fallback = shopText("out")) {
+  if (!discordFeed)
+    return availableOffers.has(id)
+      ? tr("Có hàng thử", "Test stock", "Тестовый запас")
+      : fallback;
+  if (id.startsWith("decor-")) return fallback;
+  const item = discordFeed.offers[id];
+  if (
+    !item ||
+    !discordFeed.retailAt ||
+    Date.now() - discordFeed.retailAt > 120000
+  )
+    return tr("Cần cập nhật", "Refresh needed", "Обновите данные");
+  return item.open
+    ? tr("Còn hàng", "Available", "В наличии")
+    : tr("Tạm ngưng", "Paused", "Недоступно");
+}
+if (discordFeed?.server) {
+  let updating = false;
+  document.addEventListener("click", async (e) => {
+    const button =
+      e.target instanceof Element ? e.target.closest("[data-sync-feed]") : null;
+    if (updating || !(button instanceof HTMLButtonElement)) return;
+    updating = true;
+    button.disabled = true;
+    button.textContent = tr("Đang tải…", "Loading…", "Загрузка…");
+    try {
+      const response = await fetch("/api/discord", {
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(42000),
+      });
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      if (!data?.offers) throw Error();
+      Object.assign(discordFeed, data);
+      syncPublicPrices();
+      boostApprovals.clear();
+      render();
+    } catch {
+      button.textContent = tr("Thử lại", "Retry", "Повторить");
+    } finally {
+      button.disabled = false;
+      updating = false;
+    }
+  });
+}
 const quoteLabel = () =>
   tr(
     "Chưa gồm món cần báo giá",
@@ -43,7 +86,7 @@ function lineText(x, quantity = boostCount(x.slug)) {
   );
 }
 const linePrice = (x) =>
-  isBoost(x.slug)
+  isBoost(x.slug) && x.offer.minTotalCents !== null
     ? (x.offer.minTotalCents * boostCount(x.slug)) / 2
     : x.service
       ? x.offer.minTotalCents
@@ -106,6 +149,7 @@ function watchButton(id) {
 function wirePackage(x, offer) {
   const id = stageKey(offer);
   $(".servicePriceLine .supply").textContent = apiStatus(id);
+
   $("#putService").textContent = cart.has(id) ? copy("added") : t(13);
   $("#putService").onclick = () => addProduct(id);
   $("#watchSlot").innerHTML = watchButton(id);

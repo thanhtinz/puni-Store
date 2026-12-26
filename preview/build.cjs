@@ -36,6 +36,22 @@ for (const x of data) {
   slugs.add(x.slug);
   ids.add(v.id);
 }
+// The same product artwork is served by Puni, without third-party URLs in the customer document.
+for (const x of data) {
+  if (x.slug === "decor-custom:774cda96ef61ca8e") {
+    if (
+      x.imageUrl !==
+      "https://subsavr.store/static/custom_images/3d2b97bc6108a15d5e7a.png"
+    )
+      throw Error("Check original product artwork");
+    x.imageUrl = require("./store-art.cjs").inline;
+  }
+  if (
+    !x.imageUrl.startsWith("https://cdn.discordapp.com/") &&
+    !x.imageUrl.startsWith("data:image/png;base64,")
+  )
+    throw Error("Unreviewed asset host");
+}
 const mascot =
   "data:image/svg+xml;base64," +
   fs.readFileSync("puni-cat.svg").toString("base64");
@@ -90,11 +106,16 @@ for (const [src, dest] of [
     )
     .replace("COLLECTION_ART", () => JSON.stringify(banners))
     .replace("CATALOG_DATA", () =>
-      JSON.stringify(src === "index.html" ? data : avatars).replaceAll(
-        "<",
-        "\\u003c",
-      ),
+      JSON.stringify(src === "index.html" ? data : avatars, (key, value) =>
+        ["stock", "enabled", "sellable"].includes(key) ? undefined : value,
+      ).replaceAll("<", "\\u003c"),
     );
+  if (
+    /subsavr|veyraboosts|unit_eur_cents|providerOpen|supplier|available_boosts|"stock":/i.test(
+      html,
+    )
+  )
+    throw Error("Private fields in storefront");
   new Function(html.split("<script>")[1].split("</script>")[0]);
   fs.writeFileSync(dest, html);
   if (src === "index.html") {

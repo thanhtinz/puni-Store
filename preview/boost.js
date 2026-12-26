@@ -27,7 +27,7 @@ function boostFields() {
  <label for="boostInvite">${tr("Link mời máy chủ Discord", "Discord server invite", "Приглашение на сервер Discord")}</label>
  <div class="inviteBox">${icon("link")}<input id="boostInvite" autocomplete="off" spellcheck="false" autocapitalize="none" inputmode="url" maxlength="512" placeholder="https://discord.gg/…" required aria-describedby="inviteHint boostResult"></div>
  <small id="inviteHint">${tr("Chỉ tra cứu trên Discord khi bạn bấm kiểm tra. Puni không tham gia máy chủ.", "Only checked with Discord on request. Puni won’t join the server.", "Проверяем в Discord только по запросу. Puni не вступает на сервер.")}</small>
- <div id="boostResult" aria-live="polite" aria-atomic="true"></div></div>`;
+ <div id="checkPriceSlot"></div><div id="boostResult" aria-live="polite" aria-atomic="true"></div></div>`;
 }
 function boostTarget(key) {
   const row = approvedBoost(key);
@@ -44,6 +44,20 @@ function boostRequest(keys) {
       ]),
   );
 }
+async function checkDiscord(payload) {
+  const r = await fetch("/api/discord/review", {
+    method: "POST",
+    cache: "no-store",
+    redirect: "error",
+    headers: { "Content-Type": "application/json", "X-Puni-Review": "1" },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!r.ok) throw Error("service");
+  const row = await r.json();
+  if (row.quoted !== payload.quote) throw Error("service");
+  return row;
+}
 function setupBoost(x, offer) {
   const id = stageKey(offer),
     qty = $("#boostQuantity"),
@@ -56,7 +70,15 @@ function setupBoost(x, offer) {
   box.dataset.variant = id;
   const label = packageLabels(x)[x.variants.indexOf(offer)];
   const amount = () => Number(qty.value);
-  const total = () => offer.minTotalCents * (amount() / 2);
+  const priced = offer.minTotalCents !== null;
+  const total = () => (priced ? offer.minTotalCents * (amount() / 2) : null);
+  const supportsQuote = discordFeed?.server && discordFeed.offers[id]?.open;
+  $("#checkPriceSlot").innerHTML = supportsQuote
+    ? `<label class="optQuote"><input type="checkbox" id="quoteOpt"> ${tr("Cho phép bên xử lý đơn kiểm tra giá bằng link mời và số lượng đã chọn. Chưa đặt đơn.", "Allow the order processor to check pricing using this invite and quantity. No order will be placed.", "Разрешить проверку цены по ссылке и количеству через партнёра. Заказ не оформляется.")}</label>`
+    : "";
+  const opt = $("#quoteOpt");
+  if (opt) opt.onchange = () => refresh(true);
+
   let checked = null;
   function note(text) {
     result.textContent = text;
@@ -68,16 +90,15 @@ function setupBoost(x, offer) {
       const buy = sticky.querySelector("button");
       buy.textContent = button.textContent;
       buy.disabled = button.disabled;
-      sticky.querySelector("strong").textContent = validBoostQuantity(amount())
-        ? money(total())
-        : "—";
+      sticky.querySelector("strong").textContent =
+        priced && validBoostQuantity(amount()) ? money(total()) : "—";
     }
   }
   function refresh(changed = false) {
     box.dataset.generation = String(Number(box.dataset.generation || 0) + 1);
     checked = null;
-    button.disabled = false;
-    button.textContent = verifyServer();
+    button.disabled = !priced;
+    button.textContent = priced ? verifyServer() : shopText("contact");
     if (changed) boostApprovals.delete(id);
     invite.removeAttribute("aria-invalid");
     const n = amount(),
@@ -85,20 +106,24 @@ function setupBoost(x, offer) {
     qty.setAttribute("aria-invalid", String(!validQty));
     $("#boostMinus").disabled = validQty && n === 2;
     $("#boostPlus").disabled = validQty && n === 200;
-    $(".servicePriceLine h2").innerHTML = validQty
-      ? `${money(total())} <span>${shopText("forBoost")} ${n} Boost</span>`
-      : "—";
-    $(".usdValue").hidden = !validQty || cur === "USD" || !valid(fx);
+    $(".servicePriceLine h2").innerHTML = !priced
+      ? shopText("contact")
+      : validQty
+        ? `${money(total())} <span>${shopText("forBoost")} ${n} Boost</span>`
+        : "—";
+    $(".usdValue").hidden = !priced || !validQty || cur === "USD" || !valid(fx);
     $(".usdValue").textContent =
-      validQty && cur !== "USD"
+      priced && validQty && cur !== "USD"
         ? shopText("basePrice") + " · " + money(total(), "USD")
         : "";
     document.querySelectorAll(".packageChoices input").forEach((input) => {
       if (!(input instanceof HTMLInputElement)) return;
       const v = x.variants.find((row) => String(row.id) === input.value);
-      input.closest("label").querySelector("small").textContent = validQty
-        ? money(v.minTotalCents * (n / 2))
-        : "—";
+      const amountLabel = input.closest("label").querySelector("small");
+      if (amountLabel)
+        amountLabel.textContent = validQty
+          ? money(v.minTotalCents * (n / 2))
+          : "—";
     });
     note(validQty ? "" : invalidQty());
     sync();
@@ -132,8 +157,10 @@ function setupBoost(x, offer) {
     };
   button.onclick = async () => {
     const n = amount(),
+      quote = !!opt?.checked,
       link = invite.value.trim(),
       code = parseInvite(link);
+    if (!priced) return;
     if (!validBoostQuantity(n)) {
       refresh(true);
       qty.focus();
@@ -192,9 +219,20 @@ function setupBoost(x, offer) {
             quantity: n,
             link: "https://discord.gg/" + code,
           })
-        : await readInvite(link);
+        : discordFeed?.server
+          ? await checkDiscord({
+              sku: id,
+              quantity: n,
+              link: "https://discord.gg/" + code,
+              price: offer.minTotalCents,
+              quote,
+            })
+          : await readInvite(link);
       if (!current()) return;
-      if (data.until <= Date.now() || (localLab && data.total !== total()))
+      if (
+        data.until <= Date.now() ||
+        ((localLab || discordFeed?.server) && data.total !== total())
+      )
         throw Error("price");
       checked = { ...data, quantity: n, code };
       const member =
@@ -205,7 +243,7 @@ function setupBoost(x, offer) {
             tr("thành viên", "members", "участников") +
             " · ";
       result.classList.remove("issue");
-      result.innerHTML = `<div class="serverProof"><div class="serverFace">${data.icon ? `<img alt="" referrerpolicy="no-referrer" src="${esc(data.icon)}">` : icon("layers")}</div><div><small>${icon("tick")}${tr("Đã kiểm tra link", "Invite verified", "Ссылка проверена")}</small><strong dir="auto">${esc(data.name)}</strong><small>${member}ID ${esc(data.guildId)}</small></div></div>
+      result.innerHTML = `<div class="serverProof"><div class="serverFace">${data.icon ? `<img alt="" referrerpolicy="no-referrer" src="${esc(data.icon)}">` : icon("layers")}</div><div><small>${icon("tick")}${data.quoted ? tr("Đã kiểm tra báo giá", "Quote verified", "Цена проверена") : tr("Đã kiểm tra link", "Invite verified", "Ссылка проверена")}</small><strong dir="auto">${esc(data.name)}</strong><small>${member}ID ${esc(data.guildId)}</small></div></div>
      <div class="serverBill"><span>${n} Boost · ${esc(label)}</span><b>${money(total())}</b></div>
      <small>${tr("Đúng máy chủ nhận Boost? Xác nhận để tiếp tục.", "Is this the right server? Confirm to continue.", "Это нужный сервер? Подтвердите выбор.")}</small>`;
       button.textContent = tr(
@@ -217,19 +255,24 @@ function setupBoost(x, offer) {
     } catch (e) {
       if (!current()) return;
       checked = null;
-      checked = null;
       note(
-        e.message === "price"
+        e.message === "service"
           ? tr(
-              "Giá đã thay đổi. Tải lại trang.",
-              "Price changed. Reload the page.",
-              "Цена изменилась. Обновите страницу.",
+              "Chưa thể xác nhận gói này. Kiểm tra link mời và cập nhật giá.",
+              "Unable to confirm this package. Check your invite and refresh the price.",
+              "Не удалось подтвердить пакет. Проверьте ссылку и обновите цену.",
             )
-          : tr(
-              "Không xác minh được máy chủ. Kiểm tra link mời, hạn dùng hoặc thử lại sau.",
-              "Couldn’t verify the server. Check the invite, expiry or try again later.",
-              "Не удалось проверить сервер. Проверьте ссылку или повторите позже.",
-            ),
+          : e.message === "price"
+            ? tr(
+                "Giá đã thay đổi. Tải lại trang.",
+                "Price changed. Reload the page.",
+                "Цена изменилась. Обновите страницу.",
+              )
+            : tr(
+                "Không xác minh được máy chủ. Kiểm tra link mời, hạn dùng hoặc thử lại sau.",
+                "Couldn’t verify the server. Check the invite, expiry or try again later.",
+                "Не удалось проверить сервер. Проверьте ссылку или повторите позже.",
+              ),
       );
       button.textContent = verifyServer();
     } finally {
