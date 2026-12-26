@@ -1,0 +1,50 @@
+const { chromium } = require("playwright"),
+  assert = require("node:assert/strict");
+(async () => {
+  const b = await chromium.launch({ channel: "msedge" });
+  try {
+    const p = await b.newPage();
+    p.setDefaultTimeout(3500);
+    await p.goto(require("node:url").pathToFileURL(process.argv[2]).href);
+    await p.waitForTimeout(1700);
+    for (let width of [320, 390, 1366]) {
+      await p.setViewportSize({ width, height: 844 });
+      if (width !== 320)
+        await p.screenshot({
+          path: "../../../outputs/after" + width + "home.jpg",
+        });
+      await p.click("#burger");
+      await p.waitForTimeout(260);
+      assert(await p.isVisible("#drawer"));
+      if (width !== 320)
+        await p.screenshot({ path: "../../../outputs/menu" + width + ".jpg" });
+      await p.keyboard.press("Escape");
+      await p.waitForSelector("#drawer", { state: "hidden" });
+      for (let i of [1, 2, 3, 4, 5, 6, 0]) {
+        await p.click("#burger");
+        await p.click('[data-nav="' + i + '"]');
+        assert(
+          await p.isVisible(
+            [
+              ".hero",
+              ".grid",
+              "input:focus",
+              "#fav[aria-pressed=true]",
+              "main h1",
+              "details[open]",
+              "main h1",
+            ][i],
+          ),
+        );
+        assert(
+          await p.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        );
+      }
+      console.log("PASS", width);
+    }
+  } finally {
+    await b.close();
+  }
+})();

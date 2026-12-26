@@ -377,8 +377,96 @@
         flex-basis: 100%;
       }
     }
+
+    #burger,
+    #closeNav {
+      display: grid;
+      place-items: center;
+      padding: 0;
+      width: 44px;
+      height: 44px;
+      font-size: 24px;
+    }
+    #drawer {
+      border: 0;
+      margin: 0;
+      padding: 22px;
+      width: min(340px, 88vw);
+      height: 100dvh;
+      max-height: 100dvh;
+      color: #251b41;
+      background: #faf9f5;
+      border-radius: 0 24px 24px 0;
+    }
+    #drawer::backdrop {
+      background: #18113085;
+    }
+    body:has(#drawer[open]) {
+      overflow: hidden;
+    }
+    #drawer nav {
+      display: grid;
+      gap: 8px;
+      margin-top: 28px;
+    }
+    #drawer nav button {
+      text-align: left;
+      border: none;
+      padding: 15px;
+      font-weight: 600;
+    }
+    #drawer nav button:hover {
+      background: #e8e1ff;
+    }
+    #drawer nav span {
+      display: inline-block;
+      width: 34px;
+      color: #713cdb;
+      font-size: 20px;
+    }
+    #drawer nav button:last-child {
+      background: #291b46;
+      color: white;
+    }
+    #drawer nav button:last-child span {
+      color: #d6fa89;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      #drawer[open] {
+        animation: slideIn 0.18s ease-out;
+      }
+      @keyframes slideIn {
+        from {
+          transform: translateX(-100%);
+        }
+      }
+    }
+    @media (max-width: 440px) {
+      header {
+        gap: 4px;
+      }
+      header summary,
+      header a.dark {
+        padding: 10px 6px;
+        font-size: 13px;
+      }
+      header .logo {
+        font-size: 19px;
+      }
+    }
+    @media (max-width: 359px) {
+      header .logo {
+        font-size: 16px;
+      }
+      header summary,
+      header a.dark {
+        font-size: 12px;
+        padding: 9px 4px;
+      }
+    }
   </style>
   <header></header>
+  <dialog id="drawer" aria-label="Menu"></dialog>
   <main tabindex="-1"></main>
   <footer></footer>
   <script>
@@ -551,7 +639,74 @@
         x = products.find((y) => y.slug === id),
         main = $("main");
       $("header").innerHTML =
-        `<a class="logo" href="#">puni<b>✦</b>store</a><details><summary>${langs[lang].toUpperCase()} · ${cur} ▾</summary><div class="panel"><label>${t(1)}<select id="lang">${options(["Tiếng Việt", "English", "Русский"], lang)}</select></label><label>${t(2)}<select id="cur">${options(valid(fx) ? cs : ["USD"], cs.indexOf(cur))}</select></label><small>${t(17)}</small></div></details><a class="dark btn" href="#cart">${t(0)} (${cart.size})</a>`;
+        `<button id="burger" aria-label="Menu" aria-haspopup="dialog" aria-controls="drawer"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button><a class="logo" href="#">puni<b>✦</b>store</a><details><summary>${langs[lang].toUpperCase()} · ${cur} ▾</summary><div class="panel"><label>${t(1)}<select id="lang">${options(["Tiếng Việt", "English", "Русский"], lang)}</select></label><label>${t(2)}<select id="cur">${options(valid(fx) ? cs : ["USD"], cs.indexOf(cur))}</select></label><small>${t(17)}</small></div></details><a class="dark btn" href="#cart">${t(0)} (${cart.size})</a>`;
+      $("#burger").onclick = () => {
+        const d = $("#drawer");
+        const labels = [
+          ["Trang chủ", "Home", "Главная"][lang],
+          t(5),
+          t(6).replace("…", ""),
+          t(11) + " (" + saved.size + ")",
+          t(25) + " (" + recent.length + ")",
+          t(1) + " · " + cur,
+          t(0) + " (" + cart.size + ")",
+        ];
+        d.innerHTML =
+          '<div class="row"><strong class="logo">puni<b>✦</b>store</strong><button id="closeNav" autofocus aria-label="' +
+          ["Đóng", "Close", "Закрыть"][lang] +
+          '">×</button></div><nav>' +
+          labels
+            .map(
+              (label, i) =>
+                '<button data-nav="' +
+                i +
+                '"><span aria-hidden="true">' +
+                ["⌂", "✧", "⌕", "♡", "◷", "◎", "→"][i] +
+                "</span>" +
+                label +
+                "</button>",
+            )
+            .join("") +
+          "</nav>";
+        d.onclick = (e) => {
+          if (e.target === d && e.clientX > d.getBoundingClientRect().right) {
+            d.close();
+            return;
+          }
+          e.stopPropagation();
+          const btn = e.target.closest("button");
+          if (!btn) return;
+          d.close();
+          if (btn.id === "closeNav") return;
+          const i = Number(btn.dataset.nav);
+          if (i === 5) {
+            $("details").open = true;
+            $("#lang").focus();
+            return;
+          }
+          q = col = "";
+          page = 1;
+          sort = 0;
+          fav = i === 3;
+          history.pushState(
+            null,
+            "",
+            i === 0
+              ? "#"
+              : i === 6
+                ? "#cart"
+                : i === 4
+                  ? "#recent"
+                  : "#catalog",
+          );
+          render();
+          scrollTo(0, 0);
+          if (i === 2) $("input").focus();
+          else $("main").focus();
+        };
+        $("details").open = false;
+        d.showModal();
+      };
       $("#lang").onchange = (e) => {
         lang = +e.target.value;
         render();
@@ -574,7 +729,30 @@
             " UTC"
           : t(22)) +
         ' <a href="https://www.exchangerate-api.com/">Rates by ExchangeRate-API</a>';
-      if (x) {
+      if (id === "recent") {
+        main.innerHTML =
+          back() +
+          "<h1>" +
+          t(25) +
+          "</h1>" +
+          (recent.length
+            ? recent
+                .map((k) => products.find((y) => y.slug === k))
+                .map(
+                  (y) =>
+                    '<a class="line" href="#' +
+                    y.slug +
+                    '"><img src="' +
+                    esc(y.imageUrl) +
+                    '" alt="">' +
+                    esc(y.name) +
+                    "<strong>" +
+                    money(price(y)) +
+                    "</strong></a>",
+                )
+                .join("")
+            : t(18));
+      } else if (x) {
         recent = [id, ...recent.filter((k) => k !== id)].slice(0, 6);
         main.innerHTML =
           back() +
