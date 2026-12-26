@@ -1,14 +1,18 @@
 const assert = require("node:assert/strict"),
   { createLab } = require("./lab-core.cjs");
 let t = Date.now();
-const lab = createLab(() => t);
+let offers = [];
+const lab = createLab(
+  () => t,
+  () => offers,
+);
 const admin = { id: "a", role: "admin" },
   staff = { id: "s", role: "staff" },
   user = { id: "buyer", role: "customer" },
   other = { id: "different", role: "customer" };
 const act = (a, k, data) => lab.handle(a, k, data);
 const manage = (k, data) => act(admin, k, data),
-  keys = ["svc-1"],
+  keys = ["svc-6"],
   reserve = { keys, request: "order-repeat-01", total: 54, code: "SAVE10" };
 const sku = keys[0],
   stock = () =>
@@ -41,22 +45,38 @@ try {
   assert.equal(act(staff, "dashboard").stats, null);
   assert.throws(() => act(user, "quote", { keys: ["svc-6"] }));
   assert.throws(() => act(user, "quote", { keys: [sku, sku] }));
-  manage("price", { keys, price: 60, cost: 20, active: true });
+  assert.throws(() =>
+    manage("price", { keys, price: 60, cost: 20, active: true }),
+  );
   manage("discount", { code: "SAVE10", pct: 10, expires: t + 600000 });
   act(user, "watch", { key: sku, enabled: true });
-  const a = { sku, unit: "TEST-sample-01" },
-    b = { sku, unit: "TEST-sample-02" };
-  assert.throws(() => manage("import", { rows: [a, a] }));
+  assert.throws(() =>
+    manage("import", { rows: [{ sku, unit: "TEST-invalid" }] }),
+  );
+  const offer = { sku, packages: 1, price: 60, cost: 20 };
+  offers = [offer, offer];
+  assert.throws(() => manage("syncProvider"));
   assert.equal(stock(), 0);
-  manage("import", { rows: [a] });
+  offers = [offer];
+  manage("syncProvider");
   assert.equal(stock(), 1);
-  assert.throws(() => manage("import", { rows: [b, a] }));
+  offers = [
+    { ...offer, packages: 4 },
+    { ...offer, packages: -1 },
+  ];
+  assert.throws(() => manage("syncProvider"));
   assert.equal(stock(), 1);
+  offers = [offer];
+  manage("syncProvider");
   assert.deepEqual(act(user, "account").alerts, keys);
   assert.deepEqual(act(other, "account").alerts, []);
   assert.throws(() => act(user, "reserve", { ...reserve, total: 1 }));
   assert.throws(() =>
-    act(user, "reserve", { ...reserve, keys: [sku, "svc-2"], total: 180 }),
+    act(user, "reserve", {
+      ...reserve,
+      keys: [sku, "decor-1574564908169830481"],
+      total: 169,
+    }),
   );
   assert.equal(stock(), 1);
   const order = act(user, "reserve", reserve);
@@ -105,7 +125,8 @@ try {
   );
   assert(!JSON.stringify(dash).includes("TEST-"));
   assert(!JSON.stringify(dash).includes("buyer"));
-  manage("import", { rows: [b] });
+  offers = [{ ...offer, packages: 2 }];
+  manage("syncProvider");
   const next = act(other, "reserve", reserve);
   t += 901000;
   assert.equal(act(other, "account").orders[0].status, "cancelled");
@@ -123,7 +144,7 @@ try {
   assert.equal(manage("dashboard").anomalies, 0);
   assert.equal(stock(), 0);
   console.log(
-    "PASS stock rollback, discounts, role separation, ownership, signed fixture events, expiry, automatic delivery, duplicates, audit, margin, private Discord linking + unlink + rate limit",
+    "PASS provider sync rollback, discounts, role separation, ownership, signed fixture events, expiry, automatic delivery, duplicates, audit, margin, private Discord linking + unlink + rate limit",
   );
 } finally {
   lab.close();

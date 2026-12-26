@@ -3,7 +3,19 @@ const { chromium } = require("playwright"),
   path = require("node:path");
 const { startLab } = require("./lab-server.cjs");
 (async () => {
-  const lab = await startLab(process.argv[2], { admin: true }),
+  const lab = await startLab(process.argv[2], {
+      admin: true,
+      offerFeed: () => [{ sku: "svc-1", price: 60, cost: 20, packages: 1 }],
+      inviteFetch: async () => ({
+        ok: true,
+        json: async () => ({
+          code: "puni-test",
+          type: 0,
+          guild: { id: "120000000000000001", name: "Puni QA" },
+          expires_at: null,
+        }),
+      }),
+    }),
     out = path.dirname(process.argv[2]);
   const b = await chromium.launch({ channel: "msedge", timeout: 120000 });
   try {
@@ -84,7 +96,14 @@ const { startLab } = require("./lab-server.cjs");
     await tap(".storeCard a");
     await p.waitForSelector(".servicePage");
     await tap("#watchSlot button");
-    await tap("#putService");
+    const checkBoost = async () => {
+      await p.fill("#boostInvite", "https://discord.gg/puni-test");
+      await tap("#putService");
+      await p.waitForSelector(".serverProof");
+      await tap("#putService");
+      await p.waitForSelector(".cartRow");
+    };
+    await checkBoost();
     await p.waitForSelector(".cartRow");
     await widths();
     console.log("boost");
@@ -109,6 +128,9 @@ const { startLab } = require("./lab-server.cjs");
     await photo("account");
     await tap("[data-repeat]");
     await p.waitForSelector(".cartRow");
+    await tap(".boostTarget");
+    await p.waitForSelector("#boostInvite");
+    await checkBoost();
     await tap("[data-bag-check='svc-7']");
     await tap("[data-bag-check^='decor-']");
     await tap(".reviewLink");
@@ -133,15 +155,10 @@ const { startLab } = require("./lab-server.cjs");
     await a.waitForFunction(
       () => document.querySelectorAll("#products label").length === 1,
     );
-    await a.check("#products input");
-    await a.fill("#price", "60");
-    await a.fill("#cost", "20");
-    await a.click("#prices button");
-    await a.waitForSelector("#log .line:has-text('Sửa giá')");
-    await a.check("#products input");
-    await a.click("#stock button");
+    assert.equal(await a.locator("#stock,#prices").count(), 0);
+    await a.click("#sync");
     await done();
-    await a.waitForSelector("#products label:has-text('Kho 1')");
+    await a.waitForSelector("#products label:has-text('Sẵn sàng')");
     await a.fill("#code", "LAB10");
     await a.fill("#pct", "10");
     await a.click("#promo button");
@@ -194,7 +211,7 @@ const { startLab } = require("./lab-server.cjs");
     await photo("collection");
     assert.deepEqual(errors, []);
     console.log(
-      "PASS mixed basket, search and preview, real page flow, admin import + discount + reservation + delivery, orders, dark theme, collections, mobile and desktop",
+      "PASS mixed basket, search and preview, real page flow, provider sync + discount + reservation + delivery, orders, dark theme, collections, mobile and desktop",
     );
   } finally {
     await b.close();

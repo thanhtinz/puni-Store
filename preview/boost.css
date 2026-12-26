@@ -1,0 +1,254 @@
+/* Boost destination and verified order summary */
+.boostFields {
+  margin: 16px 0 12px;
+  min-width: 0;
+}
+.boostFields label,
+.qtyRow > label {
+  font-size: 15px;
+  font-weight: 680;
+  color: var(--ink);
+  line-height: 1.35;
+  display: block;
+}
+.qtyRow,
+.qtyStepper,
+.inviteBox,
+.serverProof,
+.serverBill,
+.boostTarget {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.qtyRow,
+.serverBill {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.qtyStepper,
+.inviteBox {
+  border: 1px solid var(--trim);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 3px 4px;
+  gap: 0;
+}
+.qtyStepper button {
+  width: 42px;
+  height: 40px;
+  background: var(--light);
+  color: var(--accent);
+  border: none;
+  border-radius: 10px;
+  font: 650 21px/1 system-ui;
+}
+.qtyStepper button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.boostFields input {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.35;
+  width: 100%;
+  min-width: 0;
+  font-size: 16px;
+}
+.qtyStepper input {
+  text-align: center;
+  width: 64px;
+  appearance: textfield;
+  flex: none;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.qtyStepper input::-webkit-inner-spin-button,
+.qtyStepper input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+}
+.serviceBody .boostFields .serviceRange {
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 5px 0 16px;
+  font-size: 13px;
+  color: var(--quiet);
+  justify-content: flex-end;
+  gap: 4px;
+}
+.boostFields .serviceRange small,
+.boostFields .serviceRange strong {
+  margin: 0;
+  color: inherit;
+  font-weight: 500;
+}
+.boostFields .inviteBox {
+  margin: 7px 0 5px;
+  padding: 0 13px;
+  gap: 10px;
+}
+.inviteBox input {
+  height: 46px;
+}
+.boostFields .inviteBox:focus-within,
+.qtyStepper:focus-within {
+  outline: 3px solid #8652eb44;
+  border-color: #834ae3;
+}
+.boostFields input:focus-visible {
+  outline: none;
+}
+.boostFields :is(.inviteBox, .qtyStepper):has([aria-invalid="true"]) {
+  border-color: #cf4164;
+}
+.boostFields svg,
+.boostTarget svg {
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+  flex: none;
+}
+.serviceBody .boostFields small {
+  font-size: 13px;
+  font-weight: 450;
+  color: var(--quiet);
+  display: block;
+  line-height: 1.5;
+}
+#boostResult:not(:empty) {
+  background: var(--light);
+  border-radius: 15px;
+  color: var(--ink);
+  padding: 15px;
+  margin-top: 11px;
+  overflow-wrap: anywhere;
+}
+#boostResult.issue:not(:empty) {
+  font-size: 14px;
+  background: #ffebef;
+  color: #a21943;
+}
+.serverFace {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  border-radius: 15px;
+  background: var(--paper);
+  flex: none;
+  overflow: hidden;
+}
+.serverFace img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.serverProof strong {
+  display: block;
+  font-size: 18px;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+.serverProof > div:nth-child(2) {
+  min-width: 0;
+}
+.serverProof > div small:first-child {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--accent);
+  font-weight: 650;
+}
+.serverBill {
+  margin: 10px 0 5px;
+  padding-top: 10px;
+  border-top: 1px solid #977ae643;
+  font-size: 14px;
+}
+.serverBill b {
+  font-size: 17px;
+  color: var(--accent);
+}
+a.boostTarget {
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.3;
+  text-decoration: none;
+  padding: 5px 0;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.boostTarget svg {
+  width: 15px;
+  height: 15px;
+}
+.paper > .boostTarget {
+  margin-top: -10px;
+  padding: 0 0 14px;
+}
+.servicePage:has(.boostFields) {
+  align-items: start;
+}
+.servicePage:has(.boostFields) .serviceButtons {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin-top: 15px;
+}
+.servicePage:has(.boostFields) .serviceButtons > span {
+  display: flex;
+  justify-content: center;
+}
+#putService {
+  min-height: 48px;
+}
+@media (min-width: 901px) {
+  .servicePage:has(.boostFields) > .serviceArt {
+    position: sticky;
+    top: 105px;
+  }
+}
+@media (max-width: 680px) {
+  #stickBuy .violet {
+    flex: 0 1 auto;
+    max-width: 64%;
+    overflow-wrap: anywhere;
+  }
+  .servicePage:has(.boostFields) > .serviceArt {
+    max-height: 165px;
+  }
+  .servicePage:has(.boostFields) .serviceBody h1 {
+    font-size: 26px;
+  }
+  .boostFields .serviceRange {
+    margin-bottom: 10px;
+  }
+  .boostFields {
+    margin-top: 12px;
+  }
+  .servicePage:has(.boostFields) .servicePriceLine {
+    margin: 10px 0;
+  }
+  .servicePage:has(.boostFields) .serviceBody h3 {
+    margin-top: 8px;
+  }
+}
+@media (max-width: 360px) {
+  .qtyStepper input {
+    width: 47px;
+  }
+  .qtyStepper button {
+    width: 37px;
+  }
+  .boostFields .qtyRow {
+    gap: 5px;
+  }
+  .qtyRow > label {
+    font-size: 14px;
+  }
+}

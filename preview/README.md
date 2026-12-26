@@ -1,8 +1,12 @@
-# Puni Store · đánh giá 26/12/2026 UTC
+# Puni Store · Bản thử cửa hàng
+
+Xem [hướng dẫn Server Boost, giỏ chung, tài khoản và quản trị API](PUNI-LAB.md) để chạy bản mới. Dùng Puni-Boost.html để kiểm tra link máy chủ. Giao diện có chế độ tối, thanh điều hướng dưới cùng trên điện thoại, xem nhanh, lịch sử tìm kiếm trong phiên và trang bộ sưu tập. Thông báo hàng về chỉ hiển thị trong môi trường thử.
+
+## Mốc đánh giá ban đầu
 
 main 5fa71eb có web/src/app/gio-hang, allproduct. Trang công khai dùng /cart, /products, /decor và CSS 2c54ac21ccd9f2c4. Không thấy nhánh codex-puni-intl-dev trên origin. DNS khớp máy SSH nhưng phiên không tương tác bị từ chối. Chưa xác minh checkout, service, schema, backup hay tình trạng bot V2. Không dùng DB production hoặc triển khai main. Kiểm thử PostgreSQL riêng được mô tả trong PUNI-QA.md.
 
-Bản thử độc lập cho giao diện V2. Danh mục có 12 sản phẩm dịch vụ với 14 gói và 1.729 mã decor từ 99 bộ sưu tập của Puni tại thời điểm chụp, gồm 694 khung avatar, 309 bảng tên, 365 hiệu ứng hồ sơ, 89 khung hồ sơ và 272 gói. Bản định giá riêng vẫn giữ phạm vi 694 mẫu avatar. Ảnh lấy từ Discord CDN, riêng gói Custom dùng ảnh sản phẩm từ nhà cung cấp. Không suy diễn stock null thành tồn bằng 0. Chỉ lưu tùy chọn, mã sản phẩm và tỷ giá ở trình duyệt. Xóa dữ liệu puni-preview-v1 để đặt lại. Tổng quy đổi một lần trên tổng USD cent nên có thể lệch phần làm tròn từng dòng. Tỷ giá open.er-api.com cập nhật sau 24 giờ, về USD nếu quá 48 giờ hoặc thiếu dữ liệu hợp lệ. Không dùng tỷ giá trình duyệt để thu tiền.
+Bản thử độc lập cho giao diện V2. Danh mục có 12 sản phẩm dịch vụ với 14 gói và 1.729 mã decor từ 99 bộ sưu tập của Puni tại thời điểm chụp, gồm 694 khung avatar, 309 bảng tên, 365 hiệu ứng hồ sơ, 89 khung hồ sơ và 272 gói. Bản định giá riêng vẫn giữ phạm vi 694 mẫu avatar. Ảnh lấy từ Discord CDN, riêng gói Custom dùng ảnh sản phẩm từ nhà cung cấp. Không suy diễn stock null thành tồn bằng 0. Bản mở từ tệp lưu tùy chọn, mã sản phẩm, kỳ hạn, số lượng, lựa chọn theo dõi và tỷ giá trong trình duyệt. Xóa dữ liệu puni-preview-v1 để đặt lại. Tổng quy đổi một lần trên tổng USD cent nên có thể lệch phần làm tròn từng dòng. Tỷ giá open.er-api.com cập nhật sau 24 giờ, về USD nếu quá 48 giờ hoặc thiếu dữ liệu hợp lệ. Không dùng tỷ giá trình duyệt để thu tiền.
 
 Trong preview chạy node build.cjs rồi mở Puni.html. Cài Playwright riêng và dùng Edge với node test.cjs Puni.html. Kiểm thử mock FX, 3 ngôn ngữ, 4 đơn vị, lọc tên, yêu thích, giỏ hàng và xóa. Phân trang 24 mẫu, lưu 6 sản phẩm đã xem. Kiểm lại dữ liệu bằng node verify.cjs <thư-mục-HTML> với avatars.html và avatars2.html đến avatars24.html từ phiên thu thập. Không kiểm thử giao dịch. Không đưa tệp preview lên máy chủ.
 
@@ -47,7 +51,7 @@ Chạy `node build.cjs` để tạo bản xem trước. Mở Puni.html để b�
 
 Trang chủ dùng banner minh họa riêng trong `puni-sky.webp`. Tệp được nhúng khi dựng HTML. Nhập từ khóa sẽ ẩn banner, xóa từ khóa sẽ hiển thị lại. Banner chỉ dùng cho trang chủ. Ảnh thẻ và chi tiết sản phẩm giữ nguyên nguồn của từng loại hàng. Với gói có giá, ô chọn kỳ hạn hiển thị tổng của số lượng tối thiểu theo đơn vị tiền đã chọn.
 
-Trang chủ và menu có Server Boost, Nitro, Decor, Thành viên và Tương tác. Thông tin nhận hàng chỉ hiển thị trong chi tiết dịch vụ. Flash Sale và Mã giảm giá mở trang Puni thật. Tìm kiếm toàn cửa hàng theo tên, nhóm, gói hoặc bộ sưu tập, có thể nhập tiếng Việt không dấu. Yêu thích và Đã xem gần đây dùng chung cho cả dịch vụ và decor. Giỏ thử chỉ nhận decor. Không đưa dịch vụ hết hàng vào giỏ.
+Trang chủ và menu có Server Boost, Nitro, Decor, Thành viên và Tương tác. Thông tin nhận hàng chỉ hiển thị trong chi tiết dịch vụ. Flash Sale và Mã giảm giá mở trang Puni thật. Tìm kiếm toàn cửa hàng theo tên, nhóm, gói hoặc bộ sưu tập, có thể nhập tiếng Việt không dấu. Yêu thích và Đã xem gần đây dùng chung cho cả dịch vụ và decor. Giỏ thử nhận cả dịch vụ và Decor. Món cần báo giá được tách khỏi tổng. Chỉ gói được API thử xác nhận mới có thể tạo đơn thử.
 
 Mục Tất cả sản phẩm hiển thị 1.741 mặt hàng, mỗi lần tải 24 thẻ. Có thể sắp theo tên hoặc giá. Khi sắp theo giá, sản phẩm ghi Liên hệ luôn ở cuối. Tìm “nitro 12 thang” hoặc “boost 3 thang” để mở đúng thời hạn. Khi mở thẻ từ danh sách, nút Quay lại và nút lùi trên trình duyệt khôi phục từ khóa, cách sắp xếp, số thẻ đã tải và vị trí thẻ. Tối đa 20 lần mở được ghi nhớ trong bộ nhớ của trang. Tải lại trang sẽ xóa các từ khóa này.
 

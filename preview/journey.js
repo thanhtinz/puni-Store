@@ -25,7 +25,7 @@ async function lab(action, data = {}) {
     credentials: "same-origin",
     headers: { "Content-Type": "application/json", "X-Puni-Lab": labToken },
     body: JSON.stringify({ action, ...data }),
-    signal: AbortSignal.timeout(5000),
+    signal: AbortSignal.timeout(action === "reviewBoost" ? 10000 : 5000),
   });
   if (!result.ok) throw Error("rejected");
   const value = await result.json();
@@ -37,14 +37,16 @@ function showReview(main) {
   const keys = items.map((x) => x.slug),
     cents = items.reduce((n, x) => n + (linePrice(x) ?? 0), 0),
     quotes = items.filter((x) => linePrice(x) === null).length;
-  const signature = JSON.stringify(keys);
+  const boosts = boostRequest(keys),
+    needsReview = keys.some((k) => isBoost(k) && !approvedBoost(k));
+  const signature = JSON.stringify([keys, boosts]);
   if (couponResult?.signature !== signature) {
     activeCoupon = "";
     couponResult = null;
   }
   const discount = couponResult?.discount || 0;
   main.innerHTML = `<section class="journey"><a class="shopAll" href="#cart">${icon("back")}${t(14)}</a><h1>${reviewTitle()}</h1><div class="journeyGrid">
- <div><section class="paper"><h2>${shopText("products")} · ${items.length}</h2>${items.map((x) => lineLink(x.slug)).join("") || cartT("choose")}</section>
+ <div><section class="paper"><h2>${shopText("products")} · ${items.length}</h2>${items.map((x) => lineLink(x.slug) + boostTarget(x.slug)).join("") || cartT("choose")}</section>
  <section class="paper"><h2>${tr("Nhận hàng", "Delivery", "Получение")}</h2><p>${tr("Tài khoản Discord đang dùng", "Current Discord account", "Текущий аккаунт Discord")} · ${discordAvatar ? accountTitle() : tr("Chưa xác minh", "Unverified", "Не подтверждён")}</p>
  ${[...new Set(items.map((x) => (x.service ? shopText(x.service.delivery) : copy("gift"))))].map((x) => `<p>${esc(x)}</p>`).join("")}
  <small>${tr("Chỉ kiểm tra lựa chọn. Không gửi thông tin đăng nhập hoặc mã sản phẩm.", "Review only. Do not enter credentials or product keys.", "Только проверка. Не вводите пароли и ключи.")}</small></section></div>
@@ -55,19 +57,20 @@ function showReview(main) {
  <form id="coupon"><label for="promo">${tr("Mã giảm giá", "Discount code", "Промокод")}</label><div><input id="promo" autocomplete="off" maxlength="20" value="${esc(activeCoupon)}"><button class="soft">${tr("Áp dụng", "Apply", "Применить")}</button></div></form>
  <p id="reviewStatus" role="status">${localLab ? demoBadge() : tr("Mã cần được cửa hàng xác nhận. Bản nháp chỉ lưu trong phiên này.", "Codes need store verification. Drafts last for this session.", "Магазин проверит код. Черновики хранятся до конца сеанса.")}</p>
  <button class="violet" id="savePlan" ${keys.length ? "" : "disabled"}>${saveDraft()}</button>
- ${localLab ? `<button class="soft" id="reserveTest" ${quotes || !items.length ? "disabled" : ""}>${tr("Giữ hàng thử", "Test reservation", "Тестовый резерв")}</button>` : ""}
+ ${localLab ? `<button class="soft" id="reserveTest" ${needsReview || quotes || !items.length ? "disabled" : ""}>${tr("Giữ hàng thử", "Test reservation", "Тестовый резерв")}</button>` : ""}
  <button id="checkout" disabled class="soft">${icon("lock")}${t(15)}</button></section></div></section>`;
   const msg = $("#reviewStatus"),
     promo = $("#promo");
   const submit = $("#reserveTest");
-  if (submit && !quotes && keys.length) {
+  if (needsReview) msg.textContent = verifyServer();
+  if (submit && !needsReview && !quotes && keys.length) {
     submit.disabled = true;
     msg.textContent = tr(
       "Đang kiểm tra kho thử…",
       "Checking test stock…",
       "Проверка тестового склада…",
     );
-    void lab("quote", { keys, code: activeCoupon })
+    void lab("quote", { keys, boosts, code: activeCoupon })
       .then((q) => {
         if (!msg.isConnected || promo.value !== activeCoupon) return;
         const ready =
@@ -107,7 +110,7 @@ function showReview(main) {
     const apply = $("#coupon button");
     apply.disabled = true;
     try {
-      const result = await lab("quote", { keys, code });
+      const result = await lab("quote", { keys, boosts, code });
       if (
         !msg.isConnected ||
         promo.value.trim().toUpperCase() !== code ||
@@ -125,8 +128,26 @@ function showReview(main) {
     }
   };
   $("#savePlan").onclick = () => {
-    if (!drafts.some((d) => JSON.stringify(d.keys) === signature))
-      drafts = [{ status: "draft", keys }, ...drafts].slice(0, 12);
+    if (
+      !drafts.some(
+        (d) =>
+          JSON.stringify([d.keys, d.boosts]) ===
+          JSON.stringify([
+            keys,
+            keys.filter(isBoost).map((sku) => ({ sku, qty: boostCount(sku) })),
+          ]),
+      )
+    )
+      drafts = [
+        {
+          status: "draft",
+          keys,
+          boosts: keys
+            .filter(isBoost)
+            .map((sku) => ({ sku, qty: boostCount(sku) })),
+        },
+        ...drafts,
+      ].slice(0, 12);
     location.hash = "account";
   };
   if (submit)
@@ -136,6 +157,7 @@ function showReview(main) {
       try {
         await lab("reserve", {
           keys,
+          boosts,
           code: activeCoupon,
           request: checkoutKey,
           total: cents - discount,
@@ -144,6 +166,7 @@ function showReview(main) {
         labAccount = null;
         couponResult = null;
         for (const key of keys) {
+          boostApprovals.delete(key);
           cart.delete(key);
           unchecked.delete(key);
         }
@@ -177,7 +200,15 @@ ${o.id ? `<div class="progressTrack" data-state="${o.status}"><i></i><i></i><i><
  <p>${o.keys
    .map((k) => lineItem(k))
    .filter(Boolean)
-   .map((x) => esc(x.name + " · " + lineText(x)))
+   .map((x) => {
+     const entry = o.boosts?.find((b) => b.sku === x.slug);
+     return esc(
+       x.name +
+         " · " +
+         lineText(x, entry?.qty) +
+         (entry?.label ? " · " + entry.label : ""),
+     );
+   })
    .join("<br>")}</p>
  <button class="soft" data-repeat="${i}">${icon("cart")}${o.id ? tr("Mua lại", "Buy again", "Повторить") : tr("Mở trong giỏ", "Open in cart", "Открыть в корзине")}</button>
  ${o.id ? "" : `<button class="watchProduct" data-forget="${i - records.length}">${t(19)}</button>`}</article>`,
@@ -244,7 +275,12 @@ ${o.id ? `<div class="progressTrack" data-state="${o.status}"><i></i><i></i><i><
   main.querySelectorAll("[data-repeat]").forEach(
     (b) =>
       (b.onclick = () => {
-        const ids = orders[+b.dataset.repeat].keys.filter(lineItem);
+        const order = orders[+b.dataset.repeat];
+        const ids = order.keys.filter(lineItem);
+        for (const entry of order.boosts || []) {
+          boostQty.set(entry.sku, entry.qty);
+          boostApprovals.delete(entry.sku);
+        }
         if (!ids.length) return;
         for (const k of cart) unchecked.add(k);
         for (const k of ids) {

@@ -184,12 +184,12 @@
     <header>
       <div>
         <h1>Puni Store · Quản trị</h1>
-        Kho thử riêng trên máy · Dữ liệu mất khi tắt
+        API nhà cung cấp mô phỏng · Dữ liệu mất khi tắt
       </div>
       <a href="/" target="_blank" rel="noopener">Mở cửa hàng ↗</a>
     </header>
     <nav>
-      <a href="#orders">Đơn hàng</a><a href="#inventory">Sản phẩm & kho</a
+      <a href="#orders">Đơn hàng</a><a href="#inventory">Dịch vụ API</a
       ><a href="#codes">Giảm giá</a><a href="#customers">Khách hàng</a
       ><a href="#audit">Nhật ký</a><button id="reload">Cập nhật</button>
     </nav>
@@ -210,40 +210,19 @@
         /><button>Tìm</button><small>Tối đa 100 kết quả</small>
       </form>
       <div id="products"></div>
-      <form id="prices">
+      <form id="visibility">
         <label
-          >Giá bán (cent USD)<input
-            id="price"
-            type="number"
-            min="1"
-            max="100000000"
-            required /></label
-        ><label
-          >Giá vốn (cent USD)<input
-            id="cost"
-            type="number"
-            min="0"
-            max="100000000"
-            required /></label
-        ><label
-          >Trạng thái<select id="active">
-            <option value="1">Mở thử</option>
-            <option value="0">Tạm dừng</option>
+          >Hiển thị tại cửa hàng thử<select id="active">
+            <option value="1">Cho phép đặt nếu API còn hàng</option>
+            <option value="0">Tạm dừng đặt</option>
           </select></label
-        ><button>Áp dụng cho mục đã chọn</button>
+        ><button>Áp dụng cho mục đã chọn</button
+        ><button type="button" id="sync">Đồng bộ API thử</button>
       </form>
-      <form id="stock">
-        <label
-          >Nhập kho thử cho biến thể đã chọn (1–500)<input
-            type="number"
-            min="1"
-            max="500"
-            value="1"
-            required
-            id="qty" /></label
-        ><button>Nhập hàng thử</button>
-      </form>
-      <small>Chỉ tạo mã giả lập. Tải lại cửa hàng để xem giá thử mới.</small>
+      <small
+        >Giá, khả dụng và trạng thái giao do API cung cấp. Một gói Server Boost
+        gồm 2 Boost.</small
+      >
     </section>
     <section id="codes">
       <h2>Mã giảm giá</h2>
@@ -309,7 +288,7 @@
         rows
           .map(
             (p) =>
-              `<label class="line"><input type="checkbox" value="${esc(p.sku)}"><span>${esc(p.name)}<small>${esc(p.sku)} · ${p.active ? "Đang mở" : "Đã dừng"}</small></span><b>${p.price === null ? "Liên hệ" : usd(p.price)}</b> · Kho ${p.stock}</label>`,
+              `<label class="line"><input type="checkbox" value="${esc(p.sku)}"><span>${esc(p.name)}<small>${esc(p.sku)} · ${p.active ? "Đang mở" : "Đã dừng"}</small></span><b>${p.price === null ? "Liên hệ" : usd(p.price)}</b> · API thử · ${p.stock ? "Sẵn sàng" : "Chưa khả dụng"}</label>`,
           )
           .join("") || "Không có kết quả.";
     }
@@ -323,8 +302,8 @@
       paid: "Đã thanh toán thử",
       delivered: "Đã giao thử",
       cancelled: "Đã hủy",
-      import: "Nhập kho",
-      price: "Sửa giá",
+      syncProvider: "Đồng bộ API",
+      visibility: "Điều chỉnh mở bán",
       deliver: "Giao hàng",
       reserve: "Giữ hàng",
       discount: "Giảm giá",
@@ -337,8 +316,8 @@
       $("stats").innerHTML = [
         ["Doanh thu thử", usd(d.stats.revenue)],
         ["Lãi gộp", usd(d.stats.profit)],
-        ["Có thể giao", d.available],
-        ["Lệch kho", d.anomalies],
+        ["Gói API sẵn sàng", d.available],
+        ["Lệch giao hàng", d.anomalies],
         ["Thông báo nội bộ", d.notices],
       ]
         .map(([k, v]) => `<div>${k}<b>${v}</b></div>`)
@@ -347,7 +326,7 @@
         d.orders
           .map(
             (o) =>
-              `<article class="line"><span><b>${labels[o.status]} · ${usd(o.total)}</b><small>${esc(o.id)} · ${esc(o.keys.join(", "))}</small></span>${(o.status ===
+              `<article class="line"><span><b>${labels[o.status]} · ${usd(o.total)}</b><small>${esc(o.id)} · ${esc(o.keys.join(", "))}${o.boosts.map((x) => `<br>${esc(x.sku)} · ${x.qty} Boost · ${esc(x.label)} (${esc(x.guild)})`).join("")}</small></span>${(o.status ===
               "reserved"
                 ? [
                     ["simulate", "Thanh toán thử"],
@@ -409,30 +388,16 @@
       e.preventDefault();
       perform();
     };
-    $("prices").onsubmit = (e) => {
+    $("visibility").onsubmit = (e) => {
       e.preventDefault();
       perform(() =>
-        api("price", {
+        api("visibility", {
           keys: selected(),
-          price: +$("price").value,
-          cost: +$("cost").value,
           active: $("active").value === "1",
         }),
       );
     };
-    $("stock").onsubmit = (e) => {
-      e.preventDefault();
-      perform(() => {
-        if (selected().length !== 1) throw Error();
-        const sku = selected()[0];
-        return api("import", {
-          rows: Array.from({ length: +$("qty").value }, () => ({
-            sku,
-            unit: "TEST-" + crypto.randomUUID(),
-          })),
-        });
-      });
-    };
+    $("sync").onclick = () => perform(() => api("syncProvider"));
     $("promo").onsubmit = (e) => {
       e.preventDefault();
       perform(() =>

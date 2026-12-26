@@ -8,6 +8,10 @@ document.documentElement.removeAttribute("data-shop-lab");
 const tr = (vi, en, ru) => [vi, en, ru][lang];
 const accountTitle = () => tr("Tài khoản", "Account", "Аккаунт");
 const detailsTitle = () => tr("Xem chi tiết", "View details", "Подробнее");
+const apiStatus = (id, fallback = shopText("out")) =>
+  availableOffers.has(id)
+    ? tr("Có hàng thử", "Test stock", "Тестовый запас")
+    : fallback;
 const quoteLabel = () =>
   tr(
     "Chưa gồm món cần báo giá",
@@ -30,15 +34,20 @@ for (const item of services)
 const lineItem = (k) => staged.get(k) || bySlug.get(k);
 const lineHref = (x) =>
   "#" + (x.service ? x.service.slug + "?variant=" + x.offer.id : x.slug);
-function lineText(x) {
+function lineText(x, quantity = boostCount(x.slug)) {
   if (!x.service) return x.collectionName + " · " + kindLabel(x.decorType);
   const s = x.service;
   return (
-    (s.section === "boost" ? s.quantity.min + " Boost · " : "") +
+    (s.section === "boost" ? quantity + " Boost · " : "") +
     packageLabels(s)[s.variants.indexOf(x.offer)]
   );
 }
-const linePrice = (x) => (x.service ? x.offer.minTotalCents : price(x));
+const linePrice = (x) =>
+  isBoost(x.slug)
+    ? (x.offer.minTotalCents * boostCount(x.slug)) / 2
+    : x.service
+      ? x.offer.minTotalCents
+      : price(x);
 const lineMoney = (x) =>
   linePrice(x) === null ? shopText("contact") : money(linePrice(x));
 const lineArt = (x, lazy = false) =>
@@ -57,6 +66,12 @@ let searches = [],
 function clearShopping() {
   searches = [];
   drafts = [];
+  if ($("#boostInvite")) {
+    $("#boostInvite").value = "";
+    $("#boostQuantity").value = "2";
+  }
+  boostQty.clear();
+  boostApprovals.clear();
   watches.clear();
   parked.clear();
   labAccount = null;
@@ -90,6 +105,7 @@ function watchButton(id) {
 }
 function wirePackage(x, offer) {
   const id = stageKey(offer);
+  $(".servicePriceLine .supply").textContent = apiStatus(id);
   $("#putService").textContent = cart.has(id) ? copy("added") : t(13);
   $("#putService").onclick = () => addProduct(id);
   $("#watchSlot").innerHTML = watchButton(id);
@@ -106,7 +122,7 @@ function openItemPreview(link) {
   const id = svc ? stageKey(chosen) : x.slug;
   const row = lineItem(id);
   const multi = svc && x.variants.length > 1;
-  box.innerHTML = `<button class="closePeek" aria-label="${tr("Đóng", "Close", "Закрыть")}" autofocus>${icon("close")}</button><div class="peekArt">${lineArt(row)}</div><small>${esc(lineText(row))}</small><h2 id="peekTitle">${esc(x.name)}</h2><div class="peekCost">${lineMoney(row)} <span class="supply">${svc ? shopText("out") : t(12)}</span></div><div class="peekActions"><a class="violet" href="${lineHref(row)}">${multi ? shopText("chooseTerm") : detailsTitle()} ${icon("arrow")}</a>${multi ? "" : `<button class="soft" id="quickAdd">${cart.has(id) ? copy("added") : t(13)}</button>`}</div>`;
+  box.innerHTML = `<button class="closePeek" aria-label="${tr("Đóng", "Close", "Закрыть")}" autofocus>${icon("close")}</button><div class="peekArt">${lineArt(row)}</div><small>${esc(lineText(row))}</small><h2 id="peekTitle">${esc(x.name)}</h2><div class="peekCost">${lineMoney(row)} <span class="supply">${svc ? apiStatus(id) : t(12)}</span></div><div class="peekActions"><a class="violet" href="${lineHref(row)}">${multi ? shopText("chooseTerm") : detailsTitle()} ${icon("arrow")}</a>${multi ? "" : `<button class="soft" id="quickAdd">${cart.has(id) ? copy("added") : t(13)}</button>`}</div>`;
   box.querySelector(".closePeek").onclick = () => box.close();
   box.querySelector("a").onclick = (e) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -136,14 +152,14 @@ function serviceCartLine(item) {
 <label class="bagCheck"><input type="checkbox" data-bag-check="${id}" aria-label="${cartT("select")} · ${name} ${label}" ${unchecked.has(id) ? "" : "checked"}></label>
 <a class="thumbLink" href="${lineHref(item)}" aria-label="${name}">${lineArt(item)}</a>
 <div class="itemText"><small>${shopText(item.service.section)}</small><a href="${lineHref(item)}">${name}</a>
-<div class="lineInfo">${label}</div>
+<div class="lineInfo">${label}</div>${boostTarget(id)}
 <div class="cartActions">${["later", "remove"]
     .map((op, i) => {
       const title = i ? t(19) : cartT("later");
       return `<button class="cartText" data-${op}="${id}" title="${title}" aria-label="${title} · ${name} ${label}">${icon(i ? "bin" : "heart")}<span>${title}</span></button>`;
     })
     .join("")}</div></div>
-<div class="rowCost"><strong>${lineMoney(item)}</strong>${cur !== "USD" && linePrice(item) !== null ? "<small>" + money(linePrice(item), "USD") + "</small>" : ""}<span class="availability">${shopText("out")}</span></div></div>`;
+<div class="rowCost"><strong>${lineMoney(item)}</strong>${cur !== "USD" && linePrice(item) !== null ? "<small>" + money(linePrice(item), "USD") + "</small>" : ""}<span class="availability">${apiStatus(id)}</span></div></div>`;
 }
 function collectionPage() {
   const root = $("#collectionPage");
@@ -297,6 +313,7 @@ function enhanceStore(main, id, x) {
         ? money(price(x))
         : $(".servicePriceLine h2").textContent;
       mobile.querySelector("button").textContent = target.textContent;
+      mobile.querySelector("button").disabled = target.disabled;
       mobile.hidden =
         target.getBoundingClientRect().top < innerHeight - 30 &&
         target.getBoundingClientRect().bottom > 65;

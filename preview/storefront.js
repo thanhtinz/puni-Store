@@ -274,7 +274,7 @@ function storeCard(x, terms = [], selections = null) {
  <div class="storeCopy"><strong>${esc(x.name)}</strong><small>${esc(caption)}</small>
  <span class="listOrigin">${icon(service ? "layers" : "tiles")}${esc(service ? shopText(x.section) : x.collectionName)}</span>
  <div class="storeMeta"><b>${amount}</b>
- <span class="supply">${service ? shopText("out") : t(12)}</span></div></div></a>${storeSave(x, pack)}${peek()}</article>`;
+ <span class="supply">${service ? apiStatus(stageKey(pack || x.variants[0])) : apiStatus(x.slug, t(12))}</span></div></div></a>${storeSave(x, pack)}${peek()}</article>`;
 }
 function storeRows(rows, terms = [], selections = null) {
   return `<div class="storeRows">${rows.map((x) => storeCard(x, terms, selections)).join("")}</div>`;
@@ -690,6 +690,10 @@ function showService(main, x) {
         )
         .join("")
     : "";
+  const previousBoost =
+    x.section === "boost" && $("#boostInvite")
+      ? { link: $("#boostInvite").value, quantity: $("#boostQuantity").value }
+      : null;
   const peers = services.filter((y) => y.section === x.section && x !== y);
   const suggestions = peers.length ? peers : services.filter((y) => y !== x);
   main.innerHTML = `<div class="storeFront">
@@ -698,7 +702,7 @@ function showService(main, x) {
  <div class="serviceBody">${storeSave(x)}<h1>${esc(x.name)}</h1><p>${serviceText[x.slug][lang]}</p>
  <div class="servicePriceLine"><h2 aria-live="polite"></h2><span class="supply">${shopText("out")}</span><small class="usdValue" hidden></small></div>
  ${multiple ? `<h3 id="packageTitle">${shopText("duration")}</h3><ul class="packageChoices" aria-labelledby="packageTitle">${variants}</ul>` : ""}
- ${q ? `<div class="serviceRange"><span>${shopText("amount")}</span><strong>${fmt(q.min)} – ${fmt(q.max)}</strong><small>${shopText("step")} ${fmt(q.step)}</small></div>` : ""}
+ ${x.section === "boost" ? boostFields() : q ? `<div class="serviceRange"><span>${shopText("amount")}</span><strong>${fmt(q.min)} – ${fmt(q.max)}</strong><small>${shopText("step")} ${fmt(q.step)}</small></div>` : ""}
  <p class="deliveryNote">${icon("info")}<span>${shopText(x.delivery)}</span></p>
  <div class="serviceButtons"><button type="button" class="violet" id="putService"></button><span id="watchSlot"></span></div>
  <a class="serviceLink">${multiple ? shopText("choose") : t(20)} ${icon("external")}</a>
@@ -728,11 +732,17 @@ function showService(main, x) {
       ? ""
       : `${shopText("basePrice")} · ${money(v.minTotalCents, "USD")}`;
     wirePackage(x, v);
+    if (x.section === "boost") setupBoost(x, v);
     const link = $(".serviceLink");
     link.href = `https://punistore.com/product/${x.slug}?variant=${v.id}`;
     link.setAttribute("aria-label", link.textContent.trim() + " · " + label);
   };
   applyPackage(selected);
+  if (previousBoost) {
+    $("#boostInvite").value = previousBoost.link;
+    $("#boostQuantity").value = previousBoost.quantity;
+    setupBoost(x, selected);
+  }
   if (multiple)
     $(".packageChoices").onchange = (e) => {
       const v = x.variants.find((item) => String(item.id) === e.target.value);

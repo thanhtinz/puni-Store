@@ -1445,6 +1445,7 @@
   <script>
     /*DETAIL_ENTRY*/
     const products = CATALOG_DATA;
+    const availableOffers = new Set(/*LAB_AVAILABLE*/ []);
     const fixturePrices = new Map(/*LAB_OVERRIDES*/ []);
     for (const row of products)
       if (fixturePrices.has(row.slug))
@@ -1746,6 +1747,9 @@
             cur,
             dark: document.documentElement.dataset.theme === "dark",
             watching: standalone ? [...watches] : [],
+            boostCounts: standalone
+              ? [...boostQty].filter(([id]) => cart.has(id))
+              : [],
             parked: standalone ? [...parked] : [],
             cart: standalone ? [...cart] : [],
             unchecked: standalone
@@ -1970,6 +1974,7 @@
       close: "m6 6 12 12M6 18 18 6",
       photo:
         "M14 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-8M2 17l5-5 4 4 3-3 5 5M16 5h7M19.5 1.5v7M8 8.7a1 1 0 1 0 0 .1",
+      link: "M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-3 3M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l3-3",
       bell: "M5 16v-6a7 7 0 1 1 14 0v6l2 2H3l2-2m5 5h4",
       eye: "M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
       moon: "M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z",
@@ -2563,6 +2568,14 @@
       if (s.dark === true) document.documentElement.dataset.theme = "dark";
       if (standalone && Array.isArray(s.watching))
         for (const k of s.watching) if (lineItem(k)) watches.add(k);
+      if (standalone && Array.isArray(s.boostCounts))
+        for (const pair of s.boostCounts)
+          if (
+            Array.isArray(pair) &&
+            isBoost(pair[0]) &&
+            validBoostQuantity(pair[1])
+          )
+            boostQty.set(pair[0], pair[1]);
       if (standalone && Array.isArray(s.parked))
         for (const k of s.parked) if (staged.has(k)) parked.add(k);
       if (langs[s.lang] && Number.isInteger(s.lang)) lang = s.lang;

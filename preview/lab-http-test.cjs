@@ -2,7 +2,9 @@ const { startLab } = require("./lab-server.cjs");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 async function run() {
-  const lab = await startLab(process.argv[2]);
+  const lab = await startLab(process.argv[2], {
+    offerFeed: () => [{ sku: "svc-6", packages: 1, price: 60, cost: 10 }],
+  });
   try {
     const client = async () => {
       const r = await fetch(lab.url),
@@ -32,9 +34,8 @@ async function run() {
     );
     assert.equal((await post("account", {}, { "X-Puni-Lab": "" })).status, 403);
     const admin = { role: "admin", id: "operator" },
-      sku = "svc-1";
+      sku = "svc-6";
     const act = (k, data) => lab.store.handle(admin, k, data);
-    act("import", { rows: [{ sku, unit: "TEST-race" }] });
     const requests = clients.map(() => ({
       request: randomUUID(),
       keys: [sku],

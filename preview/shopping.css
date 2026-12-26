@@ -152,10 +152,12 @@ body .journey .orderThumb .fit .portrait {
   line-height: 1.35;
   padding: 9px 14px;
 }
-.violet,
-a.violet {
+button.violet,
+button.violet:is(:hover, :focus, :active),
+a.violet,
+a.violet:is(:hover, :focus, :active) {
   color: white;
-  background: linear-gradient(115deg, #8050ee, #5b2bc5);
+  background: linear-gradient(115deg, #7342dc, #5424b9);
   box-shadow: 0 5px 13px #5520b61c;
 }
 .violet:hover,

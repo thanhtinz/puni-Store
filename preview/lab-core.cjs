@@ -9,6 +9,12 @@ const {
 } = require("node:crypto");
 const { catalog } = require("./media-source.cjs");
 const hash = (value) => createHash("sha256").update(value).digest("hex");
+const { validBoostQuantity } = require("./boost-invite.cjs");
+const boostKeys = new Set(
+  require("./services.json")
+    .filter((x) => x.section === "boost")
+    .flatMap((x) => x.variants.map((v) => "svc-" + v.id)),
+);
 const coupon = /^[A-Z0-9_-]{3,20}$/;
 function ensure(ok) {
   if (!ok) throw Error("Rejected");
@@ -36,7 +42,7 @@ function fixtures() {
       ]);
   return lines;
 }
-function createLab(clock = Date.now) {
+function createLab(clock = Date.now, offerFeed = () => []) {
   const db = new DatabaseSync(":memory:");
   const run = (q, ...args) => db.prepare(q).run(...args),
     one = (q, ...args) => db.prepare(q).get(...args),
@@ -54,10 +60,8 @@ function createLab(clock = Date.now) {
   };
   db.exec(`PRAGMA foreign_keys=ON;
  CREATE TABLE products(sku TEXT PRIMARY KEY,name TEXT,price INTEGER,cost INTEGER,active INTEGER DEFAULT 1);
- CREATE TABLE stock(unit TEXT PRIMARY KEY,sku TEXT NOT NULL REFERENCES products,ref TEXT REFERENCES orders,used INTEGER DEFAULT 0);
- CREATE INDEX inventory ON stock(sku,ref,used);
  CREATE TABLE orders(id TEXT PRIMARY KEY,owner TEXT,request TEXT,payload TEXT,lines TEXT,subtotal INTEGER,total INTEGER,cost INTEGER,status TEXT,created INTEGER, UNIQUE(owner,request));
- CREATE TABLE delivered(unit TEXT PRIMARY KEY REFERENCES stock,ref TEXT REFERENCES orders);
+ CREATE TABLE reviews(id TEXT PRIMARY KEY,owner TEXT NOT NULL,sku TEXT NOT NULL REFERENCES products,qty INTEGER NOT NULL CHECK(qty BETWEEN 2 AND 200 AND qty%2=0),guild TEXT NOT NULL,label TEXT NOT NULL,price INTEGER NOT NULL,until INTEGER NOT NULL,ref TEXT REFERENCES orders,UNIQUE(ref,sku));
  CREATE TABLE codes(code TEXT PRIMARY KEY,pct INTEGER,expires INTEGER);
  CREATE TABLE events(id TEXT PRIMARY KEY,ref TEXT REFERENCES orders);
  CREATE TABLE audit(seq INTEGER PRIMARY KEY,role TEXT,actor TEXT,operation TEXT,n INTEGER,at INTEGER);
@@ -85,34 +89,90 @@ function createLab(clock = Date.now) {
     );
   const notify = (kind, ref, who) =>
     run("INSERT OR IGNORE INTO outbox VALUES(?,?,?)", kind, ref, who);
-  const stock = (key) =>
-    one(
-      "SELECT count(*) n FROM stock JOIN products USING(sku) WHERE sku=? AND active=1 AND ref IS NULL AND used=0",
-      key,
-    ).n;
+  const provider = require("./lab-provider.cjs").createProvider(db, offerFeed);
+  const stock = provider.availability;
+  function syncProvider() {
+    const restocked = provider.sync();
+    for (const sku of restocked)
+      for (const s of all("SELECT owner FROM subscriptions WHERE sku=?", sku))
+        notify("stock", sku, s.owner);
+    return restocked.length;
+  }
+  tx(syncProvider);
   const order = (id) => one("SELECT * FROM orders WHERE id=?", id);
   const wrap = (o) => ({
     id: o.id,
     status: o.status,
     total: o.total,
-    keys: JSON.parse(o.lines),
+    keys: [...new Set(JSON.parse(o.lines))],
+    boosts: all(
+      "SELECT sku,qty,guild,label FROM reviews WHERE ref=?",
+      o.id,
+    ).map((r) => ({ ...r })),
   });
   function expire() {
     for (const o of all(
       "SELECT id FROM orders WHERE status='reserved' AND created<=?",
       clock() - 900000,
     )) {
-      run("UPDATE stock SET ref=NULL WHERE ref=? AND used=0", o.id);
+      provider.release(o.id);
       run("UPDATE orders SET status='cancelled' WHERE id=?", o.id);
       audit({ id: "timer", role: "system" }, "expired");
     }
   }
-  function quote({ keys, code = "" }) {
+  // Called only by the invite resolver, never by the public action dispatcher.
+  function issueBoost(owner, sku, qty, target) {
+    ensure(
+      boostKeys.has(sku) &&
+        validBoostQuantity(qty) &&
+        target.until > clock() &&
+        typeof target.guildId === "string" &&
+        /^\d{15,20}$/.test(target.guildId),
+    );
+    return tx(() => {
+      syncProvider();
+      const item = one(
+        "SELECT price FROM products WHERE active=1 AND sku=?",
+        sku,
+      );
+      ensure(item?.price > 0);
+      run(
+        "DELETE FROM reviews WHERE ref IS NULL AND (until<=? OR (owner=? AND sku=?))",
+        clock(),
+        owner,
+        sku,
+      );
+      const review = randomUUID(),
+        until = Math.min(clock() + 300000, target.until);
+      run(
+        "INSERT INTO reviews VALUES(?,?,?,?,?,?,?,?,NULL)",
+        review,
+        owner,
+        sku,
+        qty,
+        target.guildId,
+        target.name,
+        item.price,
+        until,
+      );
+      return { review, until, total: item.price * (qty / 2) };
+    });
+  }
+  function quote({ keys, code = "", boosts = {} }, owner) {
     ensure(
       Array.isArray(keys) &&
         keys.length &&
         keys.length <= 100 &&
         new Set(keys).size === keys.length,
+    );
+    const lines = [],
+      verified = [];
+    let available = true;
+    ensure(
+      boosts &&
+        typeof boosts === "object" &&
+        !Array.isArray(boosts) &&
+        Object.keys(boosts).every((k) => keys.includes(k) && boostKeys.has(k)),
     );
     let subtotal = 0,
       cost = 0;
@@ -122,9 +182,33 @@ function createLab(clock = Date.now) {
         key,
       );
       ensure(product?.price > 0);
-      subtotal += product.price;
+      let units = 1;
+      if (boostKeys.has(key)) {
+        const input = boosts[key];
+        ensure(
+          validBoostQuantity(input?.quantity) &&
+            typeof input.review === "string",
+        );
+        const accepted = one(
+          "SELECT id FROM reviews WHERE id=? AND owner=? AND sku=? AND qty=? AND price=? AND until>? AND ref IS NULL",
+          input.review,
+          owner,
+          key,
+          input.quantity,
+          product.price,
+          clock(),
+        );
+        ensure(accepted);
+        verified.push(accepted.id);
+        units = input.quantity / 2;
+      }
+      for (let i = 0; i < units; i++) lines.push(key);
+      available = available && stock(key) >= units;
+      subtotal += product.price * units;
       cost =
-        cost === null || product.cost === null ? null : cost + product.cost;
+        cost === null || product.cost === null
+          ? null
+          : cost + product.cost * units;
     }
     let discount = 0;
     if (code !== "") {
@@ -137,28 +221,22 @@ function createLab(clock = Date.now) {
       ensure(row);
       discount = Math.round((subtotal * row.pct) / 100);
     }
-    return { subtotal, discount, total: subtotal - discount, cost };
+    return {
+      subtotal,
+      discount,
+      total: subtotal - discount,
+      cost,
+      available,
+      lines,
+      verified,
+    };
   }
   function deliver(id, actor) {
     const o = order(id);
     ensure(o && ["paid", "delivered"].includes(o.status));
     if (o.status === "delivered") return wrap(o);
-    const units = all("SELECT unit,sku,used FROM stock WHERE ref=?", id),
-      keys = JSON.parse(o.lines);
-    ensure(
-      units.length === keys.length &&
-        keys.every((k) => units.some((u) => u.sku === k && !u.used)),
-    );
-    for (const u of units) {
-      run("INSERT INTO delivered VALUES(?,?)", u.unit, id);
-      ensure(
-        run(
-          "UPDATE stock SET used=1 WHERE unit=? AND ref=? AND used=0",
-          u.unit,
-          id,
-        ).changes === 1,
-      );
-    }
+    const units = JSON.parse(o.lines);
+    ensure(provider.fulfill(id, units, wrap(o).boosts));
     ensure(
       run(
         "UPDATE orders SET status='delivered' WHERE id=? AND status='paid'",
@@ -185,18 +263,15 @@ function createLab(clock = Date.now) {
           query,
         ).map((p) => ({ ...p, available: stock(p.sku) > 0 }));
       }
+      if (action === "openOffers") return provider.openOffers();
       if (action === "prices")
         return all(
-          "SELECT sku,price FROM products WHERE cost IS NOT NULL AND price IS NOT NULL",
+          "SELECT sku,price FROM products JOIN offers USING(sku) WHERE price IS NOT NULL",
         ).map((r) => [r.sku, r.price]);
       if (action === "quote") {
-        const { subtotal, discount, total } = quote(data);
-        return {
-          subtotal,
-          discount,
-          total,
-          available: data.keys.every((k) => stock(k) > 0),
-        };
+        syncProvider();
+        const { subtotal, discount, total, available } = quote(data, owner);
+        return { subtotal, discount, total, available };
       }
       if (action === "watch") {
         ensure(typeof data.enabled === "boolean");
@@ -220,7 +295,9 @@ function createLab(clock = Date.now) {
         ensure(
           typeof request === "string" && /^[a-z0-9-]{12,70}$/i.test(request),
         );
-        const payload = hash(JSON.stringify([keys, data.code || "", total]));
+        const payload = hash(
+          JSON.stringify([keys, data.code || "", total, data.boosts || {}]),
+        );
         const existing = one(
           "SELECT * FROM orders WHERE owner=? AND request=?",
           owner,
@@ -230,8 +307,9 @@ function createLab(clock = Date.now) {
           ensure(payload === existing.payload);
           return wrap(existing);
         }
-        const q = quote(data);
-        ensure(q.total === total && total > 0);
+        syncProvider();
+        const q = quote(data, owner);
+        ensure(q.total === total && total > 0 && q.available);
         const id = randomUUID();
         run(
           "INSERT INTO orders VALUES(?,?,?,?,?,?,?,?,?,?)",
@@ -239,21 +317,19 @@ function createLab(clock = Date.now) {
           owner,
           request,
           payload,
-          JSON.stringify(keys),
+          JSON.stringify(q.lines),
           q.subtotal,
           total,
           q.cost,
           "reserved",
           clock(),
         );
-        for (const key of keys)
+        for (const ref of q.verified)
           ensure(
-            run(
-              "UPDATE stock SET ref=? WHERE unit=(SELECT unit FROM stock WHERE sku=? AND ref IS NULL AND used=0 LIMIT 1) AND ref IS NULL AND used=0",
-              id,
-              key,
-            ).changes === 1,
+            run("UPDATE reviews SET ref=? WHERE id=? AND ref IS NULL", id, ref)
+              .changes === 1,
           );
+        provider.hold(id, q.lines, wrap(order(id)).boosts);
         notify("reserved", id, "staff");
         audit(actor, "reserve", keys.length);
         return wrap(order(id));
@@ -286,7 +362,7 @@ function createLab(clock = Date.now) {
         ensure(
           o?.status === "reserved" && (o.owner === owner || role === "admin"),
         );
-        run("UPDATE stock SET ref=NULL WHERE ref=? AND used=0", o.id);
+        provider.release(o.id);
         run("UPDATE orders SET status='cancelled' WHERE id=?", o.id);
         audit(actor, "cancel");
         return wrap(order(o.id));
@@ -328,9 +404,7 @@ function createLab(clock = Date.now) {
           "SELECT * FROM orders ORDER BY rowid DESC LIMIT 100",
         ).map(wrap);
         const auditLog = all("SELECT * FROM audit ORDER BY seq DESC LIMIT 20");
-        const anomalies = one(
-          "SELECT count(*) n FROM orders o WHERE (SELECT count(*) FROM stock WHERE ref=o.id)<>(CASE WHEN o.status='cancelled' THEN 0 ELSE json_array_length(o.lines) END) OR (SELECT count(*) FROM delivered WHERE ref=o.id)<>(CASE WHEN o.status='delivered' THEN json_array_length(o.lines) ELSE 0 END)",
-        ).n;
+        const anomalies = provider.discrepancies();
         const stats =
           role === "admin"
             ? one(
@@ -351,9 +425,7 @@ function createLab(clock = Date.now) {
           customers,
           notices: one("SELECT count(*) n FROM outbox WHERE audience='staff'")
             .n,
-          available: one(
-            "SELECT count(*) n FROM stock WHERE ref IS NULL AND used=0",
-          ).n,
+          available: provider.openOffers().length,
         };
       }
       admin(role);
@@ -368,56 +440,28 @@ function createLab(clock = Date.now) {
           query,
         ).map((p) => ({ ...p, stock: stock(p.sku) }));
       }
-      if (action === "import") {
-        ensure(
-          Array.isArray(data.rows) &&
-            data.rows.length &&
-            data.rows.length <= 500,
-        );
-        const changed = new Set();
-        for (const { sku, unit } of data.rows) {
-          ensure(
-            typeof unit === "string" && /^TEST-[0-9A-Za-z-]{1,64}$/.test(unit),
-          );
-          if (!stock(sku)) changed.add(sku);
-          run("INSERT INTO stock(unit,sku) VALUES(?,?)", hash(unit), sku);
-        }
-        for (const sku of changed)
-          for (const s of all(
-            "SELECT owner FROM subscriptions WHERE sku=?",
-            sku,
-          ))
-            notify("stock", sku, s.owner);
-        audit(actor, "import", data.rows.length);
-        return { added: data.rows.length };
+      if (action === "syncProvider") {
+        const count = syncProvider();
+        audit(actor, "syncProvider", count);
+        return { restocked: count };
       }
-      if (action === "price") {
+      if (action === "visibility") {
         ensure(
           Array.isArray(data.keys) &&
             data.keys.length &&
             data.keys.length <= 100 &&
-            new Set(data.keys).size === data.keys.length,
-        );
-        ensure(
-          Number.isSafeInteger(data.cost) &&
-            data.cost >= 0 &&
-            data.cost <= 100000000 &&
-            Number.isSafeInteger(data.price) &&
-            data.price > 0 &&
-            data.price <= 100000000 &&
+            new Set(data.keys).size === data.keys.length &&
             typeof data.active === "boolean",
         );
         for (const key of data.keys)
           ensure(
             run(
-              "UPDATE products SET price=?,cost=?,active=? WHERE sku=?",
-              data.price,
-              data.cost,
+              "UPDATE products SET active=? WHERE sku=?",
               Number(data.active),
               key,
             ).changes === 1,
           );
-        audit(actor, "price", data.keys.length);
+        audit(actor, "visibility", data.keys.length);
         return { ok: true };
       }
       if (action === "discount") {
@@ -570,6 +614,13 @@ function createLab(clock = Date.now) {
       return reply("Không thể xử lý yêu cầu.");
     }
   }
-  return { handle, accept, fixtureEvent, discord, close: () => db.close() };
+  return {
+    handle,
+    issueBoost,
+    accept,
+    fixtureEvent,
+    discord,
+    close: () => db.close(),
+  };
 }
 module.exports = { createLab };

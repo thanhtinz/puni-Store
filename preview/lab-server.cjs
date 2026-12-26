@@ -3,7 +3,9 @@ const http = require("node:http"),
   path = require("node:path");
 const { randomBytes } = require("node:crypto");
 const { createLab } = require("./lab-core.cjs");
+const { readInvite, validBoostQuantity } = require("./boost-invite.cjs");
 const shopper = new Set([
+  "reviewBoost",
   "account",
   "watch",
   "quote",
@@ -17,16 +19,19 @@ const shopper = new Set([
 const management = new Set([
   "catalog",
   "dashboard",
-  "import",
-  "price",
+  "syncProvider",
+  "visibility",
   "discount",
   "deliver",
   "cancel",
   "simulate",
 ]);
-function startLab(filename, { admin = false } = {}) {
+function startLab(
+  filename,
+  { admin = false, inviteFetch = fetch, offerFeed = () => [] } = {},
+) {
   const html = fs.readFileSync(filename, "utf8"),
-    store = createLab();
+    store = createLab(Date.now, offerFeed);
   const adminHtml = fs.readFileSync(
     path.join(__dirname, "lab-admin.html"),
     "utf8",
@@ -88,9 +93,18 @@ function startLab(filename, { admin = false } = {}) {
           : store.handle({ id: session.id, role: "customer" }, "prices");
         const page = manage
           ? adminHtml
-          : html.replace(/\/\*LAB_OVERRIDES\*\/\s*\[\]/, () =>
-              JSON.stringify(prices).replaceAll("<", "\\u003c"),
-            );
+          : html
+              .replace(/\/\*LAB_AVAILABLE\*\/\s*\[\]/, () =>
+                JSON.stringify(
+                  store.handle(
+                    { id: session.id, role: "customer" },
+                    "openOffers",
+                  ),
+                ).replaceAll("<", "\\u003c"),
+              )
+              .replace(/\/\*LAB_OVERRIDES\*\/\s*\[\]/, () =>
+                JSON.stringify(prices).replaceAll("<", "\\u003c"),
+              );
         return res.end(
           page.replace(
             '<html lang="vi">',
@@ -126,7 +140,25 @@ function startLab(filename, { admin = false } = {}) {
       if (!(manage ? management : shopper).has(data.action)) return fail(403);
       const actor = { id: session.id, role: manage ? "admin" : "customer" };
       let result;
-      if (!manage && data.action === "mockLink") {
+      if (!manage && data.action === "reviewBoost") {
+        if (
+          !validBoostQuantity(data.quantity) ||
+          !["svc-1", "svc-2"].includes(data.sku)
+        )
+          return fail(400);
+        const now = Date.now();
+        session.checks = (session.checks || []).filter((t) => now - t < 60000);
+        if (session.checks.length >= 10) return fail(429);
+        session.checks.push(now);
+        const seq = (session.seq || 0) + 1;
+        session.seq = seq;
+        const target = await readInvite(data.link, inviteFetch);
+        if (seq !== session.seq) return fail(409);
+        result = {
+          ...target,
+          ...store.issueBoost(session.id, data.sku, data.quantity, target),
+        };
+      } else if (!manage && data.action === "mockLink") {
         const { code } = store.handle(actor, "issueLink");
         store.discord({ user: session.mockUser, command: "link", arg: code });
         if (!store.handle(actor, "account").linkRequested) return fail(409);
@@ -170,16 +202,27 @@ function startLab(filename, { admin = false } = {}) {
 }
 if (require.main === module) {
   const admin = process.argv.includes("--admin");
-  startLab(process.argv[2] || "Puni.html", { admin }).then(({ url }) =>
-    console.log(
-      "Puni local · dữ liệu thử, mất khi tắt\n" +
-        url +
-        (admin
-          ? "\n" +
-            url +
-            "/admin · mọi người dùng trên máy này có thể quản trị dữ liệu thử"
-          : ""),
-    ),
+  const offerFeed = () =>
+    process.argv.includes("--simulate-boost")
+      ? require("./services.json")
+          .find((s) => s.section === "boost")
+          .variants.map((v) => ({
+            sku: "svc-" + v.id,
+            packages: 100,
+            price: v.minTotalCents,
+          }))
+      : [];
+  startLab(process.argv[2] || "Puni.html", { admin, offerFeed }).then(
+    ({ url }) =>
+      console.log(
+        "Puni local · dữ liệu thử, mất khi tắt\n" +
+          url +
+          (admin
+            ? "\n" +
+              url +
+              "/admin · mọi người dùng trên máy này có thể quản trị dữ liệu thử"
+            : ""),
+      ),
   );
 }
 module.exports = { startLab };

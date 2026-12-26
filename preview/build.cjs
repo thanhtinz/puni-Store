@@ -71,9 +71,19 @@ for (const [src, dest] of [
       () =>
         fs.readFileSync("shopping.js", "utf8") +
         "\n" +
-        fs.readFileSync("journey.js", "utf8"),
+        fs.readFileSync("journey.js", "utf8") +
+        "\n" +
+        fs.readFileSync("boost-invite.cjs", "utf8").split("/*NODE_ONLY*/")[0] +
+        "\n" +
+        fs.readFileSync("boost.js", "utf8"),
     )
-    .replace("/*SHOPPING_CSS*/", () => fs.readFileSync("shopping.css", "utf8"))
+    .replace(
+      "/*SHOPPING_CSS*/",
+      () =>
+        fs.readFileSync("shopping.css", "utf8") +
+        "\n" +
+        fs.readFileSync("boost.css", "utf8"),
+    )
     .replace("PUNI_SKY", sky)
     .replace("SERVICE_DATA", () =>
       JSON.stringify(services).replaceAll("<", "\\u003c"),
@@ -107,6 +117,13 @@ for (const [src, dest] of [
       html.replace(
         "/*DETAIL_ENTRY*/",
         'if(!location.hash)history.replaceState(null,"","#catalog");',
+      ),
+    );
+    fs.writeFileSync(
+      path.join(path.dirname(output), "Puni-Boost.html"),
+      html.replace(
+        "/*DETAIL_ENTRY*/",
+        'if(!location.hash)history.replaceState(null,"","#server-boost?variant=1");',
       ),
     );
     const sample = data.find((p) => p.name === "Frost Bloom") ?? data[0];
