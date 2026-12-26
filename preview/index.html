@@ -1320,6 +1320,54 @@
         flex-wrap: wrap;
       }
     }
+
+    .avatarSource {
+      display: inline-flex;
+      gap: 8px;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 650;
+      padding: 10px 14px;
+      border-radius: 24px;
+      background: #ede7fe;
+      color: #432a7b;
+    }
+    .avatarSource span {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #7654dc;
+    }
+    .showcase .avatarSource {
+      background: #140e34a6;
+      border: 1px solid #ffffff45;
+      color: white;
+    }
+    .showcase .avatarSource span {
+      background: #c7fb8f;
+    }
+    .recent .media.personal img[data-discord-avatar] {
+      width: 59px;
+    }
+    .media.personal {
+      position: relative;
+      isolation: isolate;
+    }
+    .media.personal img[data-discord-avatar] {
+      position: absolute;
+      width: 49.6%;
+      height: auto;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      object-fit: cover;
+      z-index: -1;
+    }
+    @media (max-width: 370px) {
+      .avatarSource {
+        font-size: 12px;
+        padding: 9px 10px;
+      }
+    }
   </style>
   <header></header>
   <dialog id="drawer" aria-label="Menu"></dialog>
@@ -1460,6 +1508,104 @@
     const $ = (s) => document.querySelector(s),
       esc = (s) =>
         String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+    /* V2's TryDecor receives viewerAvatarUrl from the server. Consume only that
+   display field, never a Discord credential. A standalone file stays a guest. */
+    function allowedAvatar(value) {
+      if (typeof value !== "string" || value.length > 512) return "";
+      try {
+        const u = new URL(value);
+        if (
+          ![
+            "https://cdn.discordapp.com",
+            "https://media.discordapp.net",
+          ].includes(u.origin) ||
+          u.username ||
+          u.password ||
+          u.hash
+        )
+          return "";
+        if (
+          !/^\/(?:avatars\/\d{5,25}\/(?:a_)?[a-f\d]{32}|embed\/avatars\/[0-5]|guilds\/\d{5,25}\/users\/\d{5,25}\/avatars\/(?:a_)?[a-f\d]{32})\.(?:png|jpe?g|webp|gif)$/i.test(
+            u.pathname,
+          )
+        )
+          return "";
+        const size = u.searchParams.get("size");
+        u.search = "";
+        if (size && /^(?:64|128|256|512|1024)$/.test(size))
+          u.searchParams.set("size", size);
+        return u.href;
+      } catch {
+        return "";
+      }
+    }
+    let viewerManaged = document.documentElement.hasAttribute(
+      "data-viewer-avatar-url",
+    );
+    let discordAvatar = allowedAvatar(
+      document.documentElement.dataset.viewerAvatarUrl,
+    );
+    document.documentElement.removeAttribute("data-viewer-avatar-url");
+    let viewerVersion = 0;
+    function setAvatar(next, reset = false) {
+      if (!reset && next === discordAvatar) return;
+      ticket++;
+      avatar = "";
+      discordAvatar = next;
+      const zoom = $("#zoomView");
+      if (zoom.open) zoom.close();
+      zoom.replaceChildren();
+      render();
+    }
+    function setViewer(viewer) {
+      viewerManaged = true;
+      viewerVersion++;
+      setAvatar(allowedAvatar(viewer?.viewerAvatarUrl), true);
+    }
+    Object.defineProperty(window, "PuniDecor", {
+      value: Object.freeze({ setViewer }),
+    });
+    async function syncViewer() {
+      if (viewerManaged || location.origin !== "https://punistore.com") return;
+      const version = ++viewerVersion;
+      let next = "";
+      try {
+        const res = await fetch("/api/auth/me", {
+          credentials: "same-origin",
+          mode: "same-origin",
+          redirect: "error",
+          cache: "no-store",
+          signal: AbortSignal.timeout(5000),
+        });
+        if (res.ok) {
+          const { customer } = await res.json();
+          next = allowedAvatar(
+            customer?.avatarUrl ?? customer?.viewerAvatarUrl,
+          );
+        }
+      } catch {}
+      if (version === viewerVersion) setAvatar(next);
+    }
+    window.addEventListener("focus", syncViewer);
+    window.addEventListener("pagehide", () => {
+      viewerVersion++;
+      ticket++;
+      if (discordAvatar || avatar) setAvatar("", true);
+    });
+    window.addEventListener("pageshow", (event) => {
+      if (!event.persisted) return;
+      if (viewerManaged) location.reload();
+      else syncViewer();
+    });
+    const portrait = (cls, placeholder = "") => {
+      const src = discordAvatar || avatar;
+      return src
+        ? `<img class="${cls}" alt="" referrerpolicy="no-referrer" ${discordAvatar ? "data-discord-avatar" : ""} src="${esc(src)}">`
+        : placeholder;
+    };
+    const activeAvatar = () =>
+      `<span class="avatarSource"><span aria-hidden="true"></span>${["Avatar Discord", "Discord avatar", "Аватар Discord"][lang]}</span>`;
+
     let page = 1,
       recent = [];
     const size = 24;
@@ -1529,7 +1675,10 @@
         )
         .join("");
     const media = (x) =>
-      '<div class="media"><img loading="lazy" width="240" height="240" src="' +
+      (discordAvatar
+        ? '<div class="media personal">' + portrait("catalogPortrait")
+        : '<div class="media">') +
+      '<img loading="lazy" width="240" height="240" src="' +
       esc(x.imageUrl) +
       '" alt="' +
       esc(x.name) +
@@ -1582,10 +1731,13 @@
 
     const bySlug = new Map(products.map((x) => [x.slug, x]));
     const frame = (x) =>
-      `<div class="fit">${avatar ? '<img class="portrait" alt="" src="' + avatar + '">' : '<span class="portrait mascot"></span>'}<img class="overlay" src="${esc(x.imageUrl)}" alt="${esc(x.name)}"></div>`;
+      `<div class="fit">${portrait("portrait", '<span class="portrait mascot"></span>')}<img class="overlay" src="${esc(x.imageUrl)}" alt="${esc(x.name)}"></div>`;
     const photoControls = () =>
-      `<div class="fitrow"><input hidden type="file" id="photo" accept="image/png,image/jpeg,image/webp"><button id="pick">${avatar ? t(35) : t(30)}</button>${avatar ? '<button id="clear">' + t(34) + "</button>" : ""}</div><small id="msg" role="status">${t(31)}</small>`;
+      discordAvatar
+        ? activeAvatar()
+        : `<div class="fitrow"><input hidden type="file" id="photo" accept="image/png,image/jpeg,image/webp"><button id="pick">${avatar ? t(35) : t(30)}</button>${avatar ? '<button id="clear">' + t(34) + "</button>" : ""}</div><small id="msg" role="status">${t(31)}</small>`;
     function attachPhoto() {
+      if (discordAvatar) return;
       $("#pick").onclick = () => $("#photo").click();
       $("#photo").onchange = () => {
         const file = $("#photo").files[0];
@@ -1764,7 +1916,7 @@
         .filter((y) => y.slug !== id && y.collectionName === x.collectionName)
         .slice(0, 6);
       const thumb = (y) =>
-        `<div class="media">${avatar ? '<img class="thumb" alt="" loading="lazy" src="' + avatar + '">' : '<span class="mascot"></span>'}<img loading="lazy" src="${esc(y.imageUrl)}" alt=""></div>`;
+        `<div class="media">${portrait("thumb", '<span class="mascot"></span>')}<img loading="lazy" src="${esc(y.imageUrl)}" alt=""></div>`;
       main.innerHTML = `
  <nav class="trail"><a href="#catalog">${icon("back")}${t(5)}</a>${icon("next", "sep")}<button id="same">${esc(x.collectionName)}</button></nav>
  <section class="studio">
@@ -1774,11 +1926,15 @@
  ${frame(x)}
  <div class="frameBar">
  <div class="themes" role="group" aria-label="${copy("themes")}">${themeButtons}</div>
- <div class="fitrow">
+ ${
+   discordAvatar
+     ? activeAvatar()
+     : `<div class="fitrow">
  <input hidden type="file" id="photo" accept="image/png,image/jpeg,image/webp">
  <button id="pick" title="${t(31)}" aria-describedby="localNote">${icon("photo")}${avatar ? t(35) : t(30)}</button>
  ${avatar ? '<button id="clear" aria-label="' + t(34) + '">' + icon("close") + "</button>" : ""}
- </div></div><span hidden id="localNote">${t(31)}</span><small id="msg" role="status"></small></div>
+ </div>`
+ }</div><span hidden id="localNote">${t(31)}</span><small id="msg" role="status"></small></div>
  <div class="summary">
  <div class="detailTools"><span class="studioLabel">${icon("sparkle")}${copy("kind")}</span>
  <button id="love" aria-label="${t(11)}" title="${t(11)}" aria-pressed="${saved.has(id)}">${icon("heart")}</button></div>
@@ -2092,6 +2248,14 @@
       (event) => {
         let el = event.target;
         if (el instanceof HTMLImageElement) {
+          if (
+            el.hasAttribute("data-discord-avatar") &&
+            el.isConnected &&
+            el.src === discordAvatar
+          ) {
+            setAvatar("");
+            return;
+          }
           el.alt = t(29) + " · " + el.alt;
         }
       },
@@ -2141,6 +2305,7 @@
         } catch {}
       if (!valid(fx) && cur !== "USD") render();
     }
+    syncViewer();
     refresh();
     setInterval(refresh, 3600000);
   </script>

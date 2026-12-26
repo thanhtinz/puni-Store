@@ -24,3 +24,11 @@ Từ preview chạy node build.cjs để tạo Puni.html và Puni-pricing.html. 
 ## Trang chi tiết khung avatar
 
 Lệnh node build.cjs tạo thêm Puni-detail.html. Đây là cùng bản thử cửa hàng mở sẵn mẫu Frost Bloom. Nút phóng to mở hộp thoại, dùng Esc để đóng. Chọn một trong bốn màu nền hoặc thử ảnh cá nhân. Khi chưa chọn ảnh, trang hiển thị linh vật mèo Puni được nhúng từ puni-cat.svg. Ảnh cá nhân và màu nền chỉ được giữ trong bộ nhớ khi mở tệp. Chạy node detail-test.cjs Puni-detail.html trong thư mục preview sau khi build để kiểm tra bằng Playwright và Edge. Bài thử cần mạng để tải ảnh khung và sử dụng tỷ giá cố định cho phần kiểm tra VND. Ảnh kiểm thử ghi cạnh tệp HTML.
+
+## Avatar Discord có sẵn từ phiên V2
+
+Trang thử công khai của V2 dùng viewerAvatarUrl. Khi tích hợp, truyền URL avatar đã có của người xem trong phiên bằng thuộc tính data-viewer-avatar-url trên phần tử html (để framework escape, không cache chung HTML cá nhân). Khi đổi tài khoản, cập nhật bằng window.PuniDecor.setViewer({viewerAvatarUrl}). Khi đăng xuất gọi window.PuniDecor.setViewer(null). Không truyền token, cookie hay đối tượng hồ sơ đầy đủ. Ảnh chỉ dùng để hiển thị, không dùng để xác nhận danh tính hoặc quyền.
+
+Nếu trang chạy đúng origin https://punistore.com và không có thuộc tính trên, bản thử có thể đọc customer.avatarUrl hoặc customer.viewerAvatarUrl từ /api/auth/me lúc tải và khi trở lại cửa sổ. Chế độ khách xác nhận endpoint có customer, chưa xác nhận tên trường avatar của tài khoản đăng nhập. Ưu tiên truyền trực tiếp viewerAvatarUrl. Không mở thêm OAuth. File HTML mở trên máy không đọc được phiên của website.
+
+Với URL ảnh Discord hợp lệ, avatar tài khoản thay cho linh vật và không cần tải ảnh thủ công. Khi không có URL hợp lệ hoặc tải ảnh thất bại, dùng linh vật và cho phép thử ảnh cục bộ. Không lưu URL avatar vào bộ nhớ trình duyệt lâu dài. Chạy node viewer-test.cjs Puni-detail.html để kiểm tra với dữ liệu mô phỏng và yêu cầu mạng đã chặn. Chưa triển khai vào ứng dụng V2.
