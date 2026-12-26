@@ -70,7 +70,7 @@ function list(params) {
     products: filtered.slice(offset, offset + limit).map(display),
   };
 }
-async function checkItem(item, source, request) {
+async function readRetail(item, request) {
   const res = await request("https://punistore.com/product/" + item.slug, {
     method: "GET",
     redirect: "error",
@@ -91,18 +91,22 @@ async function checkItem(item, source, request) {
     v.quantityUnit !== 1 ||
     v.minQuantity !== 1 ||
     !Number.isSafeInteger(v.sellPriceUsdCents) ||
-    v.sellPriceUsdCents <= 0
+    v.sellPriceUsdCents <= 0 ||
+    v.sellPriceUsdCents > 100000000
   )
     throw Error("Unverified product");
-  if (v.sellPriceUsdCents !== cents(item)) return "changed";
-  if (
-    p.decorAvailable !== true ||
-    v.enabled !== true ||
-    v.sellable !== true ||
-    v.manual !== false ||
-    !(v.stock === null || (Number.isSafeInteger(v.stock) && v.stock > 0))
-  )
-    return "paused";
+  return {
+    priceUsdCents: v.sellPriceUsdCents,
+    open:
+      p.decorAvailable === true &&
+      v.enabled === true &&
+      v.sellable === true &&
+      v.manual === false &&
+      (v.stock === null || (Number.isSafeInteger(v.stock) && v.stock > 0)),
+  };
+}
+async function verifyOffer(item, source, retail) {
+  if (!retail.open) return "paused";
   const offer = await source.verify(item);
   if (
     !offer ||
@@ -112,7 +116,7 @@ async function checkItem(item, source, request) {
     offer.cents < 1
   )
     return null;
-  return offer.cents <= cents(item) ? "available" : "paused";
+  return offer.cents <= retail.priceUsdCents ? "available" : "paused";
 }
 function createDecorApi({
   source = createDecorSource(),
@@ -132,11 +136,18 @@ function createDecorApi({
     }
     const route =
       /^\/api\/decor\/products\/(\d{16,20}|custom:[a-f0-9]{16})(\/availability)?$/.exec(
-        raw,
+        pathname,
       );
     const item = route && bySku.get(route[1]);
     if (!item) return send(404);
-    if (!route[2]) return send(200, display(item));
+    if (!route[2])
+      return raw === pathname ? send(200, display(item)) : send(400);
+    // This is the price the customer saw. Never use it to authorize an offer.
+    const query = raw.slice(pathname.length);
+    if (query && !/^\?priceUsdCents=[1-9]\d{0,8}$/.test(query))
+      return send(400);
+    const displayed = query ? Number(query.split("=")[1]) : cents(item);
+    if (displayed > 100000000) return send(400);
     if (!checks.has(item.decorSku)) {
       const load = cache(
         async () => {
@@ -145,10 +156,16 @@ function createDecorApi({
           recent.push(now());
           active++;
           try {
-            const state = await checkItem(item, source, request);
-            return state
-              ? { sku: item.decorSku, state, until: now() + 30000 }
-              : null;
+            const retail = await readRetail(item, request);
+            return {
+              priceUsdCents: retail.priceUsdCents,
+              until: now() + 30000,
+              verify: cache(
+                () => verifyOffer(item, source, retail),
+                30000,
+                now,
+              ),
+            };
           } finally {
             active--;
           }
@@ -159,7 +176,15 @@ function createDecorApi({
       checks.set(item.decorSku, load);
     }
     const result = await checks.get(item.decorSku)();
-    return result && result.until > now() ? send(200, result) : send(503);
+    if (!result || result.until <= now()) return send(503);
+    const { until, priceUsdCents } = result,
+      sku = item.decorSku;
+    if (displayed !== priceUsdCents)
+      return send(200, { sku, state: "changed", priceUsdCents, until });
+    const state = await result.verify();
+    return state && until > now()
+      ? send(200, { sku, state, until })
+      : send(503);
   }
   return { handle, sync: () => source.sync(rows) };
 }

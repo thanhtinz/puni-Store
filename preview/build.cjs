@@ -91,6 +91,8 @@ for (const [src, dest] of [
       () =>
         fs.readFileSync("shopping.js", "utf8") +
         "\n" +
+        fs.readFileSync("decor-check.js", "utf8") +
+        "\n" +
         fs.readFileSync("journey.js", "utf8") +
         "\n" +
         fs.readFileSync("boost-invite.cjs", "utf8").split("/*NODE_ONLY*/")[0] +

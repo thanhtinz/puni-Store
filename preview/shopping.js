@@ -27,67 +27,6 @@ function decorLabel(id) {
       return tr("Chưa kiểm tra", "Not checked", "Не проверено");
   }
 }
-function bindDecorCheck(x) {
-  const button = $("#checkDecor");
-  if (!button) return;
-  const label = $(".priceLine .availability");
-  const update = () => {
-    if (!button.isConnected) return;
-    label.textContent = decorLabel(x.slug);
-    label.dataset.state = decorState(x.slug);
-    button.textContent = tr("Kiểm tra lại", "Check again", "Проверить снова");
-  };
-  const schedule = (until) =>
-    setTimeout(
-      () => {
-        if (decorChecks.get(x.slug)?.until === until && !button.disabled)
-          update();
-      },
-      Math.max(0, until - Date.now()) + 50,
-    );
-  const previous = decorChecks.get(x.slug);
-  if (previous && previous.until > Date.now()) {
-    update();
-    schedule(previous.until);
-  }
-  button.onclick = async () => {
-    button.disabled = true;
-    button.textContent = tr("Đang kiểm tra…", "Checking…", "Проверяем…");
-    label.setAttribute("aria-busy", "true");
-    let state = "failed",
-      until = Date.now() + 15000;
-    try {
-      const r = await fetch(
-        "/api/decor/products/" + x.decorSku + "/availability",
-        {
-          redirect: "error",
-          cache: "no-store",
-          signal: AbortSignal.timeout(24000),
-        },
-      );
-      if (!r.ok) throw Error();
-      const data = await r.json();
-      if (
-        data.sku === x.decorSku &&
-        Number.isSafeInteger(data.until) &&
-        data.until > Date.now() &&
-        data.until <= Date.now() + 30000 &&
-        ["available", "paused", "changed"].includes(data.state)
-      ) {
-        state = data.state;
-        until = data.until;
-      }
-    } catch {
-      /* No upstream messages or stale availability. */
-    }
-    if (!button.isConnected) return;
-    decorChecks.set(x.slug, { state, until });
-    button.disabled = false;
-    label.removeAttribute("aria-busy");
-    update();
-    schedule(until);
-  };
-}
 function apiStatus(id, fallback = shopText("out")) {
   if (!discordFeed)
     return availableOffers.has(id)
@@ -188,6 +127,8 @@ let searches = [],
   checkoutKey = "",
   couponResult = null;
 function clearShopping() {
+  acceptedDecorPrices.clear();
+  decorChecks.clear();
   searches = [];
   drafts = [];
   if ($("#boostInvite")) {

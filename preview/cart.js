@@ -196,6 +196,7 @@ function showSelection(items) {
     };
   const subtotal = chosen.reduce((sum, x) => sum + (linePrice(x) ?? 0), 0);
   $(".bagSummary").innerHTML = orderSummary(chosen, subtotal);
+  bindDecorBatch(chosen, false);
   const jump = $("#jumpTotal");
   if (jump) {
     const jumpAmount = chosen.some((x) => linePrice(x) === null)
@@ -259,7 +260,7 @@ function cartLine(item, index) {
  <small>${esc(item.collectionName)} · ${kindLabel(item.decorType)}</small><a href="#${id}">${name}</a>
  <div class="lineInfo">${icon("gift")}${variantLabel(item)} <span>× 1</span></div>
  <div class="cartActions"><button class="cartText" data-later="${id}" title="${cartT("later")}" aria-label="${cartT("later")} · ${name}">${icon("heart")}<span>${cartT("later")}</span></button><button class="cartText" data-remove="${id}" title="${t(19)}" aria-label="${t(19)} · ${name}">${icon("bin")}<span>${t(19)}</span></button></div>
- </div><div class="rowCost"><strong>${money(price(item))}</strong>${cur === "USD" ? "" : "<small>" + money(price(item), "USD") + "</small>"}<span class="availability">${apiStatus(id, t(12))}</span></div></div>`;
+ </div><div class="rowCost"><strong>${money(price(item))}</strong>${cur === "USD" ? "" : "<small>" + money(price(item), "USD") + "</small>"}${decorTag(item)}</div></div>`;
 }
 function orderSummary(items, cents) {
   const quoted = items.filter((x) => linePrice(x) === null).length;
@@ -277,8 +278,9 @@ function orderSummary(items, cents) {
  ${difference ? `<div class="pricePair" id="adjustment">${cartT("rounded")}<b>${difference > 0 ? "+" : ""}${formatMinor(difference, cur)}</b></div>` : ""}
  ${cur === "USD" ? "" : `<small>${cartT("shown")} · ${new Date(fx.time_last_update_unix * 1000).toISOString().slice(0, 10)} UTC</small>`}
  ${quoted ? `<p class="quoteNote">* ${quoteLabel()} · ${quoted}</p>` : ""}
+ ${decorPanel(items)}
  ${items.length ? `<a class="violet reviewLink" href="#checkout">${reviewTitle()} ${icon("arrow")}</a>` : ""}
- <p id="stockMessage">${icon("info")}${items.length && localLab ? demoBadge() : cartT(items.length ? "closed" : "choose")}</p>
+ <p id="stockMessage">${icon("info")}${items.length && (localLab || discordFeed?.server) ? demoBadge() : cartT(items.length ? "closed" : "choose")}</p>
  <button type="button" class="cartButton" id="checkout" disabled aria-describedby="stockMessage">${icon("lock")}${t(15)}</button>
  </div></aside>`;
 }

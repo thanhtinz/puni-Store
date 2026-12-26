@@ -8,6 +8,16 @@ Chạy **Mo-Puni-API.cmd** trên Windows với Node.js 24 và mở địa chỉ 
 
 Các trang HTML mở trực tiếp vẫn hỗ trợ tìm kiếm bằng mã và link. Để kiểm tra tình trạng bán mới nhất cần chạy máy chủ cục bộ. Bản thử không xử lý thanh toán.
 
+### Giỏ hàng và kiểm tra đơn
+
+Trong chế độ **Mo-Puni-API.cmd**, thêm mẫu vào giỏ và chọn **Kiểm tra hàng**. Chỉ các mẫu Decor đang được chọn được kiểm tra. Có thể bỏ chọn các mẫu chưa mở bán bằng một lần bấm mà vẫn giữ chúng trong giỏ. Các dịch vụ khác, mẫu đổi giá và mẫu chưa kiểm tra được vẫn giữ nguyên lựa chọn.
+
+Khi giá công khai của Puni thay đổi, giá cũ vẫn được dùng để tính tổng cho đến khi khách bấm **Dùng giá…** ở đúng sản phẩm. Hệ thống tính lại tổng theo đơn vị tiền đang xem và xác minh lại tình trạng bán. Giá đã chấp nhận chỉ nằm trong bộ nhớ của trang đang mở. Tải lại trang sẽ dùng giá trong danh mục và cần kiểm tra lại.
+
+**Kiểm tra đơn** tự tra các mẫu chưa kiểm tra, kết quả hết hạn hoặc lần tra trước thất bại. Một kết quả có hiệu lực tối đa 30 giây. Khách có thể thử lại khi dữ liệu bị gián đoạn. Bản thử vẫn khóa thanh toán, không giữ hàng hay gửi yêu cầu đặt mua.
+
+Chạy `node decor-cart-test.cjs Puni.html` để thử đổi giá, đổi USD sang VND, bỏ chọn, lỗi dịch vụ và màn hình nhỏ với dữ liệu mô phỏng. Thêm `--public` để kiểm tra giỏ bằng hai trang sản phẩm công khai của Puni. Bài thử công khai không sử dụng tài khoản đại lý và dựa trên tình trạng chưa mở bán của Bloodweb và The Entity lúc kiểm tra.
+
 ### Đường dẫn dành cho giao diện
 
 | Yêu cầu | Kết quả |
@@ -15,6 +25,8 @@ Các trang HTML mở trực tiếp vẫn hỗ trợ tìm kiếm bằng mã và l
 | `GET /api/decor/products?q=Bloodweb&type=avatar_decoration&limit=24&offset=0` | Mẫu Puni theo tên hoặc mã. Hỗ trợ `collection` theo slug, `limit` từ 1 đến 100. Nếu tìm bằng link, mã hóa toàn bộ giá trị `q`. |
 | `GET /api/decor/products/1556807371660206281` | Tên, loại, bộ sưu tập, ảnh Puni và giá bán theo cent USD. |
 | `GET /api/decor/products/1556807371660206281/availability` | Trạng thái bán và thời điểm hết hiệu lực tính bằng mili giây Unix. Sau khi hết hạn cần kiểm tra lại. |
+
+Đường dẫn kiểm tra tình trạng bán nhận tùy chọn `?priceUsdCents=185` để so sánh giá khách đang thấy. Máy chủ chỉ dùng giá đối chiếu công khai của Puni để đánh giá khả năng bán. Khi hai giá khác nhau, kết quả `changed` kèm `priceUsdCents` là giá bán cập nhật. Sau khi khách xác nhận giá mới, giao diện kiểm tra lại bằng số tiền đó. Không dùng số tiền trình duyệt gửi để xác định giá bán hoặc tính tiền.
 
 Giá hiển thị lấy từ danh mục Puni. Khi kiểm tra, máy chủ xác minh SKU, loại, mã biến thể và giá với trang Puni đang chạy. `paused` là chưa mở bán, `changed` là giá đã đổi và `available` là mẫu đã qua kiểm tra. Nếu không đủ dữ liệu, yêu cầu trả lỗi chung, giao diện hiện chưa thể kiểm tra. Không coi kết quả này là giữ hàng. Ảnh, mô tả, giá bán và chương trình giảm giá không bị thay bằng dữ liệu của đại lý.
 

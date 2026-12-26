@@ -46,7 +46,7 @@ function showReview(main) {
   }
   const discount = couponResult?.discount || 0;
   main.innerHTML = `<section class="journey"><a class="shopAll" href="#cart">${icon("back")}${t(14)}</a><h1>${reviewTitle()}</h1><div class="journeyGrid">
- <div><section class="paper"><h2>${shopText("products")} · ${items.length}</h2>${items.map((x) => lineLink(x.slug) + boostTarget(x.slug)).join("") || cartT("choose")}</section>
+ <div><section class="paper"><h2>${shopText("products")} · ${items.length}</h2>${items.map((x) => lineLink(x.slug) + boostTarget(x.slug) + (!x.service && discordFeed?.server ? `<div class="reviewDecor">${decorTag(x)}</div>` : "")).join("") || cartT("choose")}</section>
  <section class="paper"><h2>${tr("Nhận hàng", "Delivery", "Получение")}</h2><p>${tr("Tài khoản Discord đang dùng", "Current Discord account", "Текущий аккаунт Discord")} · ${discordAvatar ? accountTitle() : tr("Chưa xác minh", "Unverified", "Не подтверждён")}</p>
  ${[...new Set(items.map((x) => (x.service ? shopText(x.service.delivery) : copy("gift"))))].map((x) => `<p>${esc(x)}</p>`).join("")}
  <small>${tr("Chỉ kiểm tra lựa chọn. Không gửi thông tin đăng nhập hoặc mã sản phẩm.", "Review only. Do not enter credentials or product keys.", "Только проверка. Не вводите пароли и ключи.")}</small></section></div>
@@ -54,11 +54,13 @@ function showReview(main) {
  <div class="pricePair">${cartT("original")}<b>${!cents && quotes ? "—" : money(cents, "USD")}</b></div>
  ${discount ? `<div class="pricePair">${esc(activeCoupon)} <b>− ${money(discount, "USD")}</b></div>` : ""}
  ${quotes ? `<p class="quoteNote">${quoteLabel()} · ${quotes}</p>` : ""}
+ ${decorPanel(items)}
  <form id="coupon"><label for="promo">${tr("Mã giảm giá", "Discount code", "Промокод")}</label><div><input id="promo" autocomplete="off" maxlength="20" value="${esc(activeCoupon)}"><button class="soft">${tr("Áp dụng", "Apply", "Применить")}</button></div></form>
  <p id="reviewStatus" role="status">${localLab ? demoBadge() : tr("Mã cần được cửa hàng xác nhận. Bản nháp chỉ lưu trong phiên này.", "Codes need store verification. Drafts last for this session.", "Магазин проверит код. Черновики хранятся до конца сеанса.")}</p>
  <button class="violet" id="savePlan" ${keys.length ? "" : "disabled"}>${saveDraft()}</button>
  ${localLab ? `<button class="soft" id="reserveTest" ${needsReview || quotes || !items.length ? "disabled" : ""}>${tr("Giữ hàng thử", "Test reservation", "Тестовый резерв")}</button>` : ""}
  <button id="checkout" disabled class="soft">${icon("lock")}${t(15)}</button></section></div></section>`;
+  bindDecorBatch(items, true);
   const msg = $("#reviewStatus"),
     promo = $("#promo");
   const submit = $("#reserveTest");

@@ -1485,6 +1485,7 @@
     /*DECOR_QUERY*/
     const products = CATALOG_DATA;
     const discordFeed = /*DISCORD_FEED*/ null;
+    const acceptedDecorPrices = new Map();
     const availableOffers = new Set(/*LAB_AVAILABLE*/ []);
     const fixturePrices = new Map(/*LAB_OVERRIDES*/ []);
     for (const row of products)
@@ -1743,7 +1744,7 @@
       fav = false;
     const t = (i) => words[i][lang],
       v = (x) => x.variants[0],
-      price = (x) => v(x).sellPriceUsdCents;
+      price = (x) => acceptedDecorPrices.get(x.slug) ?? v(x).sellPriceUsdCents;
     function valid(r) {
       let age = Date.now() - r?.time_last_update_unix * 1000;
       return (
@@ -2162,7 +2163,7 @@
      <div class="detailTools"><span class="studioLabel">${icon("sparkle")}${kindLabel(x.decorType)}</span>
      <button id="love" aria-label="${t(11)}" title="${t(11)}" aria-pressed="${saved.has(id)}">${icon("heart")}</button></div>
      <h1>${esc(x.name)}</h1>
-     <div class="priceLine"><h2>${money(price(x))}</h2>${cur !== "USD" ? `<small>${money(price(x), "USD")}</small>` : ""}<span class="availability" data-state="${decorState(id)}" aria-live="polite">${apiStatus(id, t(12))}</span>${discordFeed?.server ? `<button type="button" id="checkDecor">${tr("Kiểm tra hàng", "Check availability", "Проверить наличие")}</button>` : ""}</div>
+     <div class="priceLine"><h2>${money(price(x))}</h2>${cur !== "USD" ? `<small>${money(price(x), "USD")}</small>` : ""}${decorTag(x)}${discordFeed?.server ? `<button type="button" id="checkDecor">${tr("Kiểm tra hàng", "Check availability", "Проверить наличие")}</button>` : ""}</div>
      <div class="package"><span class="iconTile">${giftArt}</span><div><small>${copy("type")}</small><strong>${variantLabel(x)}</strong></div><span class="qty">× 1</span></div>
      <div class="detailActions"><button id="add">${icon("cart")}${cart.has(id) ? copy("added") : t(13)}</button>${isAvatar(x) ? `<button id="match">${icon("compare")}${copy("shortCompare")}</button>` : ""}</div>
      <a class="shopLink" href="https://punistore.com/product/${id}">${t(20)}${icon("external")}</a>

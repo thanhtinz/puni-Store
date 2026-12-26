@@ -194,6 +194,51 @@ async function run() {
     assert.equal((await test.get(path + bad)).code, 400);
   assert.equal((await test.get(path + "/123/availability")).code, 404);
   assert.equal(test.calls.length, 0);
+  const updated = setup({ variant: { sellPriceUsdCents: 220 } });
+  const checkUrl = path + "/" + sku + "/availability?priceUsdCents=";
+  for (const input of [
+    "",
+    "1.85",
+    "-1",
+    "0001",
+    "0",
+    "100000001",
+    "185&priceUsdCents=220",
+    "185&key=value",
+  ]) {
+    assert.equal((await updated.get(checkUrl + input)).code, 400);
+  }
+  assert.equal(updated.calls.length, 0);
+  const changed = (await updated.get(checkUrl + "185")).data;
+  assert.deepEqual(changed, {
+    sku,
+    state: "changed",
+    priceUsdCents: 220,
+    until: changed.until,
+  });
+  assert.equal(updated.stats().detail, 0);
+  assert.equal((await updated.get(checkUrl + "1")).data.priceUsdCents, 220);
+  const accepted = await Promise.all([
+    updated.get(checkUrl + "220"),
+    updated.get(checkUrl + "220"),
+  ]);
+  assert(
+    accepted.every(
+      (x) =>
+        x.data.state === "available" && !noPrivate.test(JSON.stringify(x.data)),
+    ),
+  );
+  assert.equal(updated.stats().count, 1);
+  assert.equal(updated.stats().detail, 1);
+  assert.equal((await updated.get(checkUrl + "185")).data.state, "changed");
+  assert.equal(
+    (await setup({ variant: { sellPriceUsdCents: 110 } }).get(checkUrl + "110"))
+      .data.state,
+    "paused",
+  );
+  console.log(
+    "PASS customer price confirmation, rejecting fake prices and cache isolation",
+  );
   const pair = await Promise.all([test.api.sync(), test.api.sync()]);
   assert.deepEqual(pair, [
     { matched: 1, total: 501 },

@@ -1,3 +1,112 @@
+/* Availability and retail price confirmations */
+.decorBatch {
+  display: grid;
+  gap: 9px;
+  margin: 16px 0 4px;
+  padding: 14px;
+  border-radius: 15px;
+  background: #f6f3ff;
+  border: 1px solid #eae3fc;
+  min-width: 0;
+}
+.decorBatch > div,
+.reviewDecor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+}
+.decorBatch > div {
+  font-size: 13px;
+  justify-content: space-between;
+  color: #594876;
+}
+.decorBatch strong {
+  color: #3e275d;
+  font-size: 14px;
+}
+.decorBatch button,
+.acceptRetail {
+  font-size: 13px;
+  font-weight: 680;
+  color: #5426a9;
+  line-height: 1.35;
+  cursor: pointer;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.decorBatch .checkBasket,
+.acceptRetail {
+  padding: 9px 12px;
+  min-height: 39px;
+  background: white;
+  border: 1px solid #daccf5;
+  border-radius: 11px;
+}
+.decorBatch button:hover,
+.acceptRetail:hover {
+  background: #efe7ff;
+}
+.decorBatch .checkBasket:disabled {
+  opacity: 0.62;
+  cursor: progress;
+}
+.decorBatch .omitDecor {
+  padding: 7px 0;
+  background: transparent;
+  border: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.acceptRetail {
+  max-width: 100%;
+  background: #f3ebff;
+}
+.acceptRetail[hidden],
+.omitDecor[hidden] {
+  display: none;
+}
+.cartRow .acceptRetail {
+  max-width: 165px;
+}
+.reviewDecor {
+  margin: -6px 0 15px 76px;
+}
+.availability[data-check-id][data-state="available"] {
+  background: #def8eb;
+  color: #12643d;
+}
+.availability[data-check-id][data-state="available"]:before {
+  background: #19a764;
+}
+.availability[data-check-id]:is(
+    [data-state="unknown"],
+    [data-state="pending"]
+  ) {
+  color: #5e576c;
+  background: #f4f1f8;
+}
+.availability[data-check-id]:is(
+    [data-state="unknown"],
+    [data-state="pending"]
+  ):before {
+  background: #8c7f9c;
+}
+.rowCost .availability[data-check-id] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+@media (max-width: 700px) {
+  .reviewDecor {
+    margin-left: 66px;
+  }
+  .cartRow .acceptRetail {
+    font-size: 12px;
+    max-width: 100%;
+    padding: 7px;
+  }
+}
 /* Shopping cart */
 body:has(.cartHead) {
   background: #faf9fc;
