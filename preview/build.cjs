@@ -39,6 +39,9 @@ for (const x of data) {
 const mascot =
   "data:image/svg+xml;base64," +
   fs.readFileSync("puni-cat.svg").toString("base64");
+const sky =
+  "data:image/webp;base64," +
+  fs.readFileSync("puni-sky.webp").toString("base64");
 const output = process.argv[2] || "Puni.html";
 for (const [src, dest] of [
   ["index.html", output],
@@ -57,6 +60,7 @@ for (const [src, dest] of [
     .replace("/*STORE_STYLES*/", () =>
       fs.readFileSync("storefront.css", "utf8"),
     )
+    .replace("PUNI_SKY", sky)
     .replace("SERVICE_DATA", () =>
       JSON.stringify(services).replaceAll("<", "\\u003c"),
     )

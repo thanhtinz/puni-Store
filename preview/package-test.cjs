@@ -114,6 +114,15 @@ const root = path.dirname(process.argv[2]),
           .split(" cho ")[0],
         price,
       );
+      const selectedAmount = p.locator(
+        ".packageChoices input:checked + span small",
+      );
+      if (price === "Liên hệ") assert.equal(await selectedAmount.count(), 0);
+      else
+        assert.equal(
+          (await selectedAmount.innerText()).replace(/\s+/g, " "),
+          price,
+        );
       assert.equal(await p.innerText(".servicePriceLine .supply"), "Hết hàng");
       assert.equal(await p.locator(".servicePage #add, #checkout").count(), 0);
     };

@@ -155,7 +155,23 @@ for (const patch of [
     await photo("home", 1366);
     await photo("home", 320);
     await photo("home");
-    assert.equal(await p.locator(".storeHero .serviceBrand.loaded").count(), 2);
+    assert.equal(
+      await p.locator("main .shopLinks .serviceBrand.loaded").count(),
+      2,
+    );
+    const skySize = await p.evaluate(async () => {
+      const img = new Image();
+      img.src = getComputedStyle(
+        document.querySelector(".storeHero"),
+      ).backgroundImage.match(/url\("([^"]+)"\)/)[1];
+      await img.decode();
+      return [img.naturalWidth, img.naturalHeight];
+    });
+    assert.deepEqual(skySize, [2062, 763]);
+    await p.fill("#storeSearch", "nitro");
+    assert.equal(await p.isVisible(".storeHero"), false);
+    await p.tap(".storeDiscovery .clearStore");
+    assert(await p.isVisible(".storeHero"));
     assert.equal(
       await p.locator("main .dealLinks a").first().getAttribute("href"),
       "https://punistore.com/flash-sale",
@@ -174,6 +190,13 @@ for (const patch of [
       await p.fill("#storeSearch", term);
       assert.equal(await p.locator(".storeCard").count(), expected, term);
     };
+    const marks = await p
+      .locator(".serviceArt .serviceBrand")
+      .evaluateAll((els) => els.map((el) => el.src).sort());
+    assert.deepEqual(marks, [
+      "https://punistore.com/brand/discord-boost-gem.png",
+      "https://punistore.com/brand/discord-nitro-badge.png",
+    ]);
     await search("nitro 12 thang", 1);
     await search("nitro", 1);
     await p.tap(".storeSave");

@@ -25,12 +25,12 @@ const storeText = {
   contact: ["Liên hệ", "Contact us", "Уточнить цену"],
   out: ["Hết hàng", "Out of stock", "Нет в наличии"],
   go: ["Xem sản phẩm", "View products", "К товарам"],
-  intro: ["Nâng cấp", "Level up", "Всё для"],
-  end: ["Discord của bạn", "your Discord", "Discord"],
+  intro: ["Discord theo", "Your Discord,", "Discord"],
+  end: ["cách của bạn", "your style", "в твоём стиле"],
   summary: [
-    "Nitro cho tài khoản, Boost cho máy chủ và những mẫu trang trí mang dấu ấn riêng.",
-    "Nitro for your account, Boosts for your server and decor for your profile.",
-    "Nitro для аккаунта, бусты для сервера и декор для вашего профиля.",
+    "Khám phá Nitro, Boost và những bộ sưu tập dành cho hồ sơ của bạn.",
+    "Explore Nitro, server boosts and collections for your profile.",
+    "Откройте для себя Nitro, бусты и коллекции для профиля.",
   ],
   packages: ["Gói dịch vụ", "Packages", "Пакеты"],
   duration: ["Thời hạn", "Duration", "Срок"],
@@ -174,11 +174,9 @@ function shopSymbol(section, slug = "") {
 }
 function storeHero() {
   return `<section class="hero storeHero">
- <div class="heroWords"><small>${icon("sparkle")} PUNI STORE</small>
- <h1>${shopText("intro")}<br><em>${shopText("end")}</em></h1>
+ <div class="heroWords"><h1>${shopText("intro")}<br><em>${shopText("end")}</em></h1>
  <p>${shopText("summary")}</p>
- <div class="heroActions"><a class="btn" href="#products">${shopText("go")} ${icon("arrow")}</a></div></div>
- <div class="heroScene" aria-hidden="true">${orbit}<div class="shopOrbit"><i class="mascot heroPortrait"></i>${shopSymbol("nitro")}${shopSymbol("boost")}<i class="shopStar">✦</i><i class="shopStar">✦</i></div></div></section>`;
+ <div class="heroActions"><a class="btn" href="#products">${shopText("go")} ${icon("arrow")}</a></div></div></section>`;
 }
 function departmentLinks(active = "") {
   return `<nav class="shopLinks" aria-label="${shopText("categories")}">${storeSections.map((key) => `<a href="#${key}" data-section="${key}" aria-label="${shopText(key)}" ${active === key ? 'aria-current="page"' : ""}>${shopSymbol(key)}<span>${key === "boost" && lang !== 2 ? '<span class="serverPrefix">Server</span> Boost' : shopText(key)}</span></a>`).join("")}</nav>`;
@@ -218,7 +216,9 @@ function storeCard(x, terms = []) {
         ? `${x.quantity.min} Boost · `
         : "") + packageLabels(x)[x.variants.indexOf(pack)]
     : service
-      ? serviceText[x.slug][lang]
+      ? x.variants.length > 1
+        ? packageLabels(x).join("  ·  ")
+        : serviceText[x.slug][lang]
       : kindLabel(x.decorType);
   const amount = pack?.minTotalCents
     ? money(pack.minTotalCents)
@@ -228,8 +228,8 @@ function storeCard(x, terms = []) {
   return `<article class="storeCard"><a href="#${x.slug}${pack ? "?variant=" + pack.id : ""}">
  ${service ? serviceArt(x) : browseMedia(x)}
  <div class="storeCopy"><strong>${esc(x.name)}</strong><small>${esc(caption)}</small>
- <b>${amount}</b>
- <span class="supply">${service ? shopText("out") : t(12)}</span>${icon("next")}</div></a>${storeSave(x)}</article>`;
+ <div class="storeMeta"><b>${amount}</b>
+ <span class="supply">${service ? shopText("out") : t(12)}</span></div></div></a>${storeSave(x)}</article>`;
 }
 function storeRows(rows, terms = []) {
   return `<div class="storeRows">${rows.map((x) => storeCard(x, terms)).join("")}</div>`;
@@ -401,6 +401,7 @@ function storeResults(route) {
   const home = !route,
     box = $("#storeResults");
   const words = fold(storeQuery.trim()).split(/\s+/).filter(Boolean);
+  if (home) $(".storeHero").hidden = words.length > 0;
   const matches = (s) => words.every((w) => s.includes(w));
   const serviceList = services.filter((x) => matches(storeIndex.get(x.slug)));
   if (words.length || route === "products") {
@@ -430,12 +431,12 @@ function storeResults(route) {
       const x = entries[0];
       const card = box.querySelector(".storeCard");
       card.classList.add("singleService");
-      card.querySelector(".storeCopy small").after(
-        Object.assign(document.createElement("span"), {
-          className: "packageList",
-          textContent: packageLabels(x).join("  /  "),
-        }),
-      );
+      card.querySelector(".storeCopy small").textContent =
+        serviceText[x.slug][lang];
+      const durations = document.createElement("span");
+      durations.className = "packageList";
+      durations.textContent = packageLabels(x).join("  ·  ");
+      card.querySelector(".storeCopy small").after(durations);
     }
   }
 }
@@ -443,9 +444,10 @@ function showShop(main, route) {
   const title =
     route === "products" ? shopText("all") : shopText(route || "products");
   const search = shopText("search");
-  main.innerHTML = `<div class="storeFront">${route ? `<div class="storeHead"><h1>${title}</h1><a class="shopAll" href="${route === "products" ? "#" : "#products"}">${route === "products" ? browse("home") : shopText("all")} ${icon("arrow")}</a></div>` : storeHero()}
+  main.innerHTML = `<div class="storeFront">${route ? `<div class="storeHead"><h1>${title}</h1><a class="shopAll" href="${route === "products" ? "#" : "#products"}">${route === "products" ? browse("home") : shopText("all")} ${icon("arrow")}</a></div>` : ""}
  <div class="storeDiscovery"><div class="searchBox">${icon("search")}<input id="storeSearch" type="search" aria-label="${search}" placeholder="${shopText("short")}" value="${esc(storeQuery)}">
  <button class="clearStore" aria-label="${browse("clean")}">${icon("close")}</button></div>${dealLinks()}</div>
+ ${route ? "" : storeHero()}
  ${departmentLinks(route)}
  <section id="storeResults" aria-label="${shopText("products")}"></section></div>`;
   const input = $("#storeSearch");
@@ -507,7 +509,7 @@ function showService(main, x) {
     ? x.variants
         .map(
           (v, i) =>
-            `<li><label><input type="radio" name="servicePackage" value="${v.id}" ${v === selected ? "checked" : ""}><span>${esc(labels[i])}</span></label></li>`,
+            `<li><label><input type="radio" name="servicePackage" value="${v.id}" ${v === selected ? "checked" : ""}><span>${esc(labels[i])}${v.minTotalCents !== null ? `<small>${money(v.minTotalCents)}</small>` : ""}</span></label></li>`,
         )
         .join("")
     : "";

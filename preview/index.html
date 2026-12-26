@@ -1897,6 +1897,8 @@
     };
     const copy = (k) => studioCopy[k][lang];
     const shapes = {
+      globe:
+        "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 12h20M12 2q-8 10 0 20 8-10 0-20Z",
       search: "M19 10.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0Zm-2.5 6L22 22",
       person: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0",
       tiles: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
@@ -2144,6 +2146,7 @@
     }
 
     let lastCartCount;
+    const brandLogo = `<svg class="catMark" viewBox="0 0 40 40" aria-hidden="true"><path fill="#7041f6" d="M3.8 20C1.6 11 2.5 3 4.7 3c2.3 0 8.3 4 10 5.7a19 19 0 0 1 10.6 0C27 7 33 3 35.3 3c2.2 0 3.1 8 1 17C41 31 32 37 20 37S-1 31 3.8 20Z"/><path stroke="white" stroke-linecap="round" stroke-width="3.3" d="M12 21v3m16-3v3"/><path stroke="white" stroke-linecap="round" stroke-width="2.3" d="M17 25q3 4 6 0" fill="none"/><path fill="#ffca65" d="m31 0 1.8 5.1L38 7l-5.2 1.9L31 14l-1.8-5.1L24 7l5.2-1.9Z"/></svg><span>puni<b>store</b></span>`;
     function render() {
       if (lastCartCount !== undefined && lastCartCount !== cart.size)
         $("#cartStatus").textContent = t(14) + " (" + cart.size + ")";
@@ -2155,7 +2158,7 @@
         x = products.find((y) => y.slug === id),
         main = $("main");
       $("header").innerHTML =
-        `<button id="burger" aria-label="Menu" aria-haspopup="dialog" aria-controls="drawer"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button><a class="logo" data-browse="home" href="#">puni<b>✦</b>store</a>${browseNav(id)}<details><summary>${langs[lang].toUpperCase()} · ${cur}</summary><div class="panel"><label>${t(1)}<select id="lang">${options(["Tiếng Việt", "English", "Русский"], lang)}</select></label><label>${t(2)}<select id="cur">${options(valid(fx) ? cs : ["USD"], cs.indexOf(cur))}</select></label><small>${t(17)}</small></div></details><a class="dark btn headerCart" href="#cart" title="${t(14)}" aria-label="${t(14)} (${cart.size})"${id === "cart" || id === "review" ? ' aria-current="page"' : ""}>${icon("cart")}<span class="cartCount" aria-hidden="true">${cart.size}</span></a>`;
+        `<button id="burger" aria-label="Menu" aria-haspopup="dialog" aria-controls="drawer"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button><a class="logo" data-browse="home" href="#" aria-label="Puni Store">${brandLogo}</a>${browseNav(id)}<details><summary>${icon("globe")}${langs[lang].toUpperCase()} · ${cur}</summary><div class="panel"><label>${t(1)}<select id="lang">${options(["Tiếng Việt", "English", "Русский"], lang)}</select></label><label>${t(2)}<select id="cur">${options(valid(fx) ? cs : ["USD"], cs.indexOf(cur))}</select></label><small>${t(17)}</small></div></details><a class="dark btn headerCart" href="#cart" title="${t(14)}" aria-label="${t(14)} (${cart.size})"${id === "cart" || id === "review" ? ' aria-current="page"' : ""}>${icon("cart")}<span class="cartCount" aria-hidden="true">${cart.size}</span></a>`;
       $("#burger").onclick = () => {
         const d = $("#drawer");
         const labels = [
@@ -2169,7 +2172,9 @@
           t(37),
         ];
         d.innerHTML =
-          '<div class="row"><strong class="logo">puni<b>✦</b>store</strong><button id="closeNav" autofocus aria-label="' +
+          '<div class="row"><strong class="logo">' +
+          brandLogo +
+          '</strong><button id="closeNav" autofocus aria-label="' +
           ["Đóng", "Close", "Закрыть"][lang] +
           '">×</button></div><nav>' +
           labels

@@ -45,6 +45,8 @@ Dùng `node import-media.cjs <thư-mục-bản-chụp>` để đối chiếu cá
 
 Chạy `node build.cjs` để tạo bản xem trước. Mở Puni.html để bắt đầu từ trang chủ, Puni-products.html để vào Tất cả sản phẩm hoặc Puni-catalog.html để vào danh sách decor. Dùng cùng một tệp để giữ giỏ và danh sách đã lưu trong phiên thử.
 
+Trang chủ dùng banner minh họa riêng trong `puni-sky.webp`. Tệp được nhúng khi dựng HTML. Nhập từ khóa sẽ ẩn banner, xóa từ khóa sẽ hiển thị lại. Banner chỉ dùng cho trang chủ. Ảnh thẻ và chi tiết sản phẩm giữ nguyên nguồn của từng loại hàng. Với gói có giá, ô chọn kỳ hạn hiển thị tổng của số lượng tối thiểu theo đơn vị tiền đã chọn.
+
 Trang chủ và menu có Server Boost, Nitro, Decor, Thành viên và Tương tác. Thông tin nhận hàng chỉ hiển thị trong chi tiết dịch vụ. Flash Sale và Mã giảm giá mở trang Puni thật. Tìm kiếm toàn cửa hàng theo tên, nhóm, gói hoặc bộ sưu tập, có thể nhập tiếng Việt không dấu. Yêu thích và Đã xem gần đây dùng chung cho cả dịch vụ và decor. Giỏ thử chỉ nhận decor. Không đưa dịch vụ hết hàng vào giỏ.
 
 Mục Tất cả sản phẩm hiển thị 1.741 mặt hàng, mỗi lần tải 24 thẻ. Có thể sắp theo tên hoặc giá. Khi sắp theo giá, sản phẩm ghi Liên hệ luôn ở cuối. Tìm “nitro 12 thang” hoặc “boost 3 thang” để mở đúng thời hạn. Khi mở thẻ từ danh sách, nút Quay lại và nút lùi trên trình duyệt khôi phục từ khóa, cách sắp xếp, số thẻ đã tải và vị trí thẻ. Tối đa 20 lần mở được ghi nhớ trong bộ nhớ của trang. Tải lại trang sẽ xóa các từ khóa này.
