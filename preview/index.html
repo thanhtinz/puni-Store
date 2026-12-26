@@ -1705,8 +1705,9 @@
       picks = null;
       filterMatch = "";
       resetBrowse();
-      storeQuery = "";
-      visibleResults = 24;
+      resetStore();
+      returnViews.clear();
+      pendingDetailId = 0;
     }
     function persist() {
       try {
@@ -2150,7 +2151,7 @@
       if (!valid(fx)) cur = "USD";
       document.documentElement.lang = langs[lang];
       let cs = ["USD", "EUR", "RUB", "VND"],
-        id = location.hash.slice(1),
+        id = serviceRoute(location.hash),
         x = products.find((y) => y.slug === id),
         main = $("main");
       $("header").innerHTML =
@@ -2210,8 +2211,7 @@
             return;
           }
           resetBrowse();
-          storeQuery = "";
-          visibleResults = 24;
+          resetStore();
           history.pushState(
             null,
             "",
@@ -2287,6 +2287,7 @@
           id === "products" || storeSections.includes(id) ? id : "",
         );
       }
+      if (x || serviceBySlug.has(id)) bindListingReturn(main);
       document.title = id
         ? (x?.name || $("main h1,main h2")?.textContent || "Discord") +
           " · Puni Store"
@@ -2294,6 +2295,17 @@
       persist();
     }
     document.onclick = (e) => {
+      if (!(e.target instanceof Element)) return;
+      const itemLink = e.target.closest("#storeResults .storeCard > a");
+      if (
+        itemLink instanceof HTMLAnchorElement &&
+        !e.defaultPrevented &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.shiftKey
+      )
+        rememberListing(itemLink);
       if (!(e.target instanceof HTMLElement)) return;
       const activeLink = e.target.closest(".shopLinks a, .wideNav a, .shopAll");
       if (
@@ -2304,8 +2316,7 @@
         !e.metaKey
       ) {
         e.preventDefault();
-        storeQuery = "";
-        visibleResults = 24;
+        resetStore();
         render();
         scrollTo(0, 0);
         return;
@@ -2442,14 +2453,15 @@
       },
       true,
     );
-    window.onhashchange = (event) => {
-      const target = location.hash.slice(1),
-        previous = new URL(event.oldURL).hash.slice(1);
-      if (!target || target === "products" || storeSections.includes(target)) {
-        if (!lookupItem(previous)) {
-          storeQuery = "";
-          visibleResults = 24;
-        }
+    window.onhashchange = () => {
+      noteDetailOrigin();
+      const target = serviceRoute(location.hash);
+      const previousList = resumeListing();
+      if (
+        !previousList &&
+        (!target || target === "products" || storeSections.includes(target))
+      ) {
+        resetStore();
         if (target === "decor") resetBrowse();
       }
       if ($("#zoomView").open) $("#zoomView").close();
@@ -2457,6 +2469,7 @@
       if ($("#filterSheet").open) $("#filterSheet").close();
       ticket++;
       render();
+      if (previousList && returnToItem(previousList)) return;
       $("main").focus();
       scrollTo(0, 0);
     };

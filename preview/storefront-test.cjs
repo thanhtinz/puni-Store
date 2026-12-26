@@ -163,6 +163,11 @@ for (const patch of [
     await p.tap(".storeHero .btn");
     await p.waitForSelector(".storeHead");
     assert.equal(await p.locator(".serviceArt").count(), 12);
+    assert.equal(await p.locator(".storeCard").count(), 24);
+    assert.equal(
+      (await p.innerText(".storeBar h2")).replace(/\D/g, ""),
+      "1741",
+    );
     await photo("products", 1366);
     await photo("products");
     const search = async (term, expected) => {
@@ -231,8 +236,15 @@ for (const patch of [
         );
         assert.equal(
           await p.locator(".servicePage li").count(),
-          row.variants.length,
+          row.variants.length > 1 ? row.variants.length : 0,
         );
+        if (row.quantity) {
+          const bounds = await p.innerText(".serviceRange strong");
+          assert.equal(
+            bounds.replace(/\D/g, ""),
+            String(row.quantity.min) + row.quantity.max,
+          );
+        }
         assert.equal(
           await p.getAttribute(".serviceLink", "href"),
           "https://punistore.com/product/" +

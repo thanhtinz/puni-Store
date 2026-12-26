@@ -165,8 +165,7 @@ const resetBrowse = () => {
 };
 function goBrowse(home = false, favorites = false, group = "") {
   resetBrowse();
-  storeQuery = "";
-  visibleResults = 24;
+  resetStore();
   fav = favorites;
   col = group;
   history.pushState(null, "", home ? "#" : "#catalog");

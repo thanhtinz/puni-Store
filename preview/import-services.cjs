@@ -25,10 +25,19 @@ function validateServices(rows) {
           v.id > 0 &&
           !ids.has(v.id) &&
           v.sellable === false &&
+          (row.from === null
+            ? v.minTotalCents === null
+            : Number.isSafeInteger(v.minTotalCents) &&
+              v.minTotalCents >= row.from) &&
           typeof v.name === "string",
       );
       ids.add(v.id);
     }
+    if (row.from !== null)
+      assert.equal(
+        Math.min(...row.variants.map((v) => v.minTotalCents)),
+        row.from,
+      );
     if (row.quantity) {
       const { min, max, step } = row.quantity;
       assert(
@@ -97,6 +106,35 @@ if (require.main === module) {
         ? { min: +qty[1], max: +qty[2], step: +qty[3] }
         : null;
       assert(quantity || section === "nitro");
+      // Contact-only services can have a $0.00 placeholder in the order form.
+      // Only use a total when the listing actually has a price and the
+      // selected package and default quantity match the public detail page.
+      for (const v of variants) {
+        const page = variants.length === 1 ? detail : read("variant-" + v.id);
+        assert(page.includes(">" + name + "<"), slug);
+        const selected = page.match(
+          /<button id="variant-(\d+)"([^>]+)aria-checked="true"([^>]*)><span class="variant-name">([^<]+)<\/span><span class="variant-price">([^<]+)<\/span>/,
+        );
+        assert(
+          selected &&
+            +selected[1] === v.id &&
+            selected[4] === v.name &&
+            selected[5] === "Out of stock" &&
+            (selected[2] + selected[3]).includes("disabled="),
+          slug + " variant " + v.id,
+        );
+        v.minTotalCents = null;
+        if (from === null) continue;
+        const input = page.match(
+          /<input id="quantity"[^>]*value="(\d+)"[^>]*>/,
+        );
+        if (quantity) assert.equal(Number(input?.[1]), quantity.min);
+        const amount = page.match(
+          /class="buy-total"><span>Total<\/span><strong>\$(\d+)\.(\d{2})<\/strong>/,
+        );
+        assert(amount, "Check minimum price for " + slug);
+        v.minTotalCents = Number(amount[1] + amount[2]);
+      }
       const automatic = detail.includes(
         "Delivery starts automatically as soon as your payment is confirmed.",
       );

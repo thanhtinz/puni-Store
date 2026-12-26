@@ -13,12 +13,14 @@
       {
         "id": 1,
         "name": "1 month",
-        "sellable": false
+        "sellable": false,
+        "minTotalCents": 60
       },
       {
         "id": 2,
         "name": "3 months",
-        "sellable": false
+        "sellable": false,
+        "minTotalCents": 140
       }
     ],
     "delivery": "automatic"
@@ -33,12 +35,14 @@
       {
         "id": 6,
         "name": "Nitro 1 month",
-        "sellable": false
+        "sellable": false,
+        "minTotalCents": null
       },
       {
         "id": 7,
         "name": "Nitro 12 months",
-        "sellable": false
+        "sellable": false,
+        "minTotalCents": null
       }
     ],
     "delivery": "assisted"
@@ -57,7 +61,8 @@
       {
         "id": 3,
         "name": "Real members",
-        "sellable": false
+        "sellable": false,
+        "minTotalCents": null
       }
     ],
     "delivery": "automatic"
@@ -76,7 +81,8 @@
       {
         "id": 4,
         "name": "Online members",
-        "sellable": false
+        "sellable": false,
+        "minTotalCents": null
       }
     ],
     "delivery": "automatic"
@@ -95,7 +101,8 @@
       {
         "id": 5,
         "name": "Offline members",
-        "sellable": false
+        "sellable": false,
+        "minTotalCents": null
       }
     ],
     "delivery": "automatic"
@@ -114,7 +121,8 @@
       {
         "id": 13,
         "name": "Voice channel",
-        "sellable": false
+        "sellable": false,
+        "minTotalCents": null
       }
     ],
     "delivery": "assisted"
@@ -133,7 +141,8 @@
       {
         "id": 8,
         "name": "Auto chat",
-        "sellable": false
+        "sellable": false,
+        "minTotalCents": null
       }
     ],
     "delivery": "assisted"
@@ -152,7 +161,8 @@
       {
         "id": 9,
         "name": "Reactions",
-        "sellable": false
+        "sellable": false,
+        "minTotalCents": null
       }
     ],
     "delivery": "assisted"
@@ -171,7 +181,8 @@
       {
         "id": 11,
         "name": "Button clicks",
-        "sellable": false
+        "sellable": false,
+        "minTotalCents": null
       }
     ],
     "delivery": "assisted"
@@ -190,7 +201,8 @@
       {
         "id": 10,
         "name": "Poll votes",
-        "sellable": false
+        "sellable": false,
+        "minTotalCents": null
       }
     ],
     "delivery": "assisted"
@@ -209,7 +221,8 @@
       {
         "id": 12,
         "name": "Event interested",
-        "sellable": false
+        "sellable": false,
+        "minTotalCents": null
       }
     ],
     "delivery": "assisted"
@@ -228,7 +241,8 @@
       {
         "id": 14,
         "name": "Vouches",
-        "sellable": false
+        "sellable": false,
+        "minTotalCents": null
       }
     ],
     "delivery": "assisted"

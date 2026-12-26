@@ -354,13 +354,61 @@ body:has(.storeFront) {
     0 12px 28px #36246127;
   border: 2px solid #fff;
 }
-.serviceArt .storeSymbol:has(img.loaded) {
-  width: min(76cqh, 60cqw);
-  transform: none;
-  background: none;
-  box-shadow: none;
-  border: none;
-  filter: drop-shadow(0 8px 7px #28215a2b);
+/* Keep the small Puni brand marks at or below their native dimensions.
+   Scale the surrounding tile and highlights to the available artwork area. */
+:is([data-tone="boost"], [data-tone="nitro"]).serviceArt .storeSymbol {
+  width: min(58cqh, 51cqw, 126px);
+  transform: rotate(-9deg);
+  background: linear-gradient(145deg, white 16%, var(--light) 74%, white);
+  box-shadow:
+    0 clamp(4px, 3cqh, 8px) 0 var(--shade),
+    0 12px 22px #36246122,
+    inset 0 0 0 2px #ffffffa6;
+}
+.servicePage .serviceArt:is([data-tone="boost"], [data-tone="nitro"]) {
+  background:
+    radial-gradient(
+      circle,
+      transparent 32%,
+      #ffffff66 32.3%,
+      transparent 32.9%,
+      transparent 38%,
+      #ffffff4d 38.3%,
+      transparent 38.9%
+    ),
+    radial-gradient(circle at 72% 25%, white 1%, transparent 1.4%),
+    radial-gradient(circle at 21% 66%, white 1.1%, transparent 1.5%),
+    radial-gradient(
+      ellipse at 46% 55%,
+      white,
+      var(--light) 35%,
+      var(--shade) 121%
+    );
+}
+.serviceArt:is([data-tone="boost"], [data-tone="nitro"]) .storeSymbol:before,
+.serviceArt:is([data-tone="boost"], [data-tone="nitro"]) .storeSymbol:after {
+  content: "";
+  position: absolute;
+  width: 22%;
+  aspect-ratio: 1;
+  background: linear-gradient(145deg, #fff, var(--shade) 55%, var(--ink));
+  clip-path: polygon(
+    50% 0,
+    61% 37%,
+    100% 50%,
+    61% 63%,
+    50% 100%,
+    39% 63%,
+    0 50%,
+    39% 37%
+  );
+  left: -42%;
+  top: 4%;
+}
+.serviceArt:is([data-tone="boost"], [data-tone="nitro"]) .storeSymbol:after {
+  left: 118%;
+  top: 69%;
+  width: 28%;
 }
 .serviceArt:is([data-item="online-members"], [data-item="offline-members"])
   .storeSymbol:after {
@@ -394,8 +442,13 @@ body:has(.storeFront) {
     0 0 0 4px white;
 }
 .serviceArt .serviceBrand {
-  width: 100%;
-  height: 100%;
+  width: min(85%, 72px);
+  height: auto;
+  transform: rotate(9deg);
+  filter: drop-shadow(0 4px 4px #492d7529);
+}
+.serviceArt[data-tone="nitro"] .serviceBrand {
+  width: min(80%, 80px);
 }
 .storeCard .frameImg {
   width: 43%;
@@ -466,10 +519,67 @@ body:has(.storeFront) {
   background: #d9873b;
   flex: none;
 }
-.loadStore {
-  display: block;
-  margin: 24px auto;
+.storeBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 16px;
 }
+.storeBar h2 {
+  margin: 0;
+  font-size: clamp(18px, 2vw, 26px);
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+.storeOrder {
+  display: flex;
+  position: relative;
+  align-items: center;
+  background: white;
+  border: 1px solid #e2dced;
+  border-radius: 13px;
+  color: #433958;
+  font-size: 14px;
+  font-weight: 600;
+}
+.storeOrder select {
+  appearance: none;
+  min-height: 44px;
+  border: 0;
+  cursor: pointer;
+  background: transparent;
+  padding: 0 34px 0 38px;
+}
+.storeOrder svg {
+  position: absolute;
+  left: 11px;
+  color: #6235ac;
+}
+.storeOrder svg:last-child {
+  left: auto;
+  right: 10px;
+  width: 16px;
+}
+.loadStore {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+  min-height: 46px;
+  font-weight: 650;
+  color: #5f2bbd;
+  margin: 24px auto;
+  border: 1px solid #d8c9fb;
+}
+.loadStore:hover {
+  background: #f1eaff;
+}
+.storeRows .storeCard {
+  scroll-margin-block: 8px;
+}
+
 .storeEmpty {
   padding: 38px 16px;
   display: flex;
@@ -509,38 +619,103 @@ body:has(.storeFront) {
   width: 44px;
   height: 44px;
 }
-.serviceBody h2 {
-  color: #6632c4;
+.servicePriceLine {
+  display: flex;
+  align-items: center;
+  gap: 9px 14px;
+  flex-wrap: wrap;
   margin: 16px 0 20px;
 }
-.serviceBody h3 {
-  margin: 0 0 8px;
-  font-size: 15px;
-}
-.serviceBody p {
-  margin: 10px 0;
-  color: #615775;
-}
-.serviceBody ul {
+.serviceBody .servicePriceLine h2 {
+  color: #6632c4;
   margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 7px;
-}
-.serviceBody li {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  align-items: center;
-  background: white;
-  padding: 12px 15px;
-  border: 1px solid #e4e1ed;
-  border-radius: 14px;
-  font-weight: 600;
+  gap: 7px;
+  align-items: baseline;
   flex-wrap: wrap;
 }
-.serviceBody .serviceRange {
+.servicePriceLine h2 span {
   font-size: 14px;
+  font-weight: 550;
+  letter-spacing: 0;
+  color: #645a76;
+}
+.servicePriceLine .supply {
+  padding: 5px 10px;
+  background: #fff0d9;
+  border-radius: 100px;
+  font-weight: 650;
+}
+.serviceBody h3 {
+  margin: 0 0 9px;
+  font-size: 15px;
+}
+.packageChoices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  list-style: none;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+}
+.packageChoices label {
+  cursor: pointer;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 14px;
+  padding: 10px 14px;
+  border: 1px solid #ded9e9;
+  background: white;
+  color: #47385c;
+  font-weight: 650;
+  font-size: 16px;
+}
+.packageChoices label:has(input:checked) {
+  border-color: #7e4ad9;
+  background: #f3efff;
+  box-shadow: inset 0 0 0 1px #7e4ad9;
+  color: #5723b4;
+}
+.packageChoices input {
+  appearance: none;
+  cursor: pointer;
+  border-radius: 50%;
+  border: 1.5px solid #a29ab0;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  padding: 0;
+  margin: 0;
+  background: #fff;
+}
+.packageChoices input:checked {
+  border: 5px solid #6a36cd;
+}
+@media (forced-colors: active) {
+  .packageChoices input {
+    appearance: auto;
+  }
+}
+.serviceBody .serviceRange {
+  display: flex;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin: 14px 0;
+  background: white;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid #e5dfed;
+  color: #635776;
+  font-size: 14px;
+}
+.serviceRange strong {
+  color: #372452;
+}
+.serviceRange small {
+  margin-left: auto;
 }
 .serviceBody .deliveryNote {
   display: flex;
@@ -881,7 +1056,44 @@ body:has(.storeFront) {
   }
   .serviceBody .serviceRange {
     font-size: 13px;
+    padding: 11px 10px;
+    gap: 4px 7px;
   }
+  .serviceRange small {
+    font-size: 12px;
+  }
+  .servicePriceLine {
+    margin: 12px 0 16px;
+    gap: 8px;
+  }
+  .servicePriceLine h2 span {
+    font-size: 13px;
+  }
+  .packageChoices label {
+    gap: 7px;
+    font-size: 15px;
+    padding: 10px;
+    min-height: 48px;
+  }
+  .storeBar {
+    margin: 0 0 12px;
+  }
+  .storeOrder {
+    font-size: 13px;
+  }
+  .storeOrder select {
+    padding: 0 24px 0 30px;
+    min-height: 42px;
+  }
+  .storeOrder svg {
+    left: 8px;
+    width: 16px;
+  }
+  .storeOrder svg:last-child {
+    right: 6px;
+    width: 14px;
+  }
+
   .serviceBody li {
     font-size: 14px;
   }
