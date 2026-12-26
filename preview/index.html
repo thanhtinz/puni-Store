@@ -324,7 +324,7 @@
       .line img {
         width: 44px;
       }
-      .line span {
+      .line:not(.cartRow) span {
         max-width: 40%;
       }
     }
@@ -1368,6 +1368,7 @@
         padding: 9px 10px;
       }
     }
+    /*CART_STYLES*/
   </style>
   <header></header>
   <dialog id="drawer" aria-label="Menu"></dialog>
@@ -1547,6 +1548,7 @@
     );
     document.documentElement.removeAttribute("data-viewer-avatar-url");
     let viewerVersion = 0;
+    let viewerScope = null;
     function setAvatar(next, reset = false) {
       if (!reset && next === discordAvatar) return;
       ticket++;
@@ -1558,6 +1560,7 @@
       render();
     }
     function setViewer(viewer) {
+      clearViewerSelections();
       viewerManaged = true;
       viewerVersion++;
       setAvatar(allowedAvatar(viewer?.viewerAvatarUrl), true);
@@ -1568,7 +1571,8 @@
     async function syncViewer() {
       if (viewerManaged || location.origin !== "https://punistore.com") return;
       const version = ++viewerVersion;
-      let next = "";
+      let next = "",
+        scope = null;
       try {
         const res = await fetch("/api/auth/me", {
           credentials: "same-origin",
@@ -1579,18 +1583,26 @@
         });
         if (res.ok) {
           const { customer } = await res.json();
+          // For clearing temporary selections only. Never use this value for permissions.
+          if (customer) scope = customer.id ?? customer.username ?? Symbol();
           next = allowedAvatar(
             customer?.avatarUrl ?? customer?.viewerAvatarUrl,
           );
         }
       } catch {}
-      if (version === viewerVersion) setAvatar(next);
+      if (version === viewerVersion) {
+        const switched = viewerScope !== scope;
+        viewerScope = scope;
+        if (switched) clearViewerSelections();
+        setAvatar(next, switched);
+      }
     }
     window.addEventListener("focus", syncViewer);
     window.addEventListener("pagehide", () => {
       viewerVersion++;
       ticket++;
-      if (discordAvatar || avatar) setAvatar("", true);
+      if (!standalone) clearViewerSelections();
+      if (discordAvatar || avatar || !standalone) setAvatar("", true);
     });
     window.addEventListener("pageshow", (event) => {
       if (!event.persisted) return;
@@ -1634,28 +1646,32 @@
         )
       );
     }
-    function money(n, c = cur) {
-      if (!Number.isSafeInteger(n) || n < 0) throw Error("USD cents");
-      if (!valid(fx)) c = "USD";
-      return (
-        (c === "USD" ? "" : "≈ ") +
-        new Intl.NumberFormat(langs[lang], {
-          style: "currency",
-          currency: c,
-          currencyDisplay: "code",
-        }).format((n * (c === "USD" ? 1 : fx.rates[c])) / 100)
-      );
+    /*CART_COMPONENT*/
+    // While hosted, keep selections scoped to the current view. Identity is never derived from an avatar URL.
+    const standalone = location.protocol === "file:";
+    function clearViewerSelections() {
+      if (standalone) return;
+      cart.clear();
+      saved.clear();
+      recent = [];
+      cartEdit = null;
+      picks = null;
+      filterMatch = "";
+      q = col = "";
+      sort = 0;
+      fav = false;
+      page = 1;
     }
     function persist() {
       try {
         localStorage.setItem(
           "puni-preview-v1",
           JSON.stringify({
-            recent,
+            recent: standalone ? recent : [],
             lang,
             cur,
-            cart: [...cart],
-            saved: [...saved],
+            cart: standalone ? [...cart] : [],
+            saved: standalone ? [...saved] : [],
             fx,
           }),
         );
@@ -1780,6 +1796,7 @@
     function renderCompare(main) {
       if (picks === null) openCompare();
       const chosen = picks.map((k) => bySlug.get(k));
+      const already = chosen.every((x) => cart.has(x.slug));
       main.innerHTML =
         back() +
         '<div class="matchTitle"><h1>' +
@@ -1795,13 +1812,23 @@
               `<section class="choice"><a href="#${x.slug}">${frame(x)}</a><div class="info"><small>${esc(x.collectionName)}</small><h3>${esc(x.name)}</h3><b>${money(price(x))}</b><small>${t(12)}</small></div><div class="row"><a class="btn" href="#${x.slug}">${t(42)}</a><button class="drop" data-drop="${x.slug}" aria-label="${t(39)} · ${esc(x.name)}">×</button></div></section>`,
           )
           .join("") +
-        '</div><p role="status">' +
+        "</div>" +
+        (chosen.length
+          ? `<div class="compareCost"><span>${t(16)} · <b>${money(chosen.reduce((sum, x) => sum + price(x), 0))}</b></span><button id="addSelection">${icon("bag")}${already ? copy("added") : cartT("addSelection")}</button></div>`
+          : "") +
+        '<p role="status">' +
         (chosen.length === 4 ? t(40) : t(41)) +
         "</p>" +
         (chosen.length === 4
           ? ""
           : `<div class="matchTitle"><h2>${t(38)}</h2><input type="search" aria-label="${t(36)}" placeholder="${t(36)}" value="${esc(filterMatch)}" id="filterMatch"></div><div class="matchSearch"></div>`);
       attachPhoto();
+      if ($("#addSelection"))
+        $("#addSelection").onclick = () => {
+          for (const item of chosen) cart.add(item.slug);
+          persist();
+          location.hash = "cart";
+        };
       const refreshMatches = () => {
         const terms = fold(filterMatch.trim()).split(/\s+/);
         const results = [
@@ -1868,6 +1895,9 @@
     };
     const copy = (k) => studioCopy[k][lang];
     const shapes = {
+      edit: "M14 5l5 5M4 20l5-1L21 7l-5-5L4 14Z",
+      print: "M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6ZM17 11.5h1",
+      bin: "M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7m4-7v7",
       heart: "M12 21l-8.2-8C-1 8 4 1.5 9 4.3L12 6.4l3-2.1C20 1.5 25 8 20.2 13Z",
       arrow: "M4 12h16m-7-7 7 7-7 7",
       back: "M20 12H4m7-7-7 7 7 7",
@@ -2073,6 +2103,7 @@
             " UTC"
           : t(22)) +
         ' <a href="https://www.exchangerate-api.com/">Rates by ExchangeRate-API</a>';
+      if (id !== "cart") cartEdit = null;
       if (id === "compare") {
         renderCompare(main);
       } else if (id === "recent") {
@@ -2116,27 +2147,13 @@
           $("#love").focus();
         };
         $("#add").onclick = () => {
+          cartEdit = null;
           cart.add(id);
           location.hash = "cart";
           persist();
         };
       } else if (["cart", "review"].includes(id)) {
-        let a = products.filter((y) => cart.has(y.slug)),
-          sum = a.reduce((n, y) => n + price(y), 0);
-        main.innerHTML =
-          back() +
-          "<h1>" +
-          t(id === "cart" ? 14 : 15) +
-          "</h1>" +
-          (a.length
-            ? a
-                .map(
-                  (y) =>
-                    `<div class="line"><img src="${esc(y.imageUrl)}" alt=""><span>${esc(y.name)}<br><small>Gift × 1 · ${t(12)}</small></span><strong>${money(price(y))}</strong>${id === "cart" ? '<button data-remove="' + y.slug + '">' + t(19) + "</button>" : ""}</div>`,
-                )
-                .join("") +
-              `<h2>${t(16)} · ${money(sum)}</h2><p>${t(17)} · ${money(sum, "USD")}</p><a class="btn dark" href="#${id === "cart" ? "review" : "cart"}">${t(id === "cart" ? 15 : 24)}</a>`
-            : t(18));
+        showBag(main, id === "review");
       } else {
         let cols = [
           "",
@@ -2211,16 +2228,12 @@
         $("input").focus();
         return;
       }
-      let { save, remove } = e.target.dataset;
+      let { save } = e.target.dataset;
       if (save) {
         saved.has(save) ? saved.delete(save) : saved.add(save);
         list();
         $('[data-save="' + save + '"]')?.focus();
         persist();
-      }
-      if (remove) {
-        cart.delete(remove);
-        render();
       }
       if (!e.target.closest("details")) $("details").open = false;
     };
@@ -2275,14 +2288,14 @@
         fx = s.fx;
         if (["USD", "EUR", "RUB", "VND"].includes(s.cur)) cur = s.cur;
       }
-      if (Array.isArray(s.recent))
+      if (standalone && Array.isArray(s.recent))
         recent = s.recent
           .filter((k) => products.some((y) => y.slug === k))
           .slice(0, 6);
-      for (let x of products) {
-        if (s.cart.includes(x.slug)) cart.add(x.slug);
-        if (s.saved.includes(x.slug)) saved.add(x.slug);
-      }
+      if (standalone && Array.isArray(s.cart))
+        cart = new Set(s.cart.filter((k) => bySlug.has(k)));
+      if (standalone && Array.isArray(s.saved))
+        saved = new Set(s.saved.filter((k) => bySlug.has(k)));
     } catch {}
     render();
     async function refresh() {

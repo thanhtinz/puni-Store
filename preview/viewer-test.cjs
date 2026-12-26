@@ -71,16 +71,32 @@ const base = "https://punistore.com/",
     await p.goto(base + "preview");
     await p.waitForSelector("#pick");
     assert.equal(calls, 1);
-    customer = { avatarUrl: first };
+    customer = { id: 1, avatarUrl: first };
     await focus();
     await check(first);
     assert(await p.isVisible(".related .thumb"));
+    await p.click("#love");
+    await p.click("#add");
+    await p.waitForSelector(".cartRow");
+    await check(first);
+    await p.click(".cartRow .thumbLink");
+    await p.waitForSelector("#zoom");
+    assert.equal(await p.innerText("header a.dark"), "Giỏ (1)");
+    assert.deepEqual(
+      await p.evaluate(() => {
+        const data = JSON.parse(localStorage.getItem("puni-preview-v1"));
+        return [data.cart, data.saved, data.recent];
+      }),
+      [[], [], []],
+    );
     await p.click("#zoom");
     await p.waitForSelector("#zoomView[open] .portrait");
-    customer = { avatarUrl: second };
+    customer = { id: 2, avatarUrl: second };
     await focus();
     await check(second);
     assert(!(await p.isVisible("#zoomView")));
+    assert.equal(await p.innerText("header a.dark"), "Giỏ (0)");
+    assert.equal(await p.getAttribute("#love", "aria-pressed"), "false");
     assert(!(await p.locator('img[src*="/avatars/123"]').count()));
     await p.click("#match");
     await p.waitForSelector(".matchGrid");
@@ -89,6 +105,14 @@ const base = "https://punistore.com/",
     await p.click('main a[href="#catalog"]');
     await p.waitForSelector(".grid");
     await check(second);
+    await p.click("article a");
+    await p.waitForSelector(".studio");
+    await p.click("#add");
+    await p.waitForSelector(".cartRow");
+    customer = { id: 3, avatarUrl: second };
+    await focus();
+    await p.waitForSelector(".emptyBag");
+    await p.click(".emptyBag a");
     await p.click("article a");
     await p.waitForSelector(".studio");
     customer = null;

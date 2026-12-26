@@ -32,3 +32,13 @@ Trang thử công khai của V2 dùng viewerAvatarUrl. Khi tích hợp, truyền
 Nếu trang chạy đúng origin https://punistore.com và không có thuộc tính trên, bản thử có thể đọc customer.avatarUrl hoặc customer.viewerAvatarUrl từ /api/auth/me lúc tải và khi trở lại cửa sổ. Chế độ khách xác nhận endpoint có customer, chưa xác nhận tên trường avatar của tài khoản đăng nhập. Ưu tiên truyền trực tiếp viewerAvatarUrl. Không mở thêm OAuth. File HTML mở trên máy không đọc được phiên của website.
 
 Với URL ảnh Discord hợp lệ, avatar tài khoản thay cho linh vật và không cần tải ảnh thủ công. Khi không có URL hợp lệ hoặc tải ảnh thất bại, dùng linh vật và cho phép thử ảnh cục bộ. Không lưu URL avatar vào bộ nhớ trình duyệt lâu dài. Chạy node viewer-test.cjs Puni-detail.html để kiểm tra với dữ liệu mô phỏng và yêu cầu mạng đã chặn. Chưa triển khai vào ứng dụng V2.
+
+## Giỏ thử và dự toán
+
+Chạy node build.cjs trong preview để nhúng cart.css và cart.js vào các tệp HTML. Mở Puni-compare.html, chọn tối đa 4 mẫu rồi bấm "Thêm các mẫu vào giỏ thử". Cũng có thể thêm từng khung từ trang chi tiết. Mỗi SKU Gift chỉ xuất hiện một lần. Các mẫu trong bản chụp chưa mở bán. Màn hình dự toán chỉ cho phép kiểm tra, in hoặc lưu PDF.
+
+Giỏ có thể chuyển mẫu sang Yêu thích, thêm lại hoặc hoàn tác ngay lần xóa gần nhất. Từ giỏ chứa 2–4 mẫu, chọn So sánh khung để so đúng các mẫu đã thêm. Dùng biểu tượng sửa tiền hiển thị để đổi đơn vị. Tính tổng theo cent USD trước khi quy đổi. Dòng chênh lệch chỉ hiện khi tổng quy đổi khác tổng từng dòng đã làm tròn.
+
+Trong tệp file://, giỏ, danh sách đã xem và yêu thích lưu cục bộ trong phạm vi trình duyệt cho phép. Các tệp khác nhau có thể không dùng chung dữ liệu. Khi nhúng trên web, các danh sách thử này chỉ nằm trong bộ nhớ trang và được xóa khi chuyển tài khoản, gọi setViewer hoặc rời trang. Chỉ gọi setViewer khi trạng thái đăng nhập thay đổi. Chưa đồng bộ với giỏ thật của V2. Không dùng URL avatar để xác nhận chủ tài khoản.
+
+Chạy node cart-test.cjs Puni.html và node viewer-test.cjs Puni-detail.html. Bài thử giỏ cần ảnh công khai từ Discord CDN. Đã kiểm tra hiển thị nhiều sản phẩm, không nhân đôi mẫu, hoàn tác, thay đổi đơn vị tiền, cộng số lẻ, tài khoản khác nhau dùng chung avatar, giỏ trống và kết xuất bản in PDF trong Edge. Chưa thử máy in vật lý hoặc mua hàng thật.

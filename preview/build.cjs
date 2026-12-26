@@ -35,12 +35,21 @@ for (const [src, dest] of [
   const html = fs
     .readFileSync(src, "utf8")
     .replace("PUNI_MASCOT", mascot)
+    .replace("/*CART_COMPONENT*/", () => fs.readFileSync("cart.js", "utf8"))
+    .replace("/*CART_STYLES*/", () => fs.readFileSync("cart.css", "utf8"))
     .replace("CATALOG_DATA", () =>
       JSON.stringify(data).replaceAll("<", "\\u003c"),
     );
   new Function(html.split("<script>")[1].split("</script>")[0]);
   fs.writeFileSync(dest, html);
   if (src === "index.html") {
+    fs.writeFileSync(
+      path.join(path.dirname(output), "Puni-compare.html"),
+      html.replace(
+        "/*DETAIL_ENTRY*/",
+        'if(!location.hash)history.replaceState(null,"","#compare");',
+      ),
+    );
     const sample = data.find((p) => p.name === "Frost Bloom") ?? data[0];
     fs.writeFileSync(
       path.join(path.dirname(output), "Puni-detail.html"),
