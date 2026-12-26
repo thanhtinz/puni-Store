@@ -344,7 +344,7 @@ function productCard(x) {
  </div></a>
  <button class="saveFrame" data-save="${id}" aria-label="${t(11)} · ${name}" aria-pressed="${saved.has(id)}">${icon("heart")}</button>
  <button class="buyFrame${added ? " inBag" : ""}" data-quick="${id}" aria-label="${cartLabel}" title="${cartLabel}">${icon(added ? "tick" : "cart")}</button>
- </article>`;
+${peek()} </article>`;
 }
 function priceLimit(cents) {
   return "≤ " + formatMinor(minor(cents, cur), cur);
@@ -376,6 +376,7 @@ function list(reset = false) {
         String(b.getAttribute("data-kind") === activeKind),
       ),
     );
+  collectionPage();
   $(".grid").dataset.kind = activeKind;
   $(".viewActions").hidden = !a.some(isAvatar);
   $("#fav").setAttribute("aria-pressed", String(fav));
@@ -533,7 +534,7 @@ function showBrowse(main, home) {
   const titleTag = home ? "h2" : "h1";
   main.innerHTML =
     (home ? hero() + shelfGroups() : "") +
-    `<section class="browse${home ? "" : " catalogPage"}">
+    `<div id="collectionPage"></div><section class="browse${home ? "" : " catalogPage"}">
  <div class="browseHeading"><${titleTag}>${browse("title")} <span id="count" aria-live="polite"></span></${titleTag}>
  <div class="viewActions">
  <button id="faces">${icon("person")}<span></span></button>

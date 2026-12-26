@@ -66,6 +66,14 @@ for (const [src, dest] of [
     .replace("/*SHOP_FILTER_STYLES*/", () =>
       fs.readFileSync("store-filters.css", "utf8"),
     )
+    .replace(
+      "/*SHOPPING*/",
+      () =>
+        fs.readFileSync("shopping.js", "utf8") +
+        "\n" +
+        fs.readFileSync("journey.js", "utf8"),
+    )
+    .replace("/*SHOPPING_CSS*/", () => fs.readFileSync("shopping.css", "utf8"))
     .replace("PUNI_SKY", sky)
     .replace("SERVICE_DATA", () =>
       JSON.stringify(services).replaceAll("<", "\\u003c"),

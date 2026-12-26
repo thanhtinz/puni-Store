@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="vi">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Quản trị thử · Puni Store</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f6f6fb;
+      color: #201934;
+      font: 15px/1.5 system-ui;
+    }
+    main {
+      max-width: 1180px;
+      margin: auto;
+      padding: 20px;
+    }
+    header,
+    nav,
+    .row,
+    form,
+    .metrics,
+    .line {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    header {
+      background: #2c1d51;
+      color: white;
+      border-radius: 20px;
+      padding: 18px 22px;
+      justify-content: space-between;
+    }
+    header a {
+      color: white;
+    }
+    h1,
+    h2 {
+      letter-spacing: -0.035em;
+      margin: 0 0 8px;
+    }
+    h1 {
+      font-size: 24px;
+    }
+    h2 {
+      font-size: 20px;
+    }
+    section,
+    .metrics div {
+      background: white;
+      padding: 18px;
+      border: 1px solid #e9e6f0;
+      border-radius: 18px;
+      min-width: 0;
+    }
+    section {
+      margin-top: 16px;
+    }
+    .metrics {
+      align-items: stretch;
+    }
+    .metrics div {
+      flex: 1 0 140px;
+    }
+    .metrics div b {
+      font-size: 20px;
+    }
+    form {
+      align-items: end;
+    }
+    .metrics b {
+      display: block;
+      font-size: 24px;
+      color: #6034bf;
+    }
+    button,
+    input,
+    select,
+    textarea,
+    nav a {
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid #d8d3e2;
+      font: inherit;
+      max-width: 100%;
+      min-width: 0;
+    }
+    button,
+    nav a {
+      background: #6d3fd7;
+      color: white;
+      border: 0;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    nav {
+      margin: 16px 0;
+    }
+    nav a {
+      background: #ebe5fc;
+      color: #5427aa;
+      text-decoration: none;
+    }
+    form {
+      padding: 10px 0;
+    }
+    label {
+      display: grid;
+      gap: 4px;
+      font-size: 14px;
+    }
+    input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: #6831cf;
+    }
+    .line {
+      padding: 10px 0;
+      border-top: 1px solid #efedf5;
+      overflow-wrap: anywhere;
+    }
+    .line span {
+      flex: 1 1 220px;
+    }
+    .line small {
+      display: block;
+      color: #706784;
+    }
+    small {
+      color: inherit;
+    }
+    #message {
+      position: sticky;
+      top: 8px;
+      background: #f4ebff;
+      color: #50218c;
+      z-index: 2;
+      padding: 10px;
+      border-radius: 10px;
+    }
+    #message:empty {
+      display: none;
+    }
+    #products {
+      max-height: 350px;
+      overflow: auto;
+    }
+    button:disabled {
+      opacity: 0.5;
+    }
+    #inventory {
+      scroll-margin-top: 65px;
+    }
+    .line b {
+      max-width: 100%;
+    }
+    @media (max-width: 530px) {
+      main {
+        padding: 10px;
+      }
+      section {
+        padding: 13px;
+      }
+      .metrics div {
+        padding: 12px;
+        flex-basis: 120px;
+      }
+      h1 {
+        font-size: 21px;
+      }
+      .line button {
+        font-size: 13px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div>
+        <h1>Puni Store · Quản trị</h1>
+        Kho thử riêng trên máy · Dữ liệu mất khi tắt
+      </div>
+      <a href="/" target="_blank" rel="noopener">Mở cửa hàng ↗</a>
+    </header>
+    <nav>
+      <a href="#orders">Đơn hàng</a><a href="#inventory">Sản phẩm & kho</a
+      ><a href="#codes">Giảm giá</a><a href="#customers">Khách hàng</a
+      ><a href="#audit">Nhật ký</a><button id="reload">Cập nhật</button>
+    </nav>
+    <p id="message" role="status"></p>
+    <div class="metrics" id="stats"></div>
+    <section id="orders">
+      <h2>Đơn hàng thử</h2>
+      <div id="orderList"></div>
+    </section>
+    <section id="inventory">
+      <h2>Sản phẩm & biến thể</h2>
+      <form id="search">
+        <input
+          type="search"
+          id="query"
+          placeholder="Tìm tên hoặc mã"
+          aria-label="Tên hoặc mã"
+        /><button>Tìm</button><small>Tối đa 100 kết quả</small>
+      </form>
+      <div id="products"></div>
+      <form id="prices">
+        <label
+          >Giá bán (cent USD)<input
+            id="price"
+            type="number"
+            min="1"
+            max="100000000"
+            required /></label
+        ><label
+          >Giá vốn (cent USD)<input
+            id="cost"
+            type="number"
+            min="0"
+            max="100000000"
+            required /></label
+        ><label
+          >Trạng thái<select id="active">
+            <option value="1">Mở thử</option>
+            <option value="0">Tạm dừng</option>
+          </select></label
+        ><button>Áp dụng cho mục đã chọn</button>
+      </form>
+      <form id="stock">
+        <label
+          >Nhập kho thử cho biến thể đã chọn (1–500)<input
+            type="number"
+            min="1"
+            max="500"
+            value="1"
+            required
+            id="qty" /></label
+        ><button>Nhập hàng thử</button>
+      </form>
+      <small>Chỉ tạo mã giả lập. Tải lại cửa hàng để xem giá thử mới.</small>
+    </section>
+    <section id="codes">
+      <h2>Mã giảm giá</h2>
+      <form id="promo">
+        <label
+          >Mã<input
+            id="code"
+            pattern="[a-zA-Z0-9_\-]{3,20}"
+            maxlength="20"
+            required /></label
+        ><label
+          >Giảm (%)<input
+            id="pct"
+            type="number"
+            min="1"
+            max="90"
+            required /></label
+        ><label
+          >Số ngày<input
+            id="days"
+            type="number"
+            min="1"
+            max="365"
+            value="1"
+            required /></label
+        ><button>Lưu mã thử</button>
+      </form>
+    </section>
+    <section id="customers">
+      <h2>Khách hàng · mã ẩn danh</h2>
+      <div id="buyers"></div>
+    </section>
+    <section id="audit">
+      <h2>Đối soát & nhật ký</h2>
+      <div id="log"></div>
+    </section>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      token = document.documentElement.dataset.shopLab;
+    delete document.documentElement.dataset.shopLab;
+    const esc = (s) =>
+      String(s)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
+    const usd = (n) =>
+      n === null ? "Chưa đủ giá vốn" : (n / 100).toFixed(2) + " USD";
+    async function api(action, data = {}) {
+      const res = await fetch("/manage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Puni-Lab": token },
+        body: JSON.stringify({ action, ...data }),
+      });
+      if (!res.ok) throw Error("rejected");
+      return res.json();
+    }
+    async function catalog() {
+      const rows = await api("catalog", { query: $("query").value });
+      $("products").innerHTML =
+        rows
+          .map(
+            (p) =>
+              `<label class="line"><input type="checkbox" value="${esc(p.sku)}"><span>${esc(p.name)}<small>${esc(p.sku)} · ${p.active ? "Đang mở" : "Đã dừng"}</small></span><b>${p.price === null ? "Liên hệ" : usd(p.price)}</b> · Kho ${p.stock}</label>`,
+          )
+          .join("") || "Không có kết quả.";
+    }
+    const selected = () =>
+      Array.from(
+        document.querySelectorAll("#products input:checked"),
+        (x) => x.value,
+      );
+    const labels = {
+      reserved: "Đang giữ",
+      paid: "Đã thanh toán thử",
+      delivered: "Đã giao thử",
+      cancelled: "Đã hủy",
+      import: "Nhập kho",
+      price: "Sửa giá",
+      deliver: "Giao hàng",
+      reserve: "Giữ hàng",
+      discount: "Giảm giá",
+      cancel: "Hủy",
+      link: "Liên kết",
+      expired: "Hết hạn",
+    };
+    async function dashboard() {
+      const d = await api("dashboard");
+      $("stats").innerHTML = [
+        ["Doanh thu thử", usd(d.stats.revenue)],
+        ["Lãi gộp", usd(d.stats.profit)],
+        ["Có thể giao", d.available],
+        ["Lệch kho", d.anomalies],
+        ["Thông báo nội bộ", d.notices],
+      ]
+        .map(([k, v]) => `<div>${k}<b>${v}</b></div>`)
+        .join("");
+      $("orderList").innerHTML =
+        d.orders
+          .map(
+            (o) =>
+              `<article class="line"><span><b>${labels[o.status]} · ${usd(o.total)}</b><small>${esc(o.id)} · ${esc(o.keys.join(", "))}</small></span>${(o.status ===
+              "reserved"
+                ? [
+                    ["simulate", "Thanh toán thử"],
+                    ["auto", "Tự giao thử"],
+                    ["cancel", "Hủy"],
+                  ]
+                : o.status === "paid"
+                  ? [["deliver", "Giao thử"]]
+                  : []
+              )
+                .map(
+                  ([key, title]) =>
+                    `<button data-op="${key}" data-id="${esc(o.id)}">${title}</button>`,
+                )
+                .join("")}</article>`,
+          )
+          .join("") || "Chưa có đơn thử.";
+      $("buyers").innerHTML =
+        d.customers
+          .map(
+            (c) =>
+              `<div class="line"><span>${esc(c.owner)}</span>${c.orders} đơn · ${usd(c.spent)}</div>`,
+          )
+          .join("") || "Chưa có khách thử.";
+      $("log").innerHTML =
+        d.auditLog
+          .map(
+            (a) =>
+              `<div class="line"><span>${esc(labels[a.operation] || a.operation)} · ${a.n}</span>${esc(a.role)} · ${esc(a.actor)} · ${new Date(a.at).toLocaleString("vi")}</div>`,
+          )
+          .join("") || "Chưa có thao tác.";
+    }
+    let busy = false;
+    async function perform(task) {
+      if (busy) return;
+      busy = true;
+      $("message").textContent = "Đang cập nhật…";
+      try {
+        if (task) await task();
+        await Promise.all([dashboard(), catalog()]);
+        $("message").textContent = task ? "Đã cập nhật dữ liệu thử." : "";
+      } catch {
+        $("message").textContent =
+          "Chưa cập nhật. Kiểm tra lựa chọn, dữ liệu hoặc tải lại trang.";
+      } finally {
+        busy = false;
+      }
+    }
+    $("reload").onclick = () => perform();
+    $("orderList").onclick = (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      const { op, id } = b.dataset;
+      perform(() =>
+        api(op === "auto" ? "simulate" : op, { id, auto: op === "auto" }),
+      );
+    };
+    $("search").onsubmit = (e) => {
+      e.preventDefault();
+      perform();
+    };
+    $("prices").onsubmit = (e) => {
+      e.preventDefault();
+      perform(() =>
+        api("price", {
+          keys: selected(),
+          price: +$("price").value,
+          cost: +$("cost").value,
+          active: $("active").value === "1",
+        }),
+      );
+    };
+    $("stock").onsubmit = (e) => {
+      e.preventDefault();
+      perform(() => {
+        if (selected().length !== 1) throw Error();
+        const sku = selected()[0];
+        return api("import", {
+          rows: Array.from({ length: +$("qty").value }, () => ({
+            sku,
+            unit: "TEST-" + crypto.randomUUID(),
+          })),
+        });
+      });
+    };
+    $("promo").onsubmit = (e) => {
+      e.preventDefault();
+      perform(() =>
+        api("discount", {
+          code: $("code").value.toUpperCase(),
+          pct: +$("pct").value,
+          expires: Date.now() + 86400000 * +$("days").value,
+        }),
+      );
+    };
+    perform();
+  </script>
+</html>

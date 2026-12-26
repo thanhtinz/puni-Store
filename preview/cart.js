@@ -81,11 +81,17 @@ const cartT = (key) => cartWords[key][lang];
 let cartEdit = null;
 const unchecked = new Set();
 function editBag(keys, action) {
-  const ids = new Set(keys.filter((k) => bySlug.has(k) && cart.has(k)));
+  const ids = new Set(keys.filter((k) => lineItem(k) && cart.has(k)));
   let focusKey;
   if (action === "restore") {
     if (!cartEdit) return;
-    const { order, removed, wasOff, addedFavorite } = cartEdit;
+    const { order, removed, wasOff, addedFavorite, serviceSaves } = cartEdit;
+    for (const [key, old] of serviceSaves) {
+      if (!old.parked) parked.delete(key);
+      if (old.term === undefined) savedTerms.delete(old.slug);
+      else savedTerms.set(old.slug, old.term);
+      if (!old.saved) saved.delete(old.slug);
+    }
     cart = new Set(order);
     for (const key of wasOff) unchecked.add(key);
     for (const key of addedFavorite) saved.delete(key);
@@ -93,7 +99,7 @@ function editBag(keys, action) {
     cartEdit = null;
   } else if (action === "add") {
     const slug = keys[0];
-    if (!bySlug.has(slug)) return;
+    if (!lineItem(slug)) return;
     cart.add(slug);
     unchecked.delete(slug);
     cartEdit = null;
@@ -103,6 +109,22 @@ function editBag(keys, action) {
     const addedFavorite = [],
       wasOff = [];
     cartEdit = {
+      serviceSaves: new Map(
+        [...ids]
+          .filter((k) => staged.has(k) && action === "later")
+          .map((k) => {
+            const slug = lineItem(k).service.slug;
+            return [
+              k,
+              {
+                slug,
+                term: savedTerms.get(slug),
+                saved: saved.has(slug),
+                parked: parked.has(k),
+              },
+            ];
+          }),
+      ),
       order: [...cart],
       removed: ids,
       addedFavorite,
@@ -110,7 +132,8 @@ function editBag(keys, action) {
       action,
     };
     for (const key of ids) {
-      if (action === "later" && !saved.has(key)) {
+      if (action === "later" && staged.has(key)) pinLine(key);
+      else if (action === "later" && !saved.has(key)) {
         saved.add(key);
         addedFavorite.push(key);
       }
@@ -120,7 +143,9 @@ function editBag(keys, action) {
   }
   render();
   const target = focusKey
-    ? document.querySelector(`.cartRow .thumbLink[href="#${focusKey}"]`)
+    ? document.querySelector(
+        `.cartRow .thumbLink[href="${lineHref(lineItem(focusKey))}"]`,
+      )
     : $("#undoCart");
   target?.focus({ preventScroll: true });
   if (target) {
@@ -134,7 +159,7 @@ function bagNotice() {
   const { removed, action } = cartEdit;
   const names =
     removed.size === 1
-      ? esc(bySlug.get(removed.values().next().value).name)
+      ? esc(lineItem(removed.values().next().value).name)
       : removed.size.toLocaleString(langs[lang]);
   return `<div class="notice" role="status"><span>${cartT(action === "later" ? "moved" : "deleted")} · ${names}</span><button class="cartText" id="undoCart">${cartT("undo")}</button></div>`;
 }
@@ -169,12 +194,17 @@ function showSelection(items) {
       filterMatch = "";
       showBagRoute("#compare", history.state?.puniBag);
     };
-  const subtotal = chosen.reduce((sum, x) => sum + price(x), 0);
+  const subtotal = chosen.reduce((sum, x) => sum + (linePrice(x) ?? 0), 0);
   $(".bagSummary").innerHTML = orderSummary(chosen, subtotal);
   const jump = $("#jumpTotal");
   if (jump) {
-    jump.innerHTML = `<span>${money(subtotal)}</span>${icon("down")}`;
-    jump.setAttribute("aria-label", cartT("jump") + " · " + money(subtotal));
+    const jumpAmount = chosen.some((x) => linePrice(x) === null)
+      ? subtotal
+        ? money(subtotal) + "*"
+        : shopText("contact")
+      : money(subtotal);
+    jump.innerHTML = `<span>${jumpAmount}</span>${icon("down")}`;
+    jump.setAttribute("aria-label", cartT("jump") + " · " + jumpAmount);
     jump.onclick = () => {
       $(".receipt").focus({ preventScroll: true });
       $(".receipt").scrollIntoView({ block: "center" });
@@ -219,6 +249,7 @@ function bindBag(items) {
   }
 }
 function cartLine(item, index) {
+  if (item.service) return serviceCartLine(item);
   const name = esc(item.name),
     id = item.slug;
   return `<div class="line cartRow">
@@ -231,35 +262,39 @@ function cartLine(item, index) {
  </div><div class="rowCost"><strong>${money(price(item))}</strong>${cur === "USD" ? "" : "<small>" + money(price(item), "USD") + "</small>"}<span class="availability">${t(12)}</span></div></div>`;
 }
 function orderSummary(items, cents) {
+  const quoted = items.filter((x) => linePrice(x) === null).length;
   const difference =
-    minor(cents, cur) - items.reduce((sum, x) => sum + minor(price(x), cur), 0);
+    minor(cents, cur) -
+    items.reduce((sum, x) => sum + minor(linePrice(x) ?? 0, cur), 0);
   return `<aside class="receipt" aria-label="${cartT("summary")}" tabindex="-1">
  <div class="totalArt">${orbit}
- <h2 aria-live="polite" aria-atomic="true"><span>${items.length === cart.size ? t(16) : cartT("selectedTotal")}</span>${money(cents)}</h2>
+ <h2 aria-live="polite" aria-atomic="true"><span>${quoted ? knownOnly() : items.length === cart.size ? t(16) : cartT("selectedTotal")}</span>${quoted && !cents ? shopText("contact") : money(cents)}</h2>
  </div>
  <div class="receiptBody">
  <div class="pricePair">${cartT("selected")}<b>${items.length} / ${cart.size}</b></div>
  <div class="pricePair">${cartT("display")}<button class="cartText" id="currencyShortcut" aria-label="${t(2)} · ${cur}">${cur} ${icon("edit")}</button></div>
- ${cur === "USD" ? "" : `<div class="pricePair">${cartT("original")}<b>${money(cents, "USD")}</b></div>`}
+ ${cur === "USD" || (quoted && !cents) ? "" : `<div class="pricePair">${cartT("original")}<b>${money(cents, "USD")}</b></div>`}
  ${difference ? `<div class="pricePair" id="adjustment">${cartT("rounded")}<b>${difference > 0 ? "+" : ""}${formatMinor(difference, cur)}</b></div>` : ""}
  ${cur === "USD" ? "" : `<small>${cartT("shown")} · ${new Date(fx.time_last_update_unix * 1000).toISOString().slice(0, 10)} UTC</small>`}
- <p id="stockMessage">${icon("info")}${cartT(items.length ? "closed" : "choose")}</p>
+ ${quoted ? `<p class="quoteNote">* ${quoteLabel()} · ${quoted}</p>` : ""}
+ ${items.length ? `<a class="violet reviewLink" href="#checkout">${reviewTitle()} ${icon("arrow")}</a>` : ""}
+ <p id="stockMessage">${icon("info")}${items.length && localLab ? demoBadge() : cartT(items.length ? "closed" : "choose")}</p>
  <button type="button" class="cartButton" id="checkout" disabled aria-describedby="stockMessage">${icon("lock")}${t(15)}</button>
  </div></aside>`;
 }
 function showBag(main) {
-  const items = [...cart].map((k) => bySlug.get(k)).filter(Boolean);
-  const later = [...saved]
+  const items = [...cart].map(lineItem).filter(Boolean);
+  const later = [...saved, ...parked]
     .reverse()
     .filter((k) => !cart.has(k))
-    .map((k) => bySlug.get(k))
+    .map(lineItem)
     .filter(Boolean);
   const wishlist = later.length
     ? `<section class="savedCart"><div class="savedHeading"><h3>${cartT("saved")}</h3>${later.length > 4 ? `<a class="shopAll" href="#saved">${copy("all")} ${icon("arrow")}</a>` : ""}</div>${later
         .slice(0, 4)
         .map(
           (item) =>
-            `<div class="savedRow">${frame(item, true)}<div class="savedText"><a class="name" href="#${item.slug}">${esc(item.name)}</a><small>${money(price(item))}</small></div><button data-to-cart="${item.slug}">${t(13)}</button></div>`,
+            `<div class="savedRow">${lineArt(item, true)}<div class="savedText"><a class="name" href="${lineHref(item)}">${esc(item.name)}</a><small>${item.service ? esc(lineText(item)) + " · " : ""}${lineMoney(item)}</small></div><button data-to-cart="${item.slug}">${t(13)}</button></div>`,
         )
         .join("")}</section>`
     : "";

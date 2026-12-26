@@ -1,0 +1,917 @@
+/* Shared interaction controls */
+.botDemo {
+  margin-top: 18px;
+}
+.botDemo output {
+  white-space: pre-line;
+  display: block;
+  margin-top: 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.botDemo button {
+  margin: 3px 4px 3px 0;
+}
+
+body .journey .orderThumb .fit {
+  display: grid;
+  place-items: center;
+}
+body .journey .orderThumb .fit img.overlay {
+  position: absolute;
+  inset: 10%;
+  width: 80%;
+  height: 80%;
+}
+body .orderId {
+  display: block;
+  position: static;
+  margin-top: 6px;
+  padding: 0;
+}
+body .orderId summary {
+  display: inline;
+  color: var(--accent);
+  font-size: 13px;
+  cursor: pointer;
+  padding: 0;
+  background: none;
+}
+body .orderId code {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+body .profileBand .soft {
+  font-size: 13px;
+}
+body .cartBoard .bagTools #jumpTotal {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 360px) {
+  body .cartBoard .bagTools #jumpTotal {
+    padding: 5px;
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 900px) {
+  body header #themeBtn {
+    display: none;
+  }
+}
+[data-theme="dark"] .storeCard .storeMeta .supply {
+  color: #edc58f;
+}
+[data-theme="dark"] .storeFront .shopLinks a {
+  background: transparent;
+}
+[data-theme="dark"] .storeFront .shopAll {
+  background: none;
+}
+[data-theme="dark"] .storeFront .storeBar .storeOrder,
+[data-theme="dark"] #shopFilter {
+  background: #393052;
+  color: #f2efff;
+}
+#matches button {
+  position: static;
+  transform: none;
+  display: flex;
+}
+body #dock[hidden],
+body #stickBuy[hidden] {
+  display: none;
+}
+body .journey #checkout:disabled {
+  color: var(--quiet);
+}
+body .journey .orderThumb .fit {
+  padding: 0;
+}
+body .journey .orderThumb .fit .portrait {
+  position: absolute;
+  width: 65%;
+  height: 65%;
+  left: 17.5%;
+  top: 17.5%;
+}
+
+:root {
+  --paper: white;
+  --quiet: #685f79;
+  --ink: #221935;
+  --light: #f1ecfd;
+  --trim: #e6e1ef;
+  --accent: #6032bd;
+  --brand: #6939db;
+}
+:is(
+    .journey,
+    .extraMenu,
+    #quickView,
+    .watchProduct,
+    .peek,
+    #dock,
+    #themeBtn,
+    .violet,
+    .soft,
+    #matches,
+    .collectionCover
+  )
+  svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.violet,
+.soft,
+.watchProduct,
+.peek,
+#dock a,
+.extraMenu a,
+.extraMenu button,
+#themeBtn,
+.profileLinks a,
+#matches button,
+.closePeek {
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  border-radius: 13px;
+  background: var(--light);
+  color: var(--accent);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+  text-decoration: none;
+  line-height: 1.35;
+  padding: 9px 14px;
+}
+.violet,
+a.violet {
+  color: white;
+  background: linear-gradient(115deg, #8050ee, #5b2bc5);
+  box-shadow: 0 5px 13px #5520b61c;
+}
+.violet:hover,
+.soft:hover,
+.peek:hover {
+  filter: brightness(0.94);
+}
+:is(.soft, .violet):disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+#themeBtn,
+.watchProduct {
+  background: none;
+  font-size: 13px;
+}
+#themeBtn {
+  padding: 6px;
+  min-width: 34px;
+}
+.extraMenu,
+.peekActions,
+.serviceButtons,
+.profileLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.extraMenu {
+  padding: 14px 4px;
+}
+.extraMenu :is(a, button) {
+  flex: auto;
+}
+header .wideNav {
+  gap: clamp(9px, 1.65vw, 26px);
+}
+#dock,
+#stickBuy {
+  display: none;
+}
+#matches {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  border: 1px solid var(--trim);
+  background: var(--paper);
+  border-radius: 16px;
+  box-shadow: 0 12px 28px #29145322;
+  z-index: 9;
+  padding: 5px;
+  max-height: 240px;
+  overflow: auto;
+}
+.storeDiscovery .searchBox {
+  position: relative;
+  overflow: visible;
+}
+#matches button {
+  justify-content: flex-start;
+  background: transparent;
+  text-align: left;
+  width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
+  padding: 8px;
+  border-radius: 10px;
+}
+#matches button:hover,
+#matches button:focus-visible {
+  background: var(--light);
+}
+.peek,
+.closePeek {
+  background: var(--paper);
+  color: var(--accent);
+  position: absolute;
+  left: 9px;
+  top: 9px;
+  width: 36px;
+  min-height: 36px;
+  height: 36px;
+  z-index: 2;
+  padding: 0;
+  border: 1px solid var(--trim);
+  box-shadow: 0 2px 10px #250e5412;
+  border-radius: 50%;
+}
+.asList .peek,
+.singleService .peek {
+  display: none;
+}
+.peek svg {
+  width: 18px;
+  height: 18px;
+}
+#quickView {
+  padding: 16px 16px 22px;
+  max-width: min(404px, 92vw);
+  width: 100%;
+  background: var(--paper);
+  color: var(--ink);
+  border: none;
+  border-radius: 24px;
+  text-align: center;
+  overflow: auto;
+  max-height: 88dvh;
+  overflow-wrap: anywhere;
+}
+#quickView::backdrop {
+  background: #150a33a1;
+  backdrop-filter: blur(5px);
+}
+body:has(#quickView[open]) {
+  overflow: hidden;
+}
+#quickView h2 {
+  font-size: 24px;
+  line-height: 1.2;
+  margin: 6px 0;
+}
+.closePeek {
+  right: 22px;
+  top: 22px;
+  left: auto;
+}
+.peekArt {
+  width: 100%;
+  aspect-ratio: 1.35;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 18px;
+  margin-bottom: 14px;
+  background: var(--light);
+}
+.peekArt .fit,
+.peekArt .serviceArt {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  max-height: 268px;
+}
+.peekArt .fit:not(.originalArt) {
+  width: auto;
+  aspect-ratio: 1;
+}
+.peekActions {
+  justify-content: center;
+  margin-top: 20px;
+}
+.peekCost {
+  color: var(--accent);
+  font-size: 20px;
+  font-weight: 750;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.serviceButtons .violet {
+  flex: auto;
+}
+.serviceButtons + .serviceLink {
+  background: transparent;
+  color: var(--accent);
+  box-shadow: none;
+  border: 1px solid var(--trim);
+  margin-top: 12px;
+}
+.detailActions + .watchProduct {
+  display: flex;
+  margin: 3px auto;
+}
+.thumbLink .serviceArt,
+.savedRow .serviceArt,
+.orderThumb .serviceArt {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 15px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+:is(.thumbLink, .savedRow, .orderThumb) .serviceArt .serviceBrand {
+  width: 65%;
+  height: 65%;
+  object-fit: contain;
+}
+:is(.thumbLink, .savedRow, .orderThumb) .serviceArt .storeSymbol {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+.savedRow > .serviceArt {
+  width: 64px;
+  flex: none;
+}
+.reviewLink {
+  width: 100%;
+  margin-top: 15px;
+  box-sizing: border-box;
+}
+.quoteNote {
+  color: var(--accent);
+  font-weight: 650;
+}
+.collectionCover {
+  position: relative;
+  margin: 18px 0 24px;
+  display: flex;
+  align-items: center;
+  gap: 25px;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--paper);
+  border: 1px solid var(--trim);
+}
+.collectionCover > img {
+  width: 58%;
+  max-height: 300px;
+  object-fit: contain;
+  background: #201936;
+}
+.collectionCover > div {
+  padding: 18px;
+}
+.collectionCover h1 {
+  font-size: clamp(22px, 3vw, 40px);
+  overflow-wrap: anywhere;
+  line-height: 1.1;
+  margin: 6px 0 14px;
+}
+.journey {
+  padding: 28px 0;
+  color: var(--ink);
+  line-height: 1.5;
+}
+.journey h1 {
+  font-size: clamp(26px, 3.5vw, 40px);
+  margin: 10px 0 20px;
+  letter-spacing: -0.04em;
+}
+.journey h2 {
+  font-size: 21px;
+  line-height: 1.24;
+  margin: 0 0 10px;
+  letter-spacing: -0.03em;
+}
+.journeyGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.paper {
+  background: var(--paper);
+  border: 1px solid var(--trim);
+  border-radius: 22px;
+  padding: 22px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  box-shadow: 0 5px 26px #2f165804;
+}
+.paper + .paper {
+  margin-top: 16px;
+}
+.paper p,
+.paper small,
+.orderLine small {
+  color: var(--quiet);
+  font-size: 14px;
+  display: block;
+  line-height: 1.55;
+}
+.orderLine {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 16px 0;
+  border-top: 1px solid var(--trim);
+  text-decoration: none;
+  color: inherit;
+}
+.orderLine b {
+  font-size: 15px;
+  color: var(--accent);
+}
+.orderThumb,
+.orderThumb .fit {
+  width: 64px;
+  height: 64px;
+  display: block;
+  position: relative;
+  border-radius: 13px;
+  overflow: hidden;
+}
+.billHero,
+.profileBand {
+  background:
+    radial-gradient(ellipse at 90% 15%, #9360f6, transparent 55%),
+    linear-gradient(115deg, #221744, #512ca8);
+  color: white;
+  padding: 25px;
+  border-radius: 22px;
+}
+.billHero {
+  margin: -22px -22px 18px;
+  border-radius: 22px 22px 0 0;
+}
+.billHero small {
+  color: #efe6ff;
+}
+.billHero h2 {
+  font-size: 17px;
+  margin: 20px 0 3px;
+}
+.billHero strong {
+  font-size: clamp(22px, 3vw, 32px);
+  letter-spacing: -0.04em;
+}
+.finalBill > button {
+  width: 100%;
+  margin-top: 8px;
+}
+#coupon {
+  margin: 18px 0 0;
+}
+#coupon label {
+  font-size: 14px;
+  font-weight: 650;
+}
+#coupon div {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+#coupon input {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--trim);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 11px;
+  padding: 10px;
+  text-transform: uppercase;
+  font-size: 16px;
+}
+#coupon button {
+  flex: none;
+}
+.profileBand {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.profileBand h1 {
+  margin: 2px 0;
+  color: white;
+  line-height: 1.2;
+}
+.profileBand small {
+  letter-spacing: 0.17em;
+  color: #efdeff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.profileBand .soft {
+  margin-left: auto;
+}
+.identity {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: #fefcff22;
+  border: 2px solid #ffffff70;
+  overflow: hidden;
+}
+.identity img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.identity svg {
+  width: 40px;
+  height: 40px;
+}
+.profileLinks {
+  margin: 18px 0;
+}
+.profileLinks a {
+  flex: auto;
+  background: var(--paper);
+  border: 1px solid var(--trim);
+}
+.record,
+.watched {
+  border-top: 1px solid var(--trim);
+  padding: 12px 0;
+}
+.watched .orderLine {
+  border: none;
+  padding: 0;
+}
+.progressTrack {
+  display: flex;
+  gap: 6px;
+  margin: 10px 0;
+}
+.progressTrack i {
+  background: var(--light);
+  height: 6px;
+  border-radius: 5px;
+  flex: 1;
+}
+.progressTrack:not([data-state="cancelled"]) i:first-child,
+.progressTrack[data-state="paid"] i:nth-child(2),
+.progressTrack[data-state="delivered"] i {
+  background: #8c52ed;
+}
+@media (max-width: 1100px) {
+  header .wideNav a[href="#compare"] {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  #themeBtn {
+    display: none;
+  }
+  .journeyGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 680px) {
+  body {
+    padding-bottom: calc(78px + env(safe-area-inset-bottom));
+  }
+  #dock:not([hidden]),
+  #stickBuy:not([hidden]) {
+    display: flex;
+    position: fixed;
+    z-index: 6;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    padding: 5px 8px calc(5px + env(safe-area-inset-bottom));
+    background: var(--paper);
+    border-top: 1px solid var(--trim);
+    box-shadow: 0 -6px 20px #29145308;
+    align-items: center;
+  }
+  #dock a {
+    font-size: 11px;
+    background: none;
+    color: var(--quiet);
+    padding: 5px 1px;
+    gap: 3px;
+    flex: 1;
+    flex-direction: column;
+    min-height: 46px;
+    text-align: center;
+    font-weight: 600;
+  }
+  #dock a[aria-current] {
+    color: var(--accent);
+    background: var(--light);
+  }
+  #stickBuy:not([hidden]) {
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    justify-content: space-between;
+    gap: 10px;
+    color: var(--accent);
+  }
+  #stickBuy strong {
+    font-size: 14px;
+    min-width: 0;
+  }
+  #stickBuy .violet {
+    flex: none;
+    font-size: 13px;
+  }
+  html {
+    scroll-padding-bottom: 80px;
+  }
+  .collectionCover {
+    display: block;
+    margin: 12px 0;
+  }
+  .collectionCover > img {
+    width: 100%;
+    display: block;
+    max-height: none;
+  }
+  .collectionCover > div {
+    padding: 13px 16px;
+  }
+  .collectionCover h1 {
+    font-size: 22px;
+    margin: 4px 0 10px;
+  }
+  .peek {
+    width: 32px;
+    height: 32px;
+    min-height: 32px;
+    left: 7px;
+    top: 7px;
+  }
+  .journey {
+    padding: 16px 0;
+  }
+  .paper {
+    padding: 16px;
+  }
+  .billHero {
+    margin: -16px -16px 14px;
+  }
+  .profileBand {
+    padding: 18px;
+    gap: 12px;
+  }
+  .identity {
+    width: 56px;
+    height: 56px;
+  }
+  .profileBand .soft {
+    margin: 0;
+    min-height: 36px;
+  }
+  .orderLine {
+    grid-template-columns: 56px minmax(0, 1fr);
+    gap: 1px 10px;
+  }
+  .orderThumb,
+  .orderThumb .fit {
+    grid-row: 1/3;
+    width: 56px;
+    height: 56px;
+  }
+  .orderLine b {
+    grid-column: 2;
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .journey,
+  .collectionCover,
+  .studio,
+  .servicePage,
+  #quickView[open],
+  .cartBoard,
+  .storeRows {
+    animation: shopIn 0.2s ease-out;
+  }
+  @keyframes shopIn {
+    from {
+      opacity: 0.65;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #211e30;
+  --trim: #403854;
+  --ink: #f6f3ff;
+  --quiet: #c4bdd9;
+  --light: #393052;
+  --accent: #ceb5ff;
+  background: #151320;
+}
+html[data-theme="dark"] body {
+  background: #151320;
+  color: var(--ink);
+}
+[data-theme="dark"]
+  :is(
+    header,
+    .headerCart,
+    .panel,
+    summary,
+    select,
+    dialog,
+    .storeCard,
+    .storeHead,
+    .searchBox,
+    .storeDiscovery .searchBox,
+    .shopLinks a,
+    .storeOrder,
+    .storeModes button,
+    .groupCard,
+    .kindTabs,
+    .tools .selectBox,
+    .tools button,
+    .grid article,
+    .servicePage,
+    .packageChoices li label,
+    .serviceRange,
+    .deliveryNote,
+    .serviceButtons + .serviceLink,
+    .cartBoard,
+    .cartRow,
+    .receipt,
+    .cartLayout .receipt,
+    .receiptBody,
+    .bagTools,
+    .savedRow,
+    .notice,
+    .emptyBag,
+    .shelfItem,
+    .matchGrid article,
+    .viewActions button,
+    .goCompare,
+    .trail a,
+    .trail button,
+    .pager button,
+    .storeEmpty,
+    .profileLinks a,
+    .storeTags button,
+    .shopAll,
+    .groupShelf button:not(.groupCard),
+    .serviceBody .serviceLink,
+    #drawer button,
+    .filterActions button,
+    #filterSheet label,
+    .filters button,
+    .bagBatch button,
+    #jumpTotal,
+    .frameChoice,
+    .giftType,
+    .related a,
+    .peek,
+    .saveFrame,
+    .storeSave,
+    .themeSwitch
+  ) {
+  background-color: var(--paper);
+  color: var(--ink);
+  border-color: var(--trim);
+}
+[data-theme="dark"]
+  :is(
+    .logo,
+    .wideNav a,
+    .serviceBody,
+    .storeCopy,
+    .storeCopy strong,
+    .itemText a,
+    .savedText a,
+    .shelfItem strong,
+    .storeCard a,
+    .storeHead h1,
+    .storeBar h2,
+    .shopLinks a,
+    .groupName b,
+    .groupName,
+    .trail #same,
+    .storeFront h2,
+    .browseHeading h1,
+    .studio h1,
+    .grid article a,
+    .cartHead h1,
+    .kindTabs button,
+    .productName,
+    .itemText,
+    .receiptBody,
+    .rowCost,
+    .pricePair,
+    .searchBox input,
+    .packageChoices label,
+    .bagAll,
+    .lineInfo,
+    .selectBox select,
+    .cartRow strong,
+    .storeFront .storeOrder select,
+    .shopLinks span:last-child,
+    .brandName,
+    .servicePage h1,
+    .servicePage label,
+    .grid article strong
+  ) {
+  color: var(--ink);
+}
+[data-theme="dark"]
+  :is(
+    .storeCopy small,
+    .itemText small,
+    .serviceBody p,
+    .serviceBody small,
+    .wideNav a,
+    .deliveryNote span,
+    .storeFront p:not(.heroWords p),
+    .cartRow small,
+    .receiptBody small,
+    .receiptBody p,
+    .trail,
+    .lineInfo,
+    .storeBar,
+    .listOrigin,
+    .grid article small,
+    footer,
+    .searchBox input::placeholder
+  ) {
+  color: var(--quiet);
+}
+[data-theme="dark"]
+  :is(
+    .storeMeta b,
+    .shopAll,
+    .cartText,
+    .grid article b,
+    .servicePriceLine h2,
+    .wideNav a[aria-current],
+    .storeCopy b,
+    .rowCost strong,
+    .logo b,
+    .kindTabs button[aria-pressed="true"]
+  ) {
+  color: var(--accent);
+}
+[data-theme="dark"]
+  :is(
+    .bagTools,
+    .packageChoices label:has(:checked),
+    .shopLinks a[aria-current],
+    .kindTabs button[aria-pressed="true"],
+    .detailIndex,
+    .watchProduct[aria-pressed="true"]
+  ) {
+  background: var(--light);
+  color: var(--accent);
+}
+[data-theme="dark"] .headerCart {
+  background: transparent;
+}
+[data-theme="dark"] .storeHero .heroWords p {
+  color: inherit;
+}
+[data-theme="dark"] .storeCard .supply,
+[data-theme="dark"] .rowCost .availability {
+  color: #784204;
+}
+[data-theme="dark"] #drawer button:hover {
+  background: var(--light);
+}

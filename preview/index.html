@@ -1430,6 +1430,7 @@
     /*BROWSE_STYLES*/
     /*STORE_STYLES*/
     /*SHOP_FILTER_STYLES*/
+    /*SHOPPING_CSS*/
   </style>
   <header></header>
   <span id="cartStatus" role="status" aria-atomic="true"></span>
@@ -1438,10 +1439,16 @@
   <main tabindex="-1"></main>
   <dialog id="groupPicker"></dialog>
   <dialog id="filterSheet" aria-labelledby="filterTitle"></dialog>
+  <dialog id="quickView" aria-labelledby="peekTitle"></dialog>
+  <nav id="dock" aria-label="Puni Store"></nav>
   <footer></footer>
   <script>
     /*DETAIL_ENTRY*/
     const products = CATALOG_DATA;
+    const fixturePrices = new Map(/*LAB_OVERRIDES*/ []);
+    for (const row of products)
+      if (fixturePrices.has(row.slug))
+        row.variants[0].sellPriceUsdCents = fixturePrices.get(row.slug);
     const words = [
       ["Giỏ", "Cart", "Корзина"],
       ["Ngôn ngữ", "Language", "Язык"],
@@ -1712,6 +1719,7 @@
     // While hosted, keep selections scoped to the current view. Identity is never derived from an avatar URL.
     const standalone = location.protocol === "file:";
     function clearViewerSelections() {
+      clearShopping();
       if (standalone) return;
       cart.clear();
       unchecked.clear();
@@ -1736,6 +1744,9 @@
             recent: standalone ? recent : [],
             lang,
             cur,
+            dark: document.documentElement.dataset.theme === "dark",
+            watching: standalone ? [...watches] : [],
+            parked: standalone ? [...parked] : [],
             cart: standalone ? [...cart] : [],
             unchecked: standalone
               ? [...unchecked].filter((id) => cart.has(id))
@@ -1959,6 +1970,10 @@
       close: "m6 6 12 12M6 18 18 6",
       photo:
         "M14 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-8M2 17l5-5 4 4 3-3 5 5M16 5h7M19.5 1.5v7M8 8.7a1 1 0 1 0 0 .1",
+      bell: "M5 16v-6a7 7 0 1 1 14 0v6l2 2H3l2-2m5 5h4",
+      eye: "M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+      moon: "M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z",
+      home: "M3 10 12 3l9 7v11h-6v-7H9v7H3Z",
       sparkle:
         "M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 1v7m-3.5-3.5h7",
     };
@@ -2221,7 +2236,8 @@
             )
             .join("") +
           "</nav>" +
-          shopMenu();
+          shopMenu() +
+          extraMenu();
         d.onclick = (e) => {
           if (e.target === d && e.clientX > d.getBoundingClientRect().right) {
             d.close();
@@ -2236,6 +2252,10 @@
           if (!btn) return;
           d.close();
           if (btn.id === "closeNav") return;
+          if (btn.id === "menuTheme") {
+            switchTheme();
+            return;
+          }
           const i = Number(btn.dataset.nav);
           if (i === 6) {
             openBag();
@@ -2291,7 +2311,9 @@
           : t(22)) +
         ' <a href="https://www.exchangerate-api.com/">Rates by ExchangeRate-API</a>';
       if (id !== "cart") cartEdit = null;
-      if (id === "compare") {
+      if (id === "checkout") showReview(main);
+      else if (id === "account") showAccount(main);
+      else if (id === "compare") {
         renderCompare(main);
       } else if (id === "saved" || id === "recent") {
         showStoreList(main, id);
@@ -2327,6 +2349,7 @@
         );
       }
       if (x || serviceBySlug.has(id)) bindListingReturn(main);
+      enhanceStore(main, id, x);
       document.title = id
         ? (x?.name || $("main h1,main h2")?.textContent || "Discord") +
           " · Puni Store"
@@ -2432,6 +2455,7 @@
         !e.ctrlKey &&
         !e.altKey &&
         !e.metaKey &&
+        !$("#quickView").open &&
         !$("#drawer").open &&
         !$("#groupPicker").open &&
         !$("#filterSheet").open &&
@@ -2523,6 +2547,7 @@
         resetStore();
         if (target === "decor") resetBrowse();
       }
+      if ($("#quickView").open) $("#quickView").close();
       if ($("#zoomView").open) $("#zoomView").close();
       if ($("#groupPicker").open) $("#groupPicker").close();
       if ($("#filterSheet").open) $("#filterSheet").close();
@@ -2532,8 +2557,14 @@
       $("main").focus();
       scrollTo(0, 0);
     };
+    /*SHOPPING*/
     try {
       let s = JSON.parse(localStorage.getItem("puni-preview-v1"));
+      if (s.dark === true) document.documentElement.dataset.theme = "dark";
+      if (standalone && Array.isArray(s.watching))
+        for (const k of s.watching) if (lineItem(k)) watches.add(k);
+      if (standalone && Array.isArray(s.parked))
+        for (const k of s.parked) if (staged.has(k)) parked.add(k);
       if (langs[s.lang] && Number.isInteger(s.lang)) lang = s.lang;
       if (valid(s.fx)) {
         fx = s.fx;
@@ -2542,7 +2573,7 @@
       if (standalone && Array.isArray(s.recent))
         recent = s.recent.filter((k) => lookupItem(k)).slice(0, 6);
       if (standalone && Array.isArray(s.cart))
-        cart = new Set(s.cart.filter((k) => bySlug.has(k)));
+        cart = new Set(s.cart.filter((k) => lineItem(k)));
       if (standalone && Array.isArray(s.unchecked))
         for (const id of s.unchecked) if (cart.has(id)) unchecked.add(id);
       if (standalone && Array.isArray(s.saved))

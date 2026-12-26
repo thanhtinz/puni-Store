@@ -1,6 +1,17 @@
-// Shared storefront for public services and Discord decor. A service SKU is
-// never a decor/cart item, even when the two feeds share numeric variant IDs.
+// Service variants and Decor have separate keys, even when numeric IDs overlap.
 const services = SERVICE_DATA;
+for (const s of services) {
+  for (const offer of s.variants) {
+    const key = "svc-" + offer.id;
+    if (fixturePrices.has(key)) offer.minTotalCents = fixturePrices.get(key);
+  }
+  if (fixturePrices.size) {
+    const priced = s.variants
+      .map((o) => o.minTotalCents)
+      .filter((n) => n !== null);
+    s.from = priced.length ? Math.min(...priced) : null;
+  }
+}
 const serviceBySlug = new Map(services.map((x) => [x.slug, x]));
 const storeSections = ["boost", "nitro", "decor", "members", "engagement"];
 const storeText = {
@@ -263,7 +274,7 @@ function storeCard(x, terms = [], selections = null) {
  <div class="storeCopy"><strong>${esc(x.name)}</strong><small>${esc(caption)}</small>
  <span class="listOrigin">${icon(service ? "layers" : "tiles")}${esc(service ? shopText(x.section) : x.collectionName)}</span>
  <div class="storeMeta"><b>${amount}</b>
- <span class="supply">${service ? shopText("out") : t(12)}</span></div></div></a>${storeSave(x, pack)}</article>`;
+ <span class="supply">${service ? shopText("out") : t(12)}</span></div></div></a>${storeSave(x, pack)}${peek()}</article>`;
 }
 function storeRows(rows, terms = [], selections = null) {
   return `<div class="storeRows">${rows.map((x) => storeCard(x, terms, selections)).join("")}</div>`;
@@ -327,7 +338,7 @@ function rememberListing(link, detail = true) {
 }
 function noteDetailOrigin() {
   const view = returnViews.get(pendingDetailId);
-  if (view && view.href === location.hash)
+  if (view && (view.target || view.href) === location.hash)
     history.replaceState({ ...history.state, puniOrigin: pendingDetailId }, "");
   pendingDetailId = 0;
 }
@@ -619,9 +630,12 @@ function showShop(main, route) {
     $(".storeDiscovery .clearStore").hidden = !storeQuery;
     visibleResults = size;
     storeResults(route);
+    suggestions(input);
   };
   input.oninput = searchNow;
+  setupSearch(input);
   input.onfocus = () => {
+    suggestions(input);
     if (innerWidth <= 640 && input.getBoundingClientRect().top > 180)
       $(".storeDiscovery").scrollIntoView({ block: "start" });
   };
@@ -686,6 +700,7 @@ function showService(main, x) {
  ${multiple ? `<h3 id="packageTitle">${shopText("duration")}</h3><ul class="packageChoices" aria-labelledby="packageTitle">${variants}</ul>` : ""}
  ${q ? `<div class="serviceRange"><span>${shopText("amount")}</span><strong>${fmt(q.min)} – ${fmt(q.max)}</strong><small>${shopText("step")} ${fmt(q.step)}</small></div>` : ""}
  <p class="deliveryNote">${icon("info")}<span>${shopText(x.delivery)}</span></p>
+ <div class="serviceButtons"><button type="button" class="violet" id="putService"></button><span id="watchSlot"></span></div>
  <a class="serviceLink">${multiple ? shopText("choose") : t(20)} ${icon("external")}</a>
  <small>${shopText("preview")}</small></div></section>
  ${storeHeading(shopText("related"), "products")}${storeRows(suggestions.slice(0, 4))}</div>`;
@@ -712,6 +727,7 @@ function showService(main, x) {
     usd.textContent = usd.hidden
       ? ""
       : `${shopText("basePrice")} · ${money(v.minTotalCents, "USD")}`;
+    wirePackage(x, v);
     const link = $(".serviceLink");
     link.href = `https://punistore.com/product/${x.slug}?variant=${v.id}`;
     link.setAttribute("aria-label", link.textContent.trim() + " · " + label);
