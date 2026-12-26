@@ -33,6 +33,16 @@ Nếu trang chạy đúng origin https://punistore.com và không có thuộc t�
 
 Với URL ảnh Discord hợp lệ, avatar tài khoản thay cho linh vật và không cần tải ảnh thủ công. Khi không có URL hợp lệ hoặc tải ảnh thất bại, dùng linh vật và cho phép thử ảnh cục bộ. Không lưu URL avatar vào bộ nhớ trình duyệt lâu dài. Chạy node viewer-test.cjs Puni-detail.html để kiểm tra với dữ liệu mô phỏng và yêu cầu mạng đã chặn. Chưa triển khai vào ứng dụng V2.
 
+## Trang chủ và danh mục
+
+Chạy `node build.cjs` để nhúng giao diện từ browse.js và browse.css. Mở Puni.html từ trang chủ hoặc Puni-catalog.html để vào danh mục. Cả hai dùng cùng dữ liệu sản phẩm. Thao tác trong cùng tệp để giữ giỏ, bộ lọc và ảnh thử khi chuyển màn hình.
+
+Trên trang chủ, chọn chấm dưới ảnh để chuyển giữa ba mẫu. Nhấn vào ảnh để thử mẫu đang xem. Chọn Xem tất cả ở mục Bộ sưu tập để tìm bộ theo tên. Mục Gợi ý đưa một số khung được chọn thủ công lên đầu, không dựa vào doanh số. Có thể đổi thứ tự theo tên hoặc giá. Bộ lọc giá tối đa lưu mốc theo cent USD để giữ nguyên tập kết quả khi đổi tiền hiển thị.
+
+Nút hình người bật hoặc tắt ảnh đại diện trên các thẻ. Khi có avatar Discord, trang mặc định dùng ảnh đó. Với khách, có thể dùng linh vật hoặc ảnh đã thử ở trang chi tiết. Chọn tim để lưu yêu thích, xe đẩy để thêm, dấu tích để xem giỏ hàng. Sản phẩm chưa mở bán vẫn không thể thanh toán.
+
+Chạy `node browse-test.cjs Puni.html` với Edge và Playwright để kiểm tra từ trang chủ đến giỏ, bao gồm tìm bộ, lọc, sắp xếp, chuyển tiền tệ, đổi ngôn ngữ, bàn phím và tình huống lỗi ảnh. Bài kiểm tra dùng ảnh thật từ Discord CDN và tỷ giá cố định.
+
 ## Trang chi tiết và giỏ hàng
 
 Mở Puni-detail.html để xem Frost Bloom. Chọn Avatar hoặc Chỉ khung. Có thể đổi mẫu trong cùng bộ sưu tập bằng nút hai bên ảnh, phím mũi tên trái và phải hoặc vuốt ngang trên ảnh. Chế độ xem hiện tại được giữ khi đổi khung hoặc phóng to. Avatar Discord được ưu tiên khi có phiên đăng nhập được ứng dụng cung cấp.

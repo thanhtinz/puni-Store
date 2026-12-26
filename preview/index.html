@@ -93,28 +93,6 @@
       background: #271b44;
       color: white;
     }
-    .hero {
-      background:
-        radial-gradient(ellipse at 80% 65%, #8553d5, transparent 48%), #221442;
-      border-radius: 30px;
-      color: white;
-      display: grid;
-      grid-template-columns: 55% 45%;
-      align-items: center;
-      padding: 5%;
-      overflow: hidden;
-    }
-    .hero h1 {
-      font-size: clamp(38px, 5vw, 72px);
-      letter-spacing: -0.055em;
-      line-height: 1.05;
-      margin: 20px 0 30px;
-    }
-    .hero small {
-      color: #cfef89;
-      letter-spacing: 2px;
-      font-weight: 800;
-    }
     .btn {
       background: #d6fa89;
       color: #251e37;
@@ -122,89 +100,16 @@
       display: inline-block;
       border: none;
     }
-    .art {
-      position: relative;
-      display: grid;
-      place-items: center;
-      background: repeating-radial-gradient(
-        circle,
-        #ffffff20 0 1px,
-        transparent 2px 35px
-      );
-      border-radius: 50%;
-    }
-    .art img {
-      width: 65%;
-      filter: drop-shadow(0 8px 16px #301354);
-    }
-    .art:before {
-      content: "✦";
-      position: absolute;
-      font-size: 64px;
-      color: #e0ff9e;
-    }
-    .art:after {
-      content: "✧";
-      position: absolute;
-      right: 4%;
-      top: 7%;
-      font-size: 44px;
-    }
-    .tools {
-      margin: 18px 0;
-    }
-    .tools input {
-      flex: 1;
-      min-width: 170px;
-    }
     h2 {
       font-size: 29px;
       letter-spacing: -1px;
       margin: 30px 0 12px;
     }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 18px;
-    }
-    article {
-      background: white;
-      padding: 10px;
-      border: 1px solid #ebe8ee;
-      border-radius: 22px;
-      position: relative;
-      min-width: 0;
-    }
-    article button {
-      position: absolute;
-      right: 16px;
-      top: 16px;
-      border: none;
-      border-radius: 50%;
-      font-size: 21px;
-      padding: 5px;
-      width: 40px;
-      height: 40px;
-      color: #603ada;
-    }
     .media {
-      background: radial-gradient(circle, #fff 0 29%, transparent 30%), #ebe5ff;
-      border-radius: 16px;
       display: grid;
       place-items: center;
-      aspect-ratio: 1.25;
-    }
-    article:nth-child(4n + 2) .media {
-      background-color: #d9eff4;
-    }
-    article:nth-child(4n + 3) .media {
-      background-color: #ffe3d7;
-    }
-    article:nth-child(4n) .media {
-      background-color: #e4efd4;
     }
     .media img {
-      width: 62%;
       height: auto;
       aspect-ratio: 1;
       object-fit: contain;
@@ -252,33 +157,6 @@
       max-width: 100%;
     }
     @media (max-width: 800px) {
-      .grid {
-        grid-template-columns: repeat(2, 1fr);
-        gap: 9px;
-      }
-      .hero {
-        grid-template-columns: 1fr;
-      }
-      .hero {
-        position: relative;
-        padding: 24px;
-      }
-      .hero h1 {
-        max-width: 72%;
-        font-size: 34px;
-      }
-      .art {
-        position: absolute;
-        width: 48%;
-        right: -8%;
-        bottom: 12%;
-      }
-      .art:before {
-        font-size: 24px;
-      }
-      .art:after {
-        font-size: 18px;
-      }
       header {
         gap: 6px;
         position: relative;
@@ -299,25 +177,6 @@
         font-size: 14px;
         padding: 10px;
       }
-      .tools input {
-        flex-basis: 100%;
-      }
-      .tools select {
-        flex: 1;
-        font-size: 14px;
-        padding: 10px 6px;
-      }
-      article {
-        padding: 6px;
-        font-size: 14px;
-      }
-      article button {
-        top: 9px;
-        right: 9px;
-        width: 32px;
-        height: 32px;
-        font-size: 17px;
-      }
       .line {
         flex-wrap: wrap;
       }
@@ -328,49 +187,6 @@
         max-width: 40%;
       }
     }
-    .pager {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 14px;
-      margin: 24px auto;
-    }
-    .pager button:disabled {
-      opacity: 0.45;
-      cursor: default;
-    }
-    .media img {
-      color: #382a56;
-    }
-    .recent {
-      display: flex;
-      overflow: auto;
-      gap: 10px;
-      padding: 5px;
-    }
-    .recent a {
-      flex: 0 0 145px;
-      font-size: 14px;
-    }
-    .recent img {
-      width: 74px;
-      height: 74px;
-    }
-    .recent .media {
-      aspect-ratio: 1.5;
-    }
-    .tools select {
-      max-width: 220px;
-    }
-    @media (max-width: 800px) {
-      .tools select {
-        max-width: 45%;
-      }
-      .tools input {
-        flex-basis: 100%;
-      }
-    }
-
     #burger,
     #closeNav {
       display: grid;
@@ -719,7 +535,9 @@
       box-shadow: 0 12px 55px #1206354a;
     }
     .fit .portrait.mascot,
-    .related .mascot {
+    .related .mascot,
+    .decorMedia .mascot,
+    .heroPortrait.mascot {
       background: #6452bf url("PUNI_MASCOT") center/cover;
     }
     .showcase .overlay {
@@ -1582,22 +1400,6 @@
     .showcase .avatarSource span {
       background: #c7fb8f;
     }
-    .recent .media.personal img[data-discord-avatar] {
-      width: 59px;
-    }
-    .media.personal {
-      position: relative;
-      isolation: isolate;
-    }
-    .media.personal img[data-discord-avatar] {
-      position: absolute;
-      width: 49.6%;
-      height: auto;
-      aspect-ratio: 1;
-      border-radius: 50%;
-      object-fit: cover;
-      z-index: -1;
-    }
     @media (max-width: 370px) {
       .avatarSource {
         font-size: 12px;
@@ -1605,12 +1407,14 @@
       }
     }
     /*CART_STYLES*/
+    /*BROWSE_STYLES*/
   </style>
   <header></header>
   <span id="cartStatus" role="status" aria-atomic="true"></span>
   <dialog id="drawer" aria-label="Menu"></dialog>
   <dialog id="zoomView"></dialog>
   <main tabindex="-1"></main>
+  <dialog id="groupPicker"></dialog>
   <footer></footer>
   <script>
     /*DETAIL_ENTRY*/
@@ -1788,6 +1592,7 @@
       avatar = "";
       discordAvatar = next;
       frameOnly = false;
+      showFaces = null;
       const zoom = $("#zoomView");
       if (zoom.open) zoom.close();
       zoom.replaceChildren();
@@ -1891,10 +1696,7 @@
       cartEdit = null;
       picks = null;
       filterMatch = "";
-      q = col = "";
-      sort = 0;
-      fav = false;
-      page = 1;
+      resetBrowse();
     }
     function persist() {
       try {
@@ -1924,61 +1726,8 @@
             "</option>",
         )
         .join("");
-    const media = (x) =>
-      (discordAvatar
-        ? '<div class="media personal">' + portrait("catalogPortrait")
-        : '<div class="media">') +
-      '<img loading="lazy" width="240" height="240" src="' +
-      esc(x.imageUrl) +
-      '" alt="' +
-      esc(x.name) +
-      '"></div>';
     const back = () => '<a href="#catalog">← ' + t(5) + "</a>";
-    function list(reset = false) {
-      if (reset) page = 1;
-      let a = products.filter(
-        (x) =>
-          (!fav || saved.has(x.slug)) &&
-          (!col || x.collectionName === col) &&
-          fold(q.trim())
-            .split(/\s+/)
-            .every((word) => searchIndex.get(x.slug).includes(word)),
-      );
-      if (sort) a.sort((x, y) => (price(x) - price(y)) * (sort === 1 ? 1 : -1));
-      $("#count").textContent = a.length;
-      let pages = Math.ceil(a.length / size);
-      page = Math.max(1, Math.min(page, pages));
-      $(".pager").innerHTML =
-        pages > 1
-          ? '<button id="prev" aria-label="' +
-            t(26) +
-            '" ' +
-            (page === 1 ? "disabled" : "") +
-            ">←</button><span>" +
-            page +
-            " / " +
-            pages +
-            '</span><button id="next" aria-label="' +
-            t(27) +
-            '" ' +
-            (page === pages ? "disabled" : "") +
-            ">→</button>"
-          : "";
-      $(".grid").innerHTML =
-        a
-          .slice((page - 1) * size, page * size)
-          .map(
-            (x) =>
-              `<article><a href="#${x.slug}">${media(x)}<div class="info"><small>${esc(x.collectionName)}</small><strong>${esc(x.name)}</strong><b>${money(price(x))}</b><small>${esc(v(x).name)} · ${t(12)}</small></div></a><button data-save="${x.slug}" aria-label="${t(11)} · ${esc(x.name)}" aria-pressed="${saved.has(x.slug)}">${saved.has(x.slug) ? "♥" : "♡"}</button></article>`,
-          )
-          .join("") ||
-        "<div>" +
-          t(18) +
-          '<p><button id="reset">' +
-          t(28) +
-          "</button></p></div>";
-    }
-
+    /*BROWSE_COMPONENT*/
     const bySlug = new Map(products.map((x) => [x.slug, x]));
     const frame = (x, lazy = false) =>
       `<div class="fit">${portrait("portrait", '<span class="portrait mascot"></span>')}<img class="overlay" ${lazy ? 'loading="lazy"' : ""} src="${esc(x.imageUrl)}" alt="${esc(x.name)}"></div>`;
@@ -2133,6 +1882,11 @@
     };
     const copy = (k) => studioCopy[k][lang];
     const shapes = {
+      search: "M19 10.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0Zm-2.5 6L22 22",
+      person: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0",
+      sort: "M4 6h16M4 12h11M4 18h6",
+      layers: "m12 3 10 5-10 5L2 8Zm-10 9 10 5 10-5M2 16l10 5 10-5",
+      downSmall: "m6 9 6 6 6-6",
       cart: "M2 3h2.1a1.5 1.5 0 0 1 1.46 1.14L6 6h14.5a1 1 0 0 1 .97 1.25l-1.58 6.12A2.2 2.2 0 0 1 17.76 15H9.6a2.2 2.2 0 0 1-2.14-1.68L6 6 M10 19.8a1.05 1.05 0 1 1-2.1 0 1.05 1.05 0 0 1 2.1 0M19.2 19.8a1.05 1.05 0 1 1-2.1 0 1.05 1.05 0 0 1 2.1 0",
       info: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v5M12 7.8v.2",
       down: "M12 4v16m-7-7 7 7 7-7",
@@ -2372,7 +2126,7 @@
         x = products.find((y) => y.slug === id),
         main = $("main");
       $("header").innerHTML =
-        `<button id="burger" aria-label="Menu" aria-haspopup="dialog" aria-controls="drawer"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button><a class="logo" href="#">puni<b>✦</b>store</a><details><summary>${langs[lang].toUpperCase()} · ${cur}</summary><div class="panel"><label>${t(1)}<select id="lang">${options(["Tiếng Việt", "English", "Русский"], lang)}</select></label><label>${t(2)}<select id="cur">${options(valid(fx) ? cs : ["USD"], cs.indexOf(cur))}</select></label><small>${t(17)}</small></div></details><a class="dark btn headerCart" href="#cart" title="${t(14)}" aria-label="${t(14)} (${cart.size})"${id === "cart" || id === "review" ? ' aria-current="page"' : ""}>${icon("cart")}<span class="cartCount" aria-hidden="true">${cart.size}</span></a>`;
+        `<button id="burger" aria-label="Menu" aria-haspopup="dialog" aria-controls="drawer"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button><a class="logo" data-browse="home" href="#">puni<b>✦</b>store</a>${browseNav(id)}<details><summary>${langs[lang].toUpperCase()} · ${cur}</summary><div class="panel"><label>${t(1)}<select id="lang">${options(["Tiếng Việt", "English", "Русский"], lang)}</select></label><label>${t(2)}<select id="cur">${options(valid(fx) ? cs : ["USD"], cs.indexOf(cur))}</select></label><small>${t(17)}</small></div></details><a class="dark btn headerCart" href="#cart" title="${t(14)}" aria-label="${t(14)} (${cart.size})"${id === "cart" || id === "review" ? ' aria-current="page"' : ""}>${icon("cart")}<span class="cartCount" aria-hidden="true">${cart.size}</span></a>`;
       $("#burger").onclick = () => {
         const d = $("#drawer");
         const labels = [
@@ -2422,9 +2176,7 @@
             $("#lang").focus();
             return;
           }
-          q = col = "";
-          page = 1;
-          sort = 0;
+          resetBrowse();
           fav = i === 3;
           history.pushState(
             null,
@@ -2499,13 +2251,7 @@
         showStudio(main, x);
         attachPhoto();
         $("#match").onclick = () => openCompare(id);
-        $("#same").onclick = () => {
-          q = "";
-          fav = false;
-          col = x.collectionName;
-          page = 1;
-          location.hash = "catalog";
-        };
+        $("#same").onclick = () => goBrowse(false, false, x.collectionName);
         $("#love").onclick = () => {
           saved.has(id) ? saved.delete(id) : saved.add(id);
           render();
@@ -2520,56 +2266,7 @@
       } else if (["cart", "review"].includes(id)) {
         showBag(main);
       } else {
-        let cols = [
-          "",
-          ...[...new Set(products.map((y) => y.collectionName))].sort((a, b) =>
-            a.localeCompare(b),
-          ),
-        ];
-        main.innerHTML =
-          (id
-            ? ""
-            : `<section class="hero"><div><small>PUNI / AVATAR DECOR</small><h1>${t(3)}</h1><a class="btn" href="#catalog">${t(4)} ↗</a></div><a class="art" href="#${products[0].slug}"><img fetchpriority="high" src="${products[0].imageUrl}" alt="${esc(products[0].name)}"></a></section>`) +
-          `<div class="matchTitle"><h2>${t(5)} <small id="count" aria-live="polite"></small></h2><a href="#compare" class="goCompare">⇄ ${t(37)}</a></div><div class="tools"><input type="search" aria-label="${t(36)}" placeholder="${t(36)}" value="${esc(q)}"><select id="col" aria-label="${t(5)}">${options([t(7), ...cols.slice(1)], cols.indexOf(col))}</select><select id="sort" aria-label="${t(8)}">${options([t(8), t(9), t(10)], sort)}</select><button id="fav" aria-pressed="${fav}">♡ ${t(11)}</button></div><div class="grid"></div><nav class="pager"></nav>${
-            recent.length
-              ? "<h2>" +
-                t(25) +
-                '</h2><div class="recent">' +
-                recent
-                  .map((k) => products.find((y) => y.slug === k))
-                  .filter(Boolean)
-                  .map(
-                    (y) =>
-                      '<a href="#' +
-                      y.slug +
-                      '">' +
-                      media(y) +
-                      esc(y.name) +
-                      "</a>",
-                  )
-                  .join("") +
-                "</div>"
-              : ""
-          }`;
-        $("input").oninput = (e) => {
-          q = e.target.value;
-          list(true);
-        };
-        $("#col").onchange = (e) => {
-          col = cols[+e.target.value];
-          list(true);
-        };
-        $("#sort").onchange = (e) => {
-          sort = +e.target.value;
-          list(true);
-        };
-        $("#fav").onclick = () => {
-          page = 1;
-          fav = !fav;
-          render();
-          $("#fav").focus();
-        };
-        list();
+        showBrowse(main, !id);
       }
       document.title =
         (x?.name || $("h1,h2")?.textContent || "Decor") + " · Puni Store";
@@ -2577,18 +2274,32 @@
     }
     document.onclick = (e) => {
       if (!(e.target instanceof HTMLElement)) return;
-      if (["prev", "next"].includes(e.target.id)) {
-        page += e.target.id === "next" ? 1 : -1;
+      const link = e.target.closest("[data-browse]");
+      if (
+        link instanceof HTMLAnchorElement &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.shiftKey &&
+        !e.altKey
+      ) {
+        e.preventDefault();
+        goBrowse(
+          link.dataset.browse === "home",
+          link.dataset.browse === "saved",
+        );
+        return;
+      }
+      if (["prev", "next"].includes(e.target.id) || e.target.dataset.page) {
+        page =
+          Number(e.target.dataset.page) ||
+          page + (e.target.id === "next" ? 1 : -1);
         list();
         $(".grid a")?.focus();
         $(".tools").scrollIntoView();
         return;
       }
       if (e.target.id === "reset") {
-        q = col = "";
-        fav = false;
-        sort = 0;
-        page = 1;
+        resetBrowse();
         render();
         $("input").focus();
         return;
@@ -2597,7 +2308,9 @@
       if (save) {
         saved.has(save) ? saved.delete(save) : saved.add(save);
         list();
-        $('[data-save="' + save + '"]')?.focus();
+        ($('[data-save="' + save + '"]') || $("#fav")).focus({
+          preventScroll: true,
+        });
         persist();
       }
       if (!e.target.closest("details")) $("details").open = false;
@@ -2609,6 +2322,7 @@
         !e.altKey &&
         !e.metaKey &&
         !$("#drawer").open &&
+        !$("#groupPicker").open &&
         !$("details").open &&
         $("input[type=search]") &&
         !(e.target instanceof HTMLInputElement)
@@ -2654,6 +2368,13 @@
             setAvatar("");
             return;
           }
+          if (el.classList.contains("frameImg") && el.parentElement) {
+            const note = document.createElement("span");
+            note.className = "missingFrame";
+            note.textContent = t(29);
+            el.parentElement.replaceChildren(note);
+            return;
+          }
           el.alt = t(29) + " · " + el.alt;
         }
       },
@@ -2661,6 +2382,7 @@
     );
     window.onhashchange = () => {
       if ($("#zoomView").open) $("#zoomView").close();
+      if ($("#groupPicker").open) $("#groupPicker").close();
       ticket++;
       render();
       $("main").focus();

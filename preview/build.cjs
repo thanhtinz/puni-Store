@@ -35,6 +35,8 @@ for (const [src, dest] of [
   const html = fs
     .readFileSync(src, "utf8")
     .replace("PUNI_MASCOT", mascot)
+    .replace("/*BROWSE_COMPONENT*/", () => fs.readFileSync("browse.js", "utf8"))
+    .replace("/*BROWSE_STYLES*/", () => fs.readFileSync("browse.css", "utf8"))
     .replace("/*CART_COMPONENT*/", () => fs.readFileSync("cart.js", "utf8"))
     .replace("/*CART_STYLES*/", () => fs.readFileSync("cart.css", "utf8"))
     .replace("CATALOG_DATA", () =>
@@ -48,6 +50,13 @@ for (const [src, dest] of [
       html.replace(
         "/*DETAIL_ENTRY*/",
         'if(!location.hash)history.replaceState(null,"","#compare");',
+      ),
+    );
+    fs.writeFileSync(
+      path.join(path.dirname(output), "Puni-catalog.html"),
+      html.replace(
+        "/*DETAIL_ENTRY*/",
+        'if(!location.hash)history.replaceState(null,"","#catalog");',
       ),
     );
     const sample = data.find((p) => p.name === "Frost Bloom") ?? data[0];

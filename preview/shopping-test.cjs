@@ -102,6 +102,27 @@ const products = require("./catalog.json");
       next.name,
     );
     await counter(0);
+    // The first quick-add button starts below the phone viewport. Scroll
+    // through the shelf like a shopper before sending the next gesture.
+    await p.locator(".shelf").evaluate(
+      (el) =>
+        new Promise((resolve) => {
+          if (el.getBoundingClientRect().bottom <= innerHeight)
+            return resolve();
+          document.addEventListener("scrollend", () => resolve(), {
+            once: true,
+          });
+          el.scrollIntoView({ block: "center", behavior: "smooth" });
+        }),
+    );
+    await p.waitForFunction(() => {
+      const r = document.querySelector(".quickCart").getBoundingClientRect();
+      return (
+        r.top >
+          document.querySelector("header").getBoundingClientRect().bottom &&
+        r.bottom < innerHeight
+      );
+    });
     await p.tap(".quickCart");
     await counter(1);
     assert.equal(await p.innerText("h1"), next.name);
