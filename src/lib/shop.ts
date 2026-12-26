@@ -75,7 +75,7 @@ export async function listCatalog(db: PrismaClient): Promise<CatalogProduct[]> {
       variants: {
         where: { active: true },
         orderBy: [{ createdAt: "asc" }],
-        include: { _count: { select: { stock: { where: { status: "AVAILABLE" } } } } },
+        include: { _count: { select: { stock: { where: { status: "AVAILABLE", orderId: null } } } } },
       },
     },
   });
@@ -194,7 +194,7 @@ export async function createPendingOrder(
         const orderCode = makeOrderCode(order.seq);
 
         const candidates = await tx.stockItem.findMany({
-          where: { variantId: variant.id, status: "AVAILABLE" },
+          where: { variantId: variant.id, status: "AVAILABLE", orderId: null },
           orderBy: { createdAt: "asc" },
           take: qty,
           select: { id: true },
@@ -203,7 +203,7 @@ export async function createPendingOrder(
           throw new ShopError("OUT_OF_STOCK", `Kho chỉ còn ${candidates.length} — không đủ ${qty} bạn cần`);
         }
         const claimed = await tx.stockItem.updateMany({
-          where: { id: { in: candidates.map((c) => c.id) }, status: "AVAILABLE" },
+          where: { id: { in: candidates.map((c) => c.id) }, variantId: variant.id, status: "AVAILABLE", orderId: null },
           data: { status: "RESERVED", orderId: order.id },
         });
         if (claimed.count !== qty) {
@@ -276,6 +276,16 @@ export async function cancelPendingOrder(db: PrismaClient, orderId: string): Pro
 
 // ---------- Giao hàng khi đơn đã PAID ----------
 
+export function fieldsReady(raw: string | null, completed: Date | null): boolean {
+  if (!raw?.trim()) return true;
+  try {
+    const fields: unknown = JSON.parse(raw);
+    return Array.isArray(fields) && fields.every(field =>
+      field && typeof field.label === "string" && field.label.trim() &&
+      typeof field.required === "boolean" && (!field.required || completed != null));
+  } catch { return false; }
+}
+
 export interface DeliverResult {
   orderId: string;
   orderCode: string;
@@ -300,50 +310,55 @@ export async function deliverPaidOrder(db: PrismaClient, orderId: string): Promi
   return withSerializableRetry(() =>
     db.$transaction(
       async (tx) => {
-        const order = await tx.order.findUnique({ where: { id: orderId }, include: { items: true } });
+        const order = await tx.order.findUnique({
+          where: { id: orderId },
+          select: {
+            id: true, status: true, code: true, userId: true, totalVnd: true,
+            discountVnd: true, infoCompletedAt: true,
+            items: { take: 2, select: {
+              id: true, productName: true, variantName: true, quantity: true, variantId: true,
+              variant: { select: { customFields: true } },
+            } },
+          },
+        });
         if (!order || order.status !== "PAID") return null;
-
+        // Chỉ xử lý đơn một dòng do createPendingOrder hoặc web cùng schema tạo.
+        // Snapshot thiếu, nhiều dòng hoặc đã giao một phần cần đối soát thủ công.
+        const item = order.items[0];
+        if (order.items.length !== 1 || !item.variantId || !item.variant || item.quantity < 1) {
+          throw new ShopError("INVALID_INPUT", "Dòng đơn không hợp lệ, cần đối soát");
+        }
+        if (!fieldsReady(item.variant.customFields, order.infoCompletedAt)) return null;
+        const reserved = await tx.stockItem.findMany({
+          where: { orderId },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          select: { id: true, status: true, variantId: true, dataEnc: true },
+          take: item.quantity + 1,
+        });
+        if (reserved.length !== item.quantity ||
+            reserved.some(r => r.variantId !== item.variantId || r.status !== "RESERVED")) {
+          throw new ShopError("OUT_OF_STOCK", "Kho giữ không khớp dòng đơn, cần đối soát");
+        }
         const cas = await tx.order.updateMany({
           where: { id: orderId, status: "PAID" },
           data: { status: "DELIVERED" },
         });
         if (cas.count !== 1) return null;
-
-        const reserved = await tx.stockItem.findMany({
-          where: { orderId, status: "RESERVED" },
-          orderBy: { createdAt: "asc" },
-          select: { id: true, dataEnc: true, variantId: true },
-        });
-        if (reserved.length === 0) {
-          // Đơn PAID mà không còn kho giữ = bất thường: dừng giao, để admin xử lý.
-          throw new ShopError("OUT_OF_STOCK", `Đơn ${order.code} đã PAID nhưng không còn kho đã giữ`);
-        }
-        await tx.stockItem.updateMany({
-          where: { id: { in: reserved.map((r) => r.id) }, status: "RESERVED" },
+        const sold = await tx.stockItem.updateMany({
+          where: { id: { in: reserved.map(r => r.id) }, orderId, variantId: item.variantId, status: "RESERVED" },
           data: { status: "SOLD" },
         });
-        const deliveryPlain = reserved.map((r) => decryptSecret(r.dataEnc));
-        const first = await tx.variant.findUnique({
-          where: { id: reserved[0].variantId },
-          include: { product: true },
-        });
-        const encDelivery = encryptSecret(deliveryPlain.join("\n"));
-        const existingItem = order.items[0];
-        if (existingItem) {
-          await tx.orderItem.update({ where: { id: existingItem.id }, data: { deliveryData: encDelivery } });
-        } else {
-          await tx.orderItem.create({
-            data: {
-              orderId,
-              variantId: reserved[0].variantId,
-              productName: first?.product.name ?? "Sản phẩm",
-              variantName: first?.name ?? "",
-              priceVnd: first?.priceVnd ?? order.totalVnd,
-              quantity: reserved.length,
-              deliveryData: encDelivery,
-            },
-          });
+        if (sold.count !== item.quantity) throw new ShopError("OUT_OF_STOCK", "Kho đã thay đổi");
+        const deliveryPlain = reserved.map(r => decryptSecret(r.dataEnc));
+        const distinct = new Set(deliveryPlain.map(value => value.trim()));
+        if (distinct.has("") || distinct.size !== item.quantity) {
+          throw new ShopError("INVALID_INPUT", "Dữ liệu kho trống hoặc trùng trong đơn");
         }
+        const written = await tx.orderItem.updateMany({
+          where: { id: item.id, orderId, variantId: item.variantId, quantity: item.quantity, deliveryData: null },
+          data: { deliveryData: encryptSecret(deliveryPlain.join("\n")) },
+        });
+        if (written.count !== 1) throw new ShopError("INVALID_INPUT", "Dòng đơn đã thay đổi hoặc đã giao");
         // TIỀN TIẾT KIỆM: đơn đã chốt tại đây (CAS PAID -> DELIVERED
         // ở trên chỉ 1 transaction thắng) — cộng đúng số tiền được
         // giảm của đơn vào savingsVnd của khách TRONG CÙNG
@@ -359,8 +374,8 @@ export async function deliverPaidOrder(db: PrismaClient, orderId: string): Promi
           orderId,
           orderCode: order.code,
           userId: order.userId,
-          productName: first?.product.name ?? "Sản phẩm",
-          variantName: first?.name ?? "",
+          productName: item.productName,
+          variantName: item.variantName,
           quantity: reserved.length,
           totalVnd: order.totalVnd,
           deliveryItems: deliveryPlain,
@@ -403,14 +418,17 @@ export async function expireOrder(db: PrismaClient, orderId: string): Promise<bo
 
 // ---------- Truy vấn cho poller ----------
 
-export async function listPaidOrderIds(db: PrismaClient, take = 20): Promise<string[]> {
+// Rotate by immutable sequence so blocked orders cannot permanently crowd out newer ones.
+export async function paidBatch(db: PrismaClient, after = 0, take = 20) {
   const rows = await db.order.findMany({
-    where: { status: "PAID" },
-    orderBy: { paidAt: "asc" },
-    take,
-    select: { id: true },
+    where: { status: "PAID", seq: { gt: after } },
+    orderBy: { seq: "asc" }, take: take + 1, select: { id: true, seq: true },
   });
-  return rows.map((r) => r.id);
+  return { ids: rows.slice(0, take).map(r => r.id), next: rows.length > take ? rows[take - 1].seq : 0 };
+}
+
+export async function listPaidOrderIds(db: PrismaClient, take = 20): Promise<string[]> {
+  return (await paidBatch(db, 0, take)).ids;
 }
 
 export async function listExpiredOrderIds(db: PrismaClient, take = 20): Promise<string[]> {

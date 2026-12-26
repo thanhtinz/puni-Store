@@ -28,7 +28,7 @@ export function taodonStaffAllowed(args: ShopStaffAccessInput): boolean {
 }
 
 /** Staff actions require a server context. Admins and Manage Guild users
- * remain valid staff even when the ticket role list has not been configured. */
+ * remain valid staff even when the shop role list has not been configured. */
 export function shopStaffAllowed(args: ShopStaffAccessInput): boolean {
   if (!args.guildId) return false;
   if (args.isAdminPerm || args.isManageGuildPerm) return true;

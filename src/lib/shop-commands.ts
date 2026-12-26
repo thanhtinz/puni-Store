@@ -22,20 +22,18 @@ import {
   SlashCommandBuilder,
   StringSelectMenuBuilder,
   type SlashCommandOptionsOnlyBuilder,
-  type APIInteractionGuildMember,
   type AutocompleteInteraction,
   type ButtonInteraction,
   type ChatInputCommandInteraction,
-  type GuildMember,
   type StringSelectMenuInteraction,
   type TextChannel,
   type User,
 } from "discord.js";
 import { requirePrisma } from "./db";
-import { getSetting, setSetting } from "./settings";
-import { parseTicketConfig, ticketConfigKey } from "./ticket-core";
-import { canLookUpForeignOrder, normalizeOrderCode, orderStatusViewer, parseShopStaffRoleIds, shopStaffRolesKey, taodonStaffAllowed } from "./shop-security";
-import { formatOrderStatusView } from "./shop-order-view";
+import { setSetting } from "./settings";
+import { getConfig } from "./env";
+import { canLookUpForeignOrder, normalizeOrderCode, shopStaffRolesKey } from "./shop-security";
+import { handleSupport, hasShopAccess, inShop, supportCommands } from "./shop-support";
 export { taodonStaffAllowed } from "./shop-security";
 import { formatVnd, formatVnDateTime } from "./format";
 import { renderSuccessInvoice } from "./invoice";
@@ -48,7 +46,7 @@ import {
   expireOrder,
   listCatalog,
   listExpiredOrderIds,
-  listPaidOrderIds,
+  paidBatch,
   type CatalogProduct,
   type PendingOrderResult,
 } from "./shop";
@@ -91,12 +89,7 @@ export function buildShopCommands(): (SlashCommandBuilder | SlashCommandOptionsO
       .addStringOption((o) =>
         o.setName("order").setDescription("Mã đơn (vd PUNI100001)").setRequired(true),
       ),
-    new SlashCommandBuilder()
-      .setName("tracuu")
-      .setDescription("Xem trạng thái đơn hàng của bạn (staff có thể tra cứu đơn trong shop)")
-      .addStringOption((o) =>
-        o.setName("order").setDescription("Mã đơn (vd PUNI100001)").setRequired(true).setMaxLength(40),
-      ),
+    ...supportCommands(),
     new SlashCommandBuilder()
       .setName("shopstaffroles")
       .setDescription("Cấu hình role staff shop độc lập với ticket (chỉ admin/server manager)")
@@ -108,7 +101,7 @@ export function buildShopCommands(): (SlashCommandBuilder | SlashCommandOptionsO
 function shopErrorText(err: unknown): string {
   if (err instanceof ShopError) return `❌ ${err.message}`;
   if (err instanceof CouponError) return `❌ ${err.message}`;
-  logError("shop", "Lỗi không lường trước", err);
+  logError("shop", "shop.unexpected");
   return "❌ Có lỗi xảy ra, thử lại sau ít phút nhé.";
 }
 export async function renderOrderInvoice(
@@ -132,7 +125,7 @@ export async function renderOrderInvoice(
     });
     return new AttachmentBuilder(png, { name: `hoa-don-${orderCode}.png` });
   } catch (err) {
-    logError("shop", `Vẽ ảnh hoá đơn ${orderCode} (${status}) thất bại`, err);
+    logError("shop", "invoice.render.failed");
     return null;
   }
 }
@@ -194,7 +187,7 @@ export async function presentSepayPayment(args: {
     await dm.send({ content: payLines });
     dmSent = true;
   } catch (err) {
-    logError("shop", `Gửi DM hướng dẫn thanh toán ${result.orderCode} thất bại`, err);
+    logError("shop", "payment.dm.failed");
   }
 
   const emb = new EmbedBuilder()
@@ -255,7 +248,7 @@ export async function updateTicketInvoiceMessage(
     const invoiceFile = await renderStoredInvoice(order, status);
     await msg.edit({ content, files: invoiceFile ? [invoiceFile] : [] });
   } catch (err) {
-    logError("shop", `Sửa hoá đơn ticket của đơn ${orderId} thất bại`, err);
+    logError("shop", "invoice.edit.failed");
   }
 }
 
@@ -271,83 +264,31 @@ function stripDiacritics(s: string): string {
     .toLowerCase();
 }
 
-/** Role ID của member trong interaction (bản guild member đầy đủ
- *  hoặc bản API rút gọn — cùng cách ticket.ts đọc). */
-function memberRoleIdsOf(member: unknown): string[] {
-  const m = member as GuildMember | APIInteractionGuildMember | null;
-  if (!m) return [];
-  if (Array.isArray((m as APIInteractionGuildMember).roles)) {
-    return [...(m as APIInteractionGuildMember).roles];
-  }
-  return [...(m as GuildMember).roles.cache.keys()];
-}
-
-/** Quyết định THUẦN "có phải staff được dùng /taodon" — tách ra
- *  để test không cần Discord:
- *   - quyền Administrator hoặc ManageGuild (định nghĩa staff của
- *     giveaway) -> staff;
- *   - nếu không, phải mang ít nhất 1 role trong staffRoleIds của
- *     cấu hình ticket guild (role Nhân viên/Quản lý — định nghĩa
- *     staff của ticket). staffRoleIds null = guild chưa cấu hình
- *     ticket -> chỉ còn đường quyền ở trên. */
-/** Cổng staff của /taodon (nhiều lớp như bot cũ: lệnh đã ẩn ở
- *  tầng đăng ký bằng default_member_permissions "0", handler kiểm
- *  lại ở đây — người thường gọi thẳng vẫn bị chặn rõ ràng). */
+/** Chỉ dùng phân quyền shop tại guild đã cấu hình. Không suy quyền từ ticket. */
 async function isTaodonStaff(
   interaction: ChatInputCommandInteraction | StringSelectMenuInteraction | AutocompleteInteraction,
 ): Promise<boolean> {
-  const perms = interaction.memberPermissions;
-  let staffRoleIds: string[] | null = null;
-  if (interaction.guildId) {
-    let shopRoleRaw: string | null = null;
-    let shopRoleReadOk = true;
-    try {
-      shopRoleRaw = await getSetting(shopStaffRolesKey(interaction.guildId));
-    } catch {
-      shopRoleReadOk = false;
-    }
-    if (!shopRoleReadOk) {
-      staffRoleIds = [];
-    } else if (shopRoleRaw !== null) {
-      // A malformed explicit shop setting fails closed; it never widens access
-      // by silently falling back to ticket roles.
-      staffRoleIds = parseShopStaffRoleIds(shopRoleRaw) ?? [];
-    } else {
-      // Backward compatibility for servers already using ticket staff roles.
-      const cfg = parseTicketConfig(
-        await getSetting(ticketConfigKey(interaction.guildId)).catch(() => null),
-        interaction.guildId,
-      );
-      staffRoleIds = cfg ? cfg.staffRoleIds : null;
-    }
-  }
-  return taodonStaffAllowed({
-    guildId: interaction.guildId,
-    isAdminPerm: !!perms?.has(PermissionFlagsBits.Administrator),
-    isManageGuildPerm: !!perms?.has(PermissionFlagsBits.ManageGuild),
-    memberRoleIds: memberRoleIdsOf(interaction.member),
-    staffRoleIds,
-  });
+  return hasShopAccess(requirePrisma(), interaction, getConfig().guildId);
 }
 
 async function handleShopStaffRoles(interaction: ChatInputCommandInteraction): Promise<void> {
   await interaction.deferReply({ ephemeral: true });
   const perms = interaction.memberPermissions;
-  if (!interaction.guildId || (!perms?.has(PermissionFlagsBits.Administrator) && !perms?.has(PermissionFlagsBits.ManageGuild))) {
+  if (!inShop(interaction.guildId, getConfig().guildId) || (!perms?.has(PermissionFlagsBits.Administrator) && !perms?.has(PermissionFlagsBits.ManageGuild))) {
     await interaction.editReply({ content: "Chỉ admin hoặc người có quyền Manage Server mới cấu hình được role staff shop." });
     return;
   }
   const input = interaction.options.getString("roles", true).trim();
   const roleIds = /^none$/i.test(input) ? [] : input.split(/[\s,]+/).filter(Boolean);
-  if (roleIds.length > 20 || roleIds.some((id) => !/^\d{5,25}$/.test(id))) {
+  if (roleIds.length > 20 || roleIds.some((id) => id === interaction.guildId || !/^\d{5,25}$/.test(id))) {
     await interaction.editReply({ content: "Danh sách role không hợp lệ. Dùng tối đa 20 role ID số, phân cách bằng dấu phẩy; nhập none để xoá." });
     return;
   }
   const uniqueRoleIds = [...new Set(roleIds)];
   await setSetting(shopStaffRolesKey(interaction.guildId), JSON.stringify(uniqueRoleIds));
-  logInfo("shop", `Đã cập nhật shop staff roles guild=${interaction.guildId} count=${uniqueRoleIds.length} actor=${interaction.user.id}`);
+  logInfo("shop", "AUDIT shop.roles.changed");
   await interaction.editReply({ content: uniqueRoleIds.length
-    ? `Đã lưu ${uniqueRoleIds.length} role staff shop. Các role ticket cũ sẽ không còn được dùng làm fallback.`
+    ? `Đã lưu ${uniqueRoleIds.length} role staff shop. Quyền ticket không áp dụng cho shop.`
     : "Đã xoá role staff shop; chỉ admin/Manage Server còn quyền staff." });
 }
 
@@ -679,7 +620,8 @@ async function handleHuydonCommand(interaction: ChatInputCommandInteraction): Pr
     return;
   }
   const db = requirePrisma();
-  const ownOrder = await db.order.findFirst({ where: { code, userId: interaction.user.id } });
+  const fields = { id: true, code: true, userId: true, status: true } as const;
+  const ownOrder = await db.order.findFirst({ where: { code, userId: interaction.user.id }, select: fields });
   // Chỉ khi không có đơn chính chủ mới xét nhánh staff: kiểm cổng
   // staff (dùng chung isTaodonStaff) rồi mới tra đơn theo code.
   let codeOrder: { id: string; code: string; userId: string; status: string } | null = null;
@@ -687,7 +629,7 @@ async function handleHuydonCommand(interaction: ChatInputCommandInteraction): Pr
   if (!ownOrder) {
     staff = await isTaodonStaff(interaction);
     if (canLookUpForeignOrder(staff, false)) {
-      codeOrder = await db.order.findFirst({ where: { code } });
+      codeOrder = await db.order.findFirst({ where: { code }, select: fields });
     }
   }
   const decision = decideHuydonAction({
@@ -714,51 +656,17 @@ async function handleHuydonCommand(interaction: ChatInputCommandInteraction): Pr
     return;
   }
   if (decision.kind === "staff_cancel") {
-    // Audit phía bot: mã đơn + nhân viên huỷ thay + chủ đơn.
-    logInfo(
-      "shop",
-      `AUDIT huydon-staff: nhân viên ${interaction.user.id} (${interaction.user.tag}) đã huỷ thay đơn ${target.code} của khách ${decision.ownerId}`,
-    );
+    logInfo("shop", "AUDIT shop.cancel.staff");
     const note = `🚫 **Đơn ${target.code} đã huỷ** bởi nhân viên shop (huỷ thay cho khách) — kho đã được nhả lại.`;
     await updateTicketInvoiceMessage(interaction.client, target.id, "canceled", note);
     await interaction.editReply({
-      content: `Đã huỷ đơn **${code}** thay cho khách <@${decision.ownerId}> (nhân viên huỷ thay). Kho đã được nhả lại.`,
+      content: `Đã huỷ đơn **${code}** thay cho khách. Kho đã được nhả lại.`,
     });
     return;
   }
   const note = `🚫 **Đơn ${target.code} đã huỷ** theo yêu cầu của bạn — kho đã được nhả lại.`;
   await updateTicketInvoiceMessage(interaction.client, target.id, "canceled", note);
   await interaction.editReply({ content: `Đã huỷ đơn **${code}**. Kho đã được nhả lại.` });
-}
-
-/** Private, minimum-data order status lookup. This deliberately selects only
- * the order summary and item snapshot; encrypted stock/delivery fields are
- * never queried or rendered. */
-async function handleOrderStatusCommand(interaction: ChatInputCommandInteraction): Promise<void> {
-  const code = normalizeOrderCode(interaction.options.getString("order", true) || "");
-  await interaction.deferReply({ ephemeral: true });
-  if (!code) {
-    await interaction.editReply({ content: "Mã đơn không hợp lệ — vui lòng nhập mã đơn gồm chữ và số." });
-    return;
-  }
-  const db = requirePrisma();
-  const ownOrder = await db.order.findFirst({
-    where: { code, userId: interaction.user.id },
-    select: { id: true, code: true, userId: true, status: true, totalVnd: true, createdAt: true, items: { select: { productName: true, variantName: true, quantity: true } } },
-  });
-  const staff = ownOrder ? false : await isTaodonStaff(interaction);
-  const order = ownOrder ?? (staff ? await db.order.findUnique({
-    where: { code },
-    select: { id: true, code: true, userId: true, status: true, totalVnd: true, createdAt: true, items: { select: { productName: true, variantName: true, quantity: true } } },
-  }) : null);
-  if (!order || !orderStatusViewer({ requesterId: interaction.user.id, ownerId: order.userId ?? interaction.user.id, isStaff: staff })) {
-    await interaction.editReply({ content: "Không tìm thấy đơn phù hợp với tài khoản của bạn." });
-    return;
-  }
-  if (staff && order.userId !== interaction.user.id) {
-    logInfo("shop", `AUDIT order-status staff=${interaction.user.id} order=${order.code} guild=${interaction.guildId ?? "DM"}`);
-  }
-  await interaction.editReply({ content: formatOrderStatusView(order) });
 }
 
 /** Điểm vào duy nhất cho interaction của bot shop (sau /ping). Trả true nếu đã xử lý. */
@@ -773,7 +681,9 @@ export async function handleShopInteraction(
     if (interaction.isChatInputCommand()) {
       if (interaction.commandName === "taodon") { await handleTaodonCommand(interaction); return true; }
       if (interaction.commandName === "huydon") { await handleHuydonCommand(interaction); return true; }
-      if (interaction.commandName === "tracuu") { await handleOrderStatusCommand(interaction); return true; }
+      if (["tracuu", "tonkho", "doisoat"].includes(interaction.commandName)) {
+        return await handleSupport(interaction, requirePrisma(), getConfig().guildId, event => logInfo("shop", "AUDIT " + event));
+      }
       if (interaction.commandName === "shopstaffroles") { await handleShopStaffRoles(interaction); return true; }
       return false;
     }
@@ -784,7 +694,7 @@ export async function handleShopInteraction(
     // Nút/menu còn lại của bot shop: hiện không còn.
     return false;
   } catch (err) {
-    logError("shop", "Handler shop lỗi", err);
+    logError("shop", "interaction.failed");
     try {
       if (interaction.isRepliable()) {
         if (interaction.replied || interaction.deferred) {
@@ -805,6 +715,7 @@ export async function handleShopInteraction(
 let pollerRunning = false;
 
 export function startOrderPoller(client: Client): void {
+  let cursor = 0;
   const tick = async (): Promise<void> => {
     if (pollerRunning) return;
     pollerRunning = true;
@@ -818,37 +729,42 @@ export function startOrderPoller(client: Client): void {
       // poller thấy đơn PAID; hàm tự khoá trùng bằng
       // infoRequestedAt nên quét lặp mỗi tick vẫn an toàn.
       for (const id of await listOrderIdsNeedingInfo(db).catch(() => [] as string[])) {
-        await maybeRequestOrderInfo(db, id, discordInfoSender(client)).catch((err) => {
-          logError("order-info", `Ping hỏi thông tin đơn ${id} lỗi`, err);
+        await maybeRequestOrderInfo(db, id, discordInfoSender(client)).catch(() => {
+          logError("shop", "info.request.failed");
           return null;
         });
       }
 
-      for (const id of await listPaidOrderIds(db)) {
+      const batch = await paidBatch(db, cursor);
+      cursor = batch.next;
+      for (const id of batch.ids) {
         const delivered = await deliverPaidOrder(db, id).catch((err) => {
-          logError("shop", `Giao đơn ${id} lỗi ở tầng lõi`, err);
+          logError("shop", "delivery.failed");
           return null;
         });
         if (!delivered) continue;
+        let notified = false;
         try {
           const user = await client.users.fetch(delivered.userId);
           const dm = await user.createDM();
           // DM giao hàng CHỈ gồm nội dung hàng — không kèm ảnh hoá
           // đơn (luật 2026-11-30: ảnh hoá đơn chỉ ở kênh ticket).
           await dm.send({
+            allowedMentions: { parse: [] },
             content: [
               `📦 **Nội dung đơn ${delivered.orderCode} — ${delivered.productName} (${delivered.variantName}) x${delivered.quantity}**`,
               ...delivered.deliveryItems.map((d) => `\`${d}\``),
             ].join("\n"),
           });
+          notified = true;
         } catch (err) {
-          logError("shop", `DM giao hàng ${delivered.orderCode} thất bại (đơn đã DELIVERED, xem nội dung ở Mini App)`, err);
+          logError("shop", "delivery.dm.failed");
         }
         // Đơn có kênh ticket: sửa tin hoá đơn trong
         // ticket sang success — luật 1 đơn 1 tin/bề mặt.
         await updateTicketInvoiceMessage(
           client, id, "success",
-          `✅ **Đơn ${delivered.orderCode} đã thanh toán** — hàng đã giao vào DM của khách.`,
+          notified ? "✅ Đã thanh toán và gửi hàng qua tin nhắn riêng." : "Đã thanh toán. Gửi tin nhắn riêng thất bại, cần kiểm tra giao hàng.",
         );
       }
 
@@ -866,7 +782,7 @@ export function startOrderPoller(client: Client): void {
         // không còn tin hoá đơn/trạng thái — khách xem ở /user).
       }
     } catch (err) {
-      logError("shop", "Poller đơn hàng lỗi", err);
+      logError("shop", "poller.failed");
     } finally {
       pollerRunning = false;
     }
