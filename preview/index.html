@@ -38,10 +38,9 @@
       padding: 11px 15px;
       min-width: 0;
     }
-    button:hover,
-    a:hover,
-    summary:hover {
-      color: #6744ca;
+    /* A component's own foreground takes precedence over the generic hover color. */
+    :where(button, a, summary):hover {
+      color: var(--accent);
     }
     header,
     .row,

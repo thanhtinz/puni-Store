@@ -419,6 +419,12 @@ body .orderLine .orderThumb.wrappedGift > svg {
   font-weight: 670;
   background: linear-gradient(112deg, #783fe5, #5429b9);
 }
+.pickSubmit:enabled:is(:hover, :focus-visible) {
+  background: linear-gradient(112deg, #6532cc, #45209c);
+}
+.pickSubmit:enabled:active {
+  background: #401c91;
+}
 .pickResult {
   grid-column: 2;
   border-color: var(--accent);
