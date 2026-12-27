@@ -2,6 +2,12 @@
 
 Xem [hướng dẫn Server Boost, giỏ chung, tài khoản và quản trị API](PUNI-LAB.md) để chạy bản mới. Dùng Puni-Boost.html để kiểm tra link máy chủ. Giao diện có chế độ tối, thanh điều hướng dưới cùng trên điện thoại, xem nhanh, lịch sử tìm kiếm trong phiên và trang bộ sưu tập. Thông báo hàng về chỉ hiển thị trong môi trường thử.
 
+## Mua tặng bạn bè
+
+Mở **Puni-detail.html** và bấm **Tặng bạn bè**. Có thể tặng trực tiếp sau khi chọn quà ngẫu nhiên hoặc từ giỏ khi chỉ chọn Decor có biến thể Gift và giá niêm yết. Thiệp có tên, lời chúc và ba màu. Bản thử dùng mã một lần do người mua tự chia sẻ. Xem [cách thử với hai phiên độc lập](PUNI-LAB.md).
+
+Trong `preview`, chạy `node build.cjs`, `node gift-test.cjs Puni.html` và `node gift-browser-test.cjs Puni.html`. Bài kiểm tra giao diện cần Playwright và Edge. Thêm `--images` để tải ảnh sản phẩm công khai từ Discord. Để hoàn tác thay đổi tặng quà, dựng lại thư mục `preview` từ commit `31fc525`. Không cần thay đổi cơ sở dữ liệu V2.
+
 ## Bản thử Decor ngẫu nhiên
 
 Chạy `node build.cjs`, mở **Puni-Random.html** hoặc vào **Decor ngẫu nhiên** từ trang chủ. Dùng **Mo-Puni-Thu.cmd** để thử đến bước giao quà. Xem [phạm vi hai nguồn, hướng dẫn kiểm tra và giới hạn dữ liệu thử](PUNI-LAB.md). Biểu tượng giỏ chỉ nằm trên thanh đầu trang. Nút thêm sản phẩm vẫn hoạt động ở các thẻ và trang chi tiết.

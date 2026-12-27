@@ -13,6 +13,43 @@ const labItems = catalog(
   require("./decor-feed.json"),
   require("./catalog.json"),
 );
+const giftSkus = new Set(
+  labItems
+    .filter(
+      (x) =>
+        !x.upcoming &&
+        /^\d{16,20}$/.test(x.decorSku) &&
+        x.variants[0].name === "Gift" &&
+        x.variants[0].sellPriceUsdCents > 0,
+    )
+    .map((x) => x.slug),
+);
+function normalizeGift(card, keys) {
+  if (card === undefined || card === null) return null;
+  ensure(
+    typeof card === "object" &&
+      !Array.isArray(card) &&
+      Object.keys(card).every((k) => ["to", "note", "style"].includes(k)) &&
+      typeof card.to === "string" &&
+      typeof card.note === "string" &&
+      ["iris", "rose", "ocean"].includes(card.style),
+  );
+  const to = card.to.trim(),
+    note = card.note.trim();
+  ensure(
+    to.length > 0 &&
+      to.length <= 40 &&
+      note.length <= 180 &&
+      !/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(to + note.replace(/\n/g, "")),
+  );
+  ensure(
+    Array.isArray(keys) &&
+      keys.length > 0 &&
+      keys.length <= 100 &&
+      keys.every((k) => giftSkus.has(k)),
+  );
+  return { to, note, style: card.style };
+}
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const { validBoostQuantity } = require("./boost-invite.cjs");
 const boostKeys = new Set(
@@ -63,6 +100,8 @@ function createLab(clock = Date.now, offerFeed = () => []) {
   db.exec(`PRAGMA foreign_keys=ON;
  CREATE TABLE products(sku TEXT PRIMARY KEY,name TEXT,price INTEGER,cost INTEGER,active INTEGER DEFAULT 1);
  CREATE TABLE orders(id TEXT PRIMARY KEY,owner TEXT,request TEXT,payload TEXT,lines TEXT,surprises TEXT NOT NULL,subtotal INTEGER,total INTEGER,cost INTEGER,status TEXT,created INTEGER, UNIQUE(owner,request));
+ CREATE TABLE giftCards(ref TEXT PRIMARY KEY REFERENCES orders,recipient TEXT NOT NULL,note TEXT NOT NULL,style TEXT NOT NULL,digest TEXT UNIQUE,claimedBy TEXT,claimedAt INTEGER);
+ CREATE INDEX giftInbox ON giftCards(claimedBy,claimedAt);
  CREATE TABLE reviews(id TEXT PRIMARY KEY,owner TEXT NOT NULL,sku TEXT NOT NULL REFERENCES products,qty INTEGER NOT NULL CHECK(qty BETWEEN 2 AND 200 AND qty%2=0),guild TEXT NOT NULL,label TEXT NOT NULL,price INTEGER NOT NULL,until INTEGER NOT NULL,ref TEXT REFERENCES orders,UNIQUE(ref,sku));
  CREATE TABLE codes(code TEXT PRIMARY KEY,pct INTEGER,expires INTEGER);
  CREATE TABLE events(id TEXT PRIMARY KEY,ref TEXT REFERENCES orders);
@@ -249,10 +288,47 @@ function createLab(clock = Date.now, offerFeed = () => []) {
     audit(actor, "deliver", units.length);
     return wrap(order(id));
   }
+  // The buyer and the recipient get separate views. Never put a card, code
+  // or recipient in wrap(), which is also used by admin and staff.
+  const cardView = (card) => ({
+    to: card.recipient,
+    note: card.note,
+    style: card.style,
+  });
+  function buyerOrder(o) {
+    const card = one(
+      "SELECT recipient,note,style,claimedAt,digest IS NOT NULL AS issued FROM giftCards WHERE ref=?",
+      o.id,
+    );
+    return {
+      ...wrap(o),
+      ...(card
+        ? {
+            gift: cardView(card),
+            giftState:
+              card.claimedAt != null
+                ? "opened"
+                : card.issued
+                  ? "issued"
+                  : "new",
+          }
+        : {}),
+    };
+  }
+  function inbox(owner) {
+    return all(
+      "SELECT g.recipient,g.note,g.style,o.lines FROM giftCards g JOIN orders o ON o.id=g.ref WHERE g.claimedBy=? AND o.status='delivered' ORDER BY g.claimedAt DESC LIMIT 50",
+      owner,
+    ).map((row) => ({
+      gift: cardView(row),
+      keys: JSON.parse(String(row.lines)),
+    }));
+  }
   function inOrders(owner) {
     return new Set(
       all(
-        "SELECT lines FROM orders WHERE owner=? AND status<>'cancelled'",
+        "SELECT lines FROM orders WHERE owner=? AND status<>'cancelled' UNION ALL SELECT o.lines FROM orders o JOIN giftCards g ON o.id=g.ref WHERE g.claimedBy=? AND o.status='delivered'",
+        owner,
         owner,
       ).flatMap((x) => JSON.parse(String(x.lines))),
     );
@@ -304,6 +380,7 @@ function createLab(clock = Date.now, offerFeed = () => []) {
         };
       }
       if (action === "quote") {
+        normalizeGift(data.gift, data.keys);
         syncProvider();
         const { subtotal, discount, total, available } = quote(data, owner);
         return { subtotal, discount, total, available };
@@ -327,6 +404,7 @@ function createLab(clock = Date.now, offerFeed = () => []) {
       }
       if (action === "reserve") {
         const { keys, request, total, surprises = [] } = data;
+        const gift = normalizeGift(data.gift, keys);
         ensure(
           Array.isArray(surprises) &&
             surprises.length <= 100 &&
@@ -349,6 +427,7 @@ function createLab(clock = Date.now, offerFeed = () => []) {
             total,
             data.boosts || {},
             surprises,
+            gift,
           ]),
         );
         const existing = one(
@@ -382,6 +461,14 @@ function createLab(clock = Date.now, offerFeed = () => []) {
           "reserved",
           clock(),
         );
+        if (gift)
+          run(
+            "INSERT INTO giftCards(ref,recipient,note,style) VALUES(?,?,?,?)",
+            id,
+            gift.to,
+            gift.note,
+            gift.style,
+          );
         for (const ref of q.verified)
           ensure(
             run("UPDATE reviews SET ref=? WHERE id=? AND ref IS NULL", id, ref)
@@ -391,6 +478,54 @@ function createLab(clock = Date.now, offerFeed = () => []) {
         notify("reserved", id, "staff");
         audit(actor, "reserve", keys.length);
         return wrap(order(id));
+      }
+      if (action === "giftCode") {
+        ensure(
+          role === "customer" &&
+            typeof data.id === "string" &&
+            typeof data.replace === "boolean",
+        );
+        const o = order(data.id);
+        ensure(o?.owner === owner && o.status === "delivered");
+        const code = randomBytes(16).toString("hex").toUpperCase();
+        ensure(
+          run(
+            "UPDATE giftCards SET digest=? WHERE ref=? AND claimedBy IS NULL AND (digest IS NOT NULL)=?",
+            hash(code),
+            data.id,
+            Number(data.replace),
+          ).changes === 1,
+        );
+        audit(actor, "gift-issued");
+        return { code: "PUNI-" + code.match(/.{8}/g).join("-") };
+      }
+      if (action === "openGift") {
+        ensure(
+          role === "customer" &&
+            typeof data.code === "string" &&
+            /^PUNI-(?:[A-F0-9]{8}-){3}[A-F0-9]{8}$/i.test(data.code) &&
+            data.code.length === 40,
+        );
+        const digest = hash(
+          data.code.slice(5).replaceAll("-", "").toUpperCase(),
+        );
+        const found = one(
+          "SELECT g.ref FROM giftCards g JOIN orders o ON o.id=g.ref WHERE g.digest=? AND g.claimedBy IS NULL AND o.status='delivered' AND o.owner<>?",
+          digest,
+          owner,
+        );
+        ensure(
+          found &&
+            run(
+              "UPDATE giftCards SET claimedBy=?,claimedAt=?,digest=NULL WHERE ref=? AND digest=? AND claimedBy IS NULL",
+              owner,
+              clock(),
+              found.ref,
+              digest,
+            ).changes === 1,
+        );
+        audit(actor, "gift-opened");
+        return { ok: true };
       }
       if (action === "account")
         return {
@@ -403,7 +538,8 @@ function createLab(clock = Date.now, offerFeed = () => []) {
           orders: all(
             "SELECT * FROM orders WHERE owner=? ORDER BY rowid DESC LIMIT 50",
             owner,
-          ).map(wrap),
+          ).map(buyerOrder),
+          gifts: inbox(owner),
           alerts: all(
             "SELECT ref FROM outbox WHERE audience=? AND kind='stock'",
             owner,

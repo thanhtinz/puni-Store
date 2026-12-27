@@ -2,6 +2,21 @@
 
 Mở **Puni-Boost.html** để vào thẳng Server Boost hoặc **Puni.html** để đi từ trang chủ. Chọn kỳ hạn, gõ số chẵn từ 2 đến 200 hoặc dùng nút − và +. Dán link mời dạng discord.gg hoặc discord.com/invite, rồi bấm **Kiểm tra máy chủ**. Đối chiếu tên, ID, số lượng, kỳ hạn và tổng tiền trước khi xác nhận. Đổi thông tin sẽ yêu cầu kiểm tra lại. Khi mở tệp, có thể lưu bản nháp, xem giao diện và thử giỏ. Nút thanh toán thật luôn khóa.
 
+## Mua tặng bạn bè
+
+Mở **Puni-detail.html** rồi chọn **Tặng bạn bè** để xem thiệp. Cũng có thể chọn quà tại **Puni-Random.html** hoặc đánh dấu các món muốn tặng trong giỏ. Thiệp dùng cho toàn bộ Decor đã chọn trong đơn. Chọn riêng các dịch vụ khác để mua cho mình. Nút **Cho mình** chuyển đơn về cách nhận thông thường.
+
+Chọn màu Tím, Hồng hoặc Biển. Nhập tên hay biệt danh và lời chúc tùy thích. Không nhập mật khẩu, mã đăng nhập, liên kết nhận quà thật hay thông tin riêng tư. Tên chỉ dùng để trang trí thiệp. Người đầu tiên có mã hợp lệ ở phiên khác sẽ nhận toàn bộ quà. Chỉ gửi mã riêng cho người bạn muốn tặng.
+
+Tệp HTML mở trực tiếp có thể xem trước, lưu và sửa bản nháp trong phiên. Muốn thử nhận quà, dùng máy chủ cục bộ như sau.
+
+1. Giải nén **Puni-Lab.zip** và chạy **Mo-Puni-Thu.cmd** với Node.js 24. Mở địa chỉ cửa hàng được in ra. Để có hàng thử, chọn **Decor ngẫu nhiên**, chọn một mức có mẫu, bấm **Chọn quà ngẫu nhiên**, rồi **Tặng bạn bè**.
+2. Soạn thiệp và bấm **Giữ hàng thử**. Mở trang quản trị tại địa chỉ có đuôi `/admin` được in cùng lúc. Chọn **Tự giao thử** cho đơn đó.
+3. Trở lại **Tài khoản**, bấm **Làm mới**, chọn **Tạo mã tặng** trong đơn đã giao và sao chép mã. Mã chỉ xuất hiện khi vừa tạo. Nếu làm mất mã, tải lại đơn và chọn **Thay mã cũ bằng mã mới**. Mã cũ sẽ hết hiệu lực.
+4. Mở cùng địa chỉ cửa hàng trong cửa sổ riêng tư trên máy đó để có một phiên khác. Vào **Tài khoản → Hộp quà**, dán mã và bấm **Mở quà**. Khi người mua làm mới đơn, trạng thái sẽ báo **Người nhận đã mở quà**.
+
+Bản mô phỏng chỉ lưu dữ liệu trong bộ nhớ của máy chủ. Không có thanh toán, quà Discord, email hay DM thật. Mã chỉ có hiệu lực trên máy chủ thử đang chạy, hết hiệu lực khi thay mã, nhận thành công hoặc dừng máy chủ. Chỉ chủ đơn đã giao mới tạo được mã. Hộp quà của người nhận không hiển thị đơn hàng hay giá mua. Lời chúc và tên không xuất hiện trên bảng quản trị hoặc nhật ký kiểm toán. Trước khi phát hành, cần nối tài khoản thật, giao dịch đã xác thực, quyền nhận quà và kho lưu trữ bền vững của V2.
+
 ## Decor ngẫu nhiên
 
 Mở **Puni-Random.html** hoặc chọn **Decor ngẫu nhiên** ở trang chủ, trang Decor hay menu. Biểu tượng giỏ và số lượng nằm trên thanh đầu trang. Chọn một hoặc nhiều khoảng giá, loại sản phẩm, số lượng và bộ sưu tập tùy thích. Mốc 2, 3, 4, 6 USD thuộc khoảng bắt đầu tại mốc đó. Các mức giá quy đổi chỉ dùng để hiển thị. Số mẫu trong bộ lọc tính theo danh mục đang xem. Tồn kho được kiểm tra riêng khi kết nối máy chủ.

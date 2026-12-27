@@ -7,6 +7,8 @@ const { createLab } = require("./lab-core.cjs");
 const { readInvite, validBoostQuantity } = require("./boost-invite.cjs");
 const shopper = new Set([
   "pickDecor",
+  "giftCode",
+  "openGift",
   "reviewBoost",
   "account",
   "watch",
@@ -151,6 +153,14 @@ function startLab(
       }
       const data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       if (!(manage ? management : shopper).has(data.action)) return fail(403);
+      if (!manage && ["giftCode", "openGift"].includes(data.action)) {
+        const now = Date.now();
+        session.giftHits = (session.giftHits || []).filter(
+          (ts) => now - ts < 60000,
+        );
+        if (session.giftHits.length >= 8) return fail(429);
+        session.giftHits.push(now);
+      }
       const actor = { id: session.id, role: manage ? "admin" : "customer" };
       let result;
       if (!manage && data.action === "reviewBoost") {

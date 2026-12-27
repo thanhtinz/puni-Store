@@ -296,7 +296,7 @@ function showSurprise(main) {
       result.innerHTML = `<div class="pickTotal"><strong>${t(16)} · ${lines.length}</strong><b>${money(total)}</b></div>
       ${cur === "USD" ? "" : `<small>${t(17)} · ${money(total, "USD")}</small>`}
       <p>${tr("Giỏ hàng sẽ ẩn tên và ảnh. Bạn có thể bỏ món trước khi thanh toán.", "Gift details stay hidden in the cart. Remove any before checkout.", "Названия и фото скрыты. Их можно убрать до оплаты.")}</p>
-      <button class="pickSubmit" id="pickAccept">${icon("gift")}${tr("Thêm quà vào giỏ", "Add surprises to cart", "Добавить подарки в корзину")}</button>`;
+      <button class="pickSubmit" id="pickAccept">${icon("gift")}${tr("Thêm quà vào giỏ", "Add surprises to cart", "Добавить подарки в корзину")}</button>${giftButton("giveRandom")}`;
       result.hidden = false;
       const reject = () => {
         if (!active()) return;
@@ -308,7 +308,7 @@ function showSurprise(main) {
         );
       };
       timer = setTimeout(reject, until - Date.now());
-      $("#pickAccept").onclick = () => {
+      const acceptPick = (giving) => {
         if (
           !active() ||
           Date.now() >= until ||
@@ -331,8 +331,11 @@ function showSurprise(main) {
             decorChecks.set(x.slug, { state: "available", until });
         }
         cartEdit = null;
-        openBag();
+        if (giving) chooseGift(lines.map((x) => x.slug));
+        else openBag();
       };
+      $("#pickAccept").onclick = () => acceptPick(false);
+      $("#giveRandom").onclick = () => acceptPick(true);
       btn.textContent = again;
       $("#pickAccept").focus({ preventScroll: true });
       result.scrollIntoView({ block: "nearest" });

@@ -749,7 +749,6 @@ html[data-theme="dark"] body {
 }
 [data-theme="dark"]
   :is(
-    header,
     .headerCart,
     .panel,
     summary,
@@ -1052,10 +1051,12 @@ html[data-theme="dark"]
   button.watchProduct[aria-pressed="false"] {
   color: white;
 }
+html[data-theme="dark"] body header {
+  background: inherit;
+}
 html[data-theme="dark"]
   body
   :is(
-    header,
     .storeHead,
     .shopLinks a,
     .kindTabs,

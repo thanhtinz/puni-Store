@@ -135,6 +135,7 @@ let searches = [],
   checkoutKey = "",
   couponResult = null;
 function clearShopping() {
+  giftPlan = null;
   Object.assign(pickState, freshPick());
   mysteries.clear();
   acceptedDecorPrices.clear();

@@ -1,0 +1,324 @@
+/* The gift controls use the same paper and foreground tokens as checkout. */
+body .giftAction,
+.giftModes,
+.giftModes button,
+.giftInbox h2,
+.giftEditor fieldset,
+.giftFields label,
+.giftPass,
+#openGift > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+body .giftAction,
+.giftModes button {
+  min-height: 46px;
+  min-width: 0;
+  justify-content: center;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 650;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+  background: var(--light);
+  color: var(--accent);
+  border: 1px solid var(--trim);
+  width: 100%;
+}
+body .giftAction {
+  margin-top: 10px;
+}
+body .studio .giftAction {
+  margin: 0 0 12px;
+}
+.studio .summary .package:has(+ .giftAction) {
+  margin-bottom: 12px;
+}
+body .giftAction:is(:hover, :focus-visible),
+.giftModes button:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--light);
+}
+body .giftAction svg,
+.giftModes svg,
+.giftInbox h2 svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.giftModes {
+  background: var(--light);
+  border-radius: 16px;
+  padding: 4px;
+  gap: 2px;
+  align-items: stretch;
+}
+.giftModes button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--quiet);
+  font-size: 14px;
+  flex: 1;
+  padding: 9px;
+}
+.giftModes button[aria-pressed="true"],
+.giftModes button[aria-pressed="true"]:hover {
+  background: var(--paper);
+  border-color: var(--trim);
+  color: var(--accent);
+  box-shadow: 0 2px 7px #24134413;
+}
+.giftPaper {
+  display: flex;
+  gap: 6px;
+  position: relative;
+  isolation: isolate;
+  align-items: center;
+  justify-content: space-between;
+  overflow: hidden;
+  border-radius: 19px;
+  padding: clamp(16px, 2vw, 24px);
+  margin-top: 16px;
+  background:
+    radial-gradient(circle at 88% 28%, var(--glow), transparent 44%),
+    linear-gradient(126deg, var(--shade), var(--hue));
+  color: #fff;
+  min-height: 146px;
+}
+[data-artwork="iris"] {
+  --glow: #a285ff;
+  --hue: #622ec6;
+  --shade: #291454;
+}
+[data-artwork="rose"] {
+  --glow: #ff84aa;
+  --hue: #ae295d;
+  --shade: #561b44;
+}
+[data-artwork="ocean"] {
+  --glow: #51d7df;
+  --hue: #0b6888;
+  --shade: #112657;
+}
+.giftPaper:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(1.4px 1.4px at 70% 20%, #ffffffbd 80%, transparent),
+    radial-gradient(1px 1px at 20% 58%, #fff7 70%, transparent);
+  background-size:
+    72px 85px,
+    53px 65px;
+  mask-image: linear-gradient(to right, transparent, black);
+}
+.giftPaper[data-artwork="rose"] > span {
+  filter: hue-rotate(65deg);
+}
+.giftPaper[data-artwork="ocean"] > span {
+  filter: hue-rotate(-57deg);
+}
+.giftPaper > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.giftPaper > span {
+  flex: none;
+  width: 27%;
+  max-width: 135px;
+  transform: rotate(7deg);
+}
+.journey :is(#cardPreview, .giftRecord, .receivedGift) .giftPaper > span > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 7px 12px #1e103c42);
+}
+body .journey .giftPaper small {
+  letter-spacing: 0.16em;
+  color: #fff;
+  font-weight: 700;
+  font-size: 10px;
+}
+body .journey .giftPaper strong {
+  display: block;
+  line-height: 1.25;
+  font-size: clamp(20px, 2vw, 28px);
+  margin: 9px 0 5px;
+  color: #fff;
+  letter-spacing: -0.025em;
+}
+body .journey .giftPaper p {
+  font-size: 14px;
+  color: #fff;
+  white-space: pre-line;
+  margin: 0;
+  line-height: 1.45;
+}
+.giftFields label,
+.giftFields legend,
+#openGift label {
+  font-weight: 650;
+  font-size: 14px;
+  margin: 14px 0 6px;
+}
+.giftFields fieldset {
+  border: 0;
+  flex-wrap: wrap;
+  padding: 0;
+  margin: 14px 0 0;
+  min-width: 0;
+}
+.giftFields legend {
+  padding: 0;
+}
+.giftFields fieldset label {
+  position: relative;
+  cursor: pointer;
+  margin: 0;
+  max-width: 100%;
+}
+.giftFields fieldset input {
+  position: absolute;
+  opacity: 0;
+  height: 1px;
+  width: 1px;
+  padding: 0;
+}
+.giftFields fieldset span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 550;
+  border-radius: 20px;
+  padding: 7px 11px;
+  border: 1px solid var(--trim);
+  min-height: 40px;
+}
+.giftFields fieldset span:before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  background: var(--hue);
+  border-radius: 50%;
+  flex: none;
+}
+.giftFields fieldset input:checked + span {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: var(--light);
+}
+.giftFields fieldset input:focus-visible + span {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+#noteSize {
+  margin-left: auto;
+  font-size: 12px;
+}
+#giftTo,
+#giftNote,
+#giftCode,
+.giftPass input {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.45;
+  border: 1px solid var(--trim);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 12px;
+  min-height: 46px;
+  padding: 10px 12px;
+}
+#giftNote {
+  resize: vertical;
+  min-height: 92px;
+}
+.giftFields .giftHelp,
+.giftRecord > small {
+  margin: 12px 0 0;
+}
+#cardIssue:not(:empty),
+#openGift small:not(:empty) {
+  margin-top: 6px;
+  color: var(--accent);
+}
+.giftRecord {
+  margin: 14px 0 10px;
+}
+.giftRecord .giftPaper,
+.giftRecord button,
+.giftPass:not(:empty),
+#openGift > div {
+  margin-top: 9px;
+}
+.giftPass button {
+  margin: 0;
+}
+.giftPass input,
+#giftCode {
+  flex: 1;
+}
+.giftPass .soft,
+#openGift .violet {
+  max-width: 50%;
+  min-height: 46px;
+}
+.giftRecord [hidden],
+.journey .paper[hidden] {
+  display: none;
+}
+.giftInbox h2 svg {
+  color: var(--accent);
+}
+.receivedGift {
+  scroll-margin-top: 90px;
+}
+.receivedGift:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+.receivedGift .orderLine {
+  grid-template-columns: 64px minmax(0, 1fr);
+}
+.receivedGift .giftPaper {
+  margin-bottom: 10px;
+}
+@media (max-width: 520px) {
+  .giftModes button {
+    font-size: 13px;
+    padding: 8px 4px;
+    gap: 5px;
+  }
+  .giftFields fieldset {
+    gap: 5px;
+  }
+  .giftFields fieldset span {
+    font-size: 12px;
+    padding: 6px 9px;
+  }
+  .giftPaper {
+    min-height: 128px;
+  }
+  .giftPass {
+    flex-wrap: wrap;
+  }
+  .giftPass input {
+    flex: auto;
+  }
+  .giftPass button {
+    max-width: 100%;
+    width: 100%;
+  }
+}

@@ -2182,6 +2182,7 @@
      ${chooseStyle}
      <div class="priceLine"><h2>${decorPrice(x)}</h2>${!x.upcoming && cur !== "USD" ? `<small>${money(price(x), "USD")}</small>` : ""}${x.upcoming ? "" : decorTag(x)}${!x.upcoming && discordFeed?.server ? `<button type="button" id="checkDecor">${tr("Kiểm tra hàng", "Check availability", "Проверить наличие")}</button>` : ""}</div>
      <div class="package"><span class="iconTile">${giftArt}</span><div><small>${copy("type")}</small><strong>${variantLabel(x)}</strong></div><span class="qty">× 1</span></div>
+     ${giftEligible(x) ? giftButton("giveProduct") : ""}
      <div class="detailActions">${x.upcoming ? watchButton(id) : `<button id="add">${icon("cart")}${cart.has(id) ? copy("added") : t(13)}</button>`}${isAvatar(x) ? `<button id="match">${icon("compare")}${copy("shortCompare")}</button>` : ""}</div>
      ${x.upcoming ? `<p class="launchNote">${tr("Puni sẽ cập nhật giá khi mở bán.", "Prices will be posted at launch.", "Цена появится при запуске продаж.")}</p>` : `<a class="shopLink" href="https://punistore.com/product/${id}">${t(20)}${icon("external")}</a>`}
      </div>
@@ -2189,6 +2190,7 @@
      ${related.length ? frameShelf(related, t(33), true) : ""}`;
       bindShelf(main);
       bindDecorCheck(x);
+      if ($("#giveProduct")) $("#giveProduct").onclick = () => chooseGift([id]);
       if (collection.length > 1) {
         const stage = $(".frameStage .fit");
         let start;
@@ -2589,6 +2591,13 @@
       (event) => {
         let el = event.target;
         if (el instanceof HTMLImageElement) {
+          if (el.matches(".orderThumb img.overlay")) {
+            const thumb = el.closest(".orderThumb");
+            thumb.setAttribute("role", "img");
+            thumb.setAttribute("aria-label", t(29));
+            el.remove();
+            return;
+          }
           if (el.classList.contains("serviceBrand")) {
             el.remove();
             return;

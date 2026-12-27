@@ -208,6 +208,8 @@ function showSelection(items) {
   const subtotal = chosen.reduce((sum, x) => sum + (linePrice(x) ?? 0), 0);
   $(".bagSummary").innerHTML = orderSummary(chosen, subtotal);
   bindDecorBatch(chosen, false);
+  if ($("#giveBasket"))
+    $("#giveBasket").onclick = () => chooseGift(chosen.map((x) => x.slug));
   const jump = $("#jumpTotal");
   if (jump) {
     const jumpAmount = chosen.some((x) => linePrice(x) === null)
@@ -300,6 +302,7 @@ function orderSummary(items, cents) {
  ${quoted ? `<p class="quoteNote">* ${quoteLabel()} · ${quoted}</p>` : ""}
  ${decorPanel(items)}
  ${items.length ? `<a class="violet reviewLink" href="#checkout">${reviewTitle()} ${icon("arrow")}</a>` : ""}
+ ${canGift(items) ? giftButton("giveBasket") : items.some(giftEligible) ? `<small>${tr("Chỉ chọn Decor để tặng bạn bè.", "Select only Decor to send a gift.", "Чтобы подарить, выберите только декор.")}</small>` : ""}
  <p id="stockMessage">${icon("info")}${items.length && (localLab || discordFeed?.server) ? demoBadge() : cartT(items.length ? "closed" : "choose")}</p>
  <button type="button" class="cartButton" id="checkout" disabled aria-describedby="stockMessage">${icon("lock")}${t(15)}</button>
  </div></aside>`;

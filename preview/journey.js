@@ -40,6 +40,10 @@ function showReview(main) {
   const boosts = boostRequest(keys),
     needsReview = keys.some((k) => isBoost(k) && !approvedBoost(k));
   const surprises = keys.filter((k) => mysteries.has(k));
+  if (giftPlan && (!canGift(items) || giftPlan.selection !== giftSet(keys))) {
+    giftPlan = null;
+    checkoutKey = "";
+  }
   const signature = JSON.stringify([keys, boosts, surprises]);
   if (couponResult?.signature !== signature) {
     activeCoupon = "";
@@ -47,8 +51,8 @@ function showReview(main) {
   }
   const discount = couponResult?.discount || 0;
   main.innerHTML = `<section class="journey"><a class="shopAll" href="#cart">${icon("back")}${t(14)}</a><h1>${reviewTitle()}</h1><div class="journeyGrid">
- <div><section class="paper"><h2>${shopText("products")} · ${items.length}</h2>${items.map((x) => lineLink(x.slug, mysteries.has(x.slug)) + boostTarget(x.slug) + (!x.service && discordFeed?.server ? `<div class="reviewDecor">${decorTag(x)}</div>` : "")).join("") || cartT("choose")}</section>
- <section class="paper"><h2>${tr("Nhận hàng", "Delivery", "Получение")}</h2><p>${tr("Tài khoản Discord đang dùng", "Current Discord account", "Текущий аккаунт Discord")} · ${discordAvatar ? accountTitle() : tr("Chưa xác minh", "Unverified", "Не подтверждён")}</p>
+ <div>${giftEditor(items)}<section class="paper"><h2>${shopText("products")} · ${items.length}</h2>${items.map((x) => lineLink(x.slug, mysteries.has(x.slug)) + boostTarget(x.slug) + (!x.service && discordFeed?.server ? `<div class="reviewDecor">${decorTag(x)}</div>` : "")).join("") || cartT("choose")}</section>
+ <section class="paper" ${giftPlan ? "hidden" : ""}><h2>${tr("Nhận hàng", "Delivery", "Получение")}</h2><p>${tr("Tài khoản Discord đang dùng", "Current Discord account", "Текущий аккаунт Discord")} · ${discordAvatar ? accountTitle() : tr("Chưa xác minh", "Unverified", "Не подтверждён")}</p>
  ${[...new Set(items.map((x) => (x.service ? shopText(x.service.delivery) : copy("gift"))))].map((x) => `<p>${esc(x)}</p>`).join("")}
  <small>${tr("Chỉ kiểm tra lựa chọn. Không gửi thông tin đăng nhập hoặc mã sản phẩm.", "Review only. Do not enter credentials or product keys.", "Только проверка. Не вводите пароли и ключи.")}</small></section></div>
  <section class="paper finalBill"><div class="billHero"><small>${demoBadge()}</small><h2>${quotes ? knownOnly() : t(16)}</h2><strong>${!cents && quotes ? shopText("contact") : money(cents - discount)}</strong></div>
@@ -65,6 +69,16 @@ function showReview(main) {
   const msg = $("#reviewStatus"),
     promo = $("#promo");
   const submit = $("#reserveTest");
+  const save = $("#savePlan");
+  let verifiedStock = false;
+  const updateActions = () => {
+    save.disabled = !keys.length || !giftValid();
+    if (submit)
+      submit.disabled =
+        !verifiedStock || !giftValid() || promo.value !== activeCoupon;
+  };
+  bindGiftEditor(keys, updateActions);
+  updateActions();
   if (needsReview) msg.textContent = verifyServer();
   if (submit && !needsReview && !quotes && keys.length) {
     submit.disabled = true;
@@ -89,13 +103,15 @@ function showReview(main) {
               "Test stock or price changed. Press Apply to recheck.",
               "Изменились цена или запас. Нажмите Применить.",
             );
-        submit.disabled = !ready;
+        verifiedStock = ready;
+        updateActions();
       })
       .catch(() => {
         msg.textContent = unavailable();
       });
   }
   promo.oninput = () => {
+    verifiedStock = false;
     if (submit) submit.disabled = true;
   };
   $("#coupon").onsubmit = async (e) => {
@@ -109,6 +125,7 @@ function showReview(main) {
       );
       return;
     }
+    verifiedStock = false;
     if (submit) submit.disabled = true;
     const apply = $("#coupon button");
     apply.disabled = true;
@@ -131,20 +148,29 @@ function showReview(main) {
     }
   };
   $("#savePlan").onclick = () => {
+    if (!giftValid() || !keys.length) return;
+    const gift = cardValue();
     if (
       !drafts.some(
         (d) =>
-          JSON.stringify([d.keys, d.boosts, d.surprises || []]) ===
+          JSON.stringify([
+            d.keys,
+            d.boosts,
+            d.surprises || [],
+            d.gift || null,
+          ]) ===
           JSON.stringify([
             keys,
             keys.filter(isBoost).map((sku) => ({ sku, qty: boostCount(sku) })),
             surprises,
+            gift,
           ]),
       )
     )
       drafts = [
         {
           status: "draft",
+          gift,
           surprises,
           keys,
           boosts: keys
@@ -153,14 +179,23 @@ function showReview(main) {
         },
         ...drafts,
       ].slice(0, 12);
+    giftPlan = null;
     location.hash = "account";
   };
   if (submit)
     submit.onclick = async () => {
+      if (submit.disabled || !giftValid() || !verifiedStock) return;
+      const gift = cardValue();
       submit.disabled = true;
+      verifiedStock = false;
+      for (const el of main.querySelectorAll(
+        ".giftEditor input,.giftEditor textarea,.giftEditor button,#savePlan,#promo,#coupon button",
+      ))
+        el.disabled = true;
       if (!checkoutKey) checkoutKey = crypto.randomUUID();
       try {
         await lab("reserve", {
+          gift,
           surprises,
           keys,
           boosts,
@@ -169,6 +204,7 @@ function showReview(main) {
           total: cents - discount,
         });
         checkoutKey = "";
+        giftPlan = null;
         labAccount = null;
         couponResult = null;
         for (const key of keys) {
@@ -180,8 +216,14 @@ function showReview(main) {
         persist();
         if (msg.isConnected) location.hash = "account";
       } catch {
+        if (!msg.isConnected) return;
         msg.textContent = unavailable();
-        submit.disabled = false;
+        verifiedStock = true;
+        for (const el of main.querySelectorAll(
+          ".giftEditor input,.giftEditor textarea,.giftEditor button,#savePlan,#promo,#coupon button",
+        ))
+          el.disabled = false;
+        updateActions();
       }
     };
 }
@@ -204,7 +246,7 @@ function showAccount(main) {
        ) => `<article class="record"><strong>${statusText(o.status)} ${o.id ? " · #" + esc(o.id.slice(0, 8).toUpperCase()) : ""}</strong>
  ${o.id ? `<details class="orderId"><summary>${tr("Mã đơn đầy đủ", "Full order ID", "Номер заказа")}</summary><code>${esc(o.id)}</code></details>` : ""}
 ${o.id ? `<div class="progressTrack" data-state="${o.status}"><i></i><i></i><i></i></div><b>${money(o.total, "USD")}</b>` : ""}
- <div class="recordLines">${o.keys
+ ${giftOrder(o)}<div class="recordLines">${o.keys
    .map((k) => lineItem(k))
    .filter(Boolean)
    .map((x) => {
@@ -220,16 +262,17 @@ ${o.id ? `<div class="progressTrack" data-state="${o.status}"><i></i><i></i><i><
      );
    })
    .join("<br>")}</div>
- <button class="soft" ${o.surprises?.length && o.id && ["reserved", "paid"].includes(o.status) ? "hidden" : ""} data-repeat="${i}">${icon("cart")}${o.id ? tr("Mua lại", "Buy again", "Повторить") : tr("Mở trong giỏ", "Open in cart", "Открыть в корзине")}</button>
+ <button class="soft" ${o.surprises?.length && o.id && ["reserved", "paid"].includes(o.status) ? "hidden" : ""} data-repeat="${i}">${icon("cart")}${o.id ? (o.gift ? tr("Tặng lần nữa", "Gift again", "Подарить ещё раз") : tr("Mua lại", "Buy again", "Повторить")) : o.gift ? tr("Sửa thiệp", "Edit card", "Изменить открытку") : tr("Mở trong giỏ", "Open in cart", "Открыть в корзине")}</button>
  ${o.id ? "" : `<button class="watchProduct" data-forget="${i - records.length}">${t(19)}</button>`}</article>`,
      )
      .join("") ||
    `<p>${tr("Chưa có đơn nào trong phiên này.", "No orders this session.", "В этом сеансе заказов нет.")}</p><a class="shopAll" href="#products">${shopText("products")} ${icon("arrow")}</a>`
  }
- </section><section class="paper"><h2>${watching} · ${watches.size}</h2><p>${tr("Danh sách theo dõi trên thiết bị. Chưa bật gửi tin.", "Watchlist on this device. Messaging is off.", "Список на устройстве. Уведомления отключены.")}</p>
+ </section><div>${giftInbox()}<section class="paper"><h2>${watching} · ${watches.size}</h2><p>${tr("Danh sách theo dõi trên thiết bị. Chưa bật gửi tin.", "Watchlist on this device. Messaging is off.", "Список на устройстве. Уведомления отключены.")}</p>
  ${[...watches].map((k) => `<div class="watched">${lineLink(k)}${watchButton(k)}</div>`).join("")}
  ${localLab ? `<button id="reloadAccount" class="soft">${tr("Làm mới", "Refresh", "Обновить")}</button><p>${(labAccount?.alerts || []).map((k) => esc(lineItem(k).name) + " · " + tr("Có hàng thử", "Test stock available", "Тестовый запас")).join("<br>")}</p>` : ""}
- </section></div></section>`;
+ </section></div></div></section>`;
+  bindGiftInbox();
   if (localLab && labAccount) {
     const linked = labAccount.linked;
     const section = document.createElement("section");
@@ -299,7 +342,11 @@ ${o.id ? `<div class="progressTrack" data-state="${o.status}"><i></i><i></i><i><
             mysteries.add(k);
           unchecked.delete(k);
         }
-        openBag();
+        if (order.gift) chooseGift(ids, order.id ? null : order.gift);
+        else {
+          giftPlan = null;
+          openBag();
+        }
       }),
   );
   main.querySelectorAll("[data-forget]").forEach(

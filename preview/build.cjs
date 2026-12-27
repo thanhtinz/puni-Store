@@ -101,6 +101,8 @@ for (const [src, dest] of [
         "\n" +
         fs.readFileSync("decor-check.js", "utf8") +
         "\n" +
+        fs.readFileSync("gift.js", "utf8") +
+        "\n" +
         fs.readFileSync("journey.js", "utf8") +
         "\n" +
         fs.readFileSync("boost-invite.cjs", "utf8").split("/*NODE_ONLY*/")[0] +
@@ -116,7 +118,9 @@ for (const [src, dest] of [
         "\n" +
         fs.readFileSync("surprise.css", "utf8") +
         "\n" +
-        fs.readFileSync("responsive.css", "utf8"),
+        fs.readFileSync("responsive.css", "utf8") +
+        "\n" +
+        fs.readFileSync("gift.css", "utf8"),
     )
     .replace("PUNI_SKY", sky)
     .replace("SERVICE_DATA", () =>
