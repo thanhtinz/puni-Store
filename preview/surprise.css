@@ -1,0 +1,520 @@
+.surpriseLink,
+.pickLayout,
+.pickHero,
+.pickBands,
+.pickQty,
+.pickQty > div,
+.pickInfo,
+.pickTotal,
+.pickSubmit,
+.pickBack {
+  display: flex;
+  align-items: center;
+}
+.surpriseLink[hidden],
+.pickResult[hidden] {
+  display: none;
+}
+.surpriseLink {
+  background: linear-gradient(105deg, #251549, #5d34b9);
+  color: #fff;
+  padding: 9px 19px;
+  gap: 11px;
+  border-radius: 17px;
+  margin: 15px 0;
+  position: relative;
+  min-height: 64px;
+}
+.surpriseLink .parcel {
+  width: 54px;
+  display: flex;
+  flex: none;
+  transform: rotate(7deg);
+}
+body .surpriseLink .parcel > svg,
+.pickHero .pickGift > svg {
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 5px 10px #130f4140);
+}
+.surpriseGo {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 650;
+}
+.surpriseGo svg,
+.pickBack svg,
+.pickSubmit svg {
+  width: 19px;
+  height: 19px;
+  flex: none;
+}
+.pickBack {
+  color: var(--quiet);
+  width: max-content;
+  gap: 7px;
+  min-height: 44px;
+  margin-top: 12px;
+}
+.surprisePage {
+  max-width: 980px;
+  margin: auto;
+}
+.pickLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 20px;
+  margin: 12px 0 36px;
+  align-items: start;
+}
+.pickHero,
+#pickForm,
+.pickResult {
+  border-radius: 24px;
+  padding: clamp(18px, 2vw, 28px);
+  min-width: 0;
+}
+#pickForm {
+  grid-column: 2;
+  grid-row: 1/3;
+}
+.pickHow {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: start;
+  margin: 0 7px;
+}
+.pickHow h2 {
+  font-size: 22px;
+  margin: 4px 0 12px;
+}
+.pickHow ol {
+  list-style: none;
+  counter-reset: step;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+  color: var(--quiet);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.pickHow li {
+  display: flex;
+  gap: 12px;
+  counter-increment: step;
+}
+.pickHow li:before {
+  display: grid;
+  place-items: center;
+  align-self: flex-start;
+  content: counter(step);
+  color: var(--accent);
+  background: var(--light);
+  width: 30px;
+  height: 30px;
+  font-weight: 700;
+  border-radius: 10px;
+  flex: none;
+}
+.pickHero {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  align-self: stretch;
+  justify-content: center;
+  flex-direction: column;
+  gap: 26px;
+  color: white;
+  background:
+    radial-gradient(ellipse at 64% 28%, #9459f7, transparent 55%),
+    linear-gradient(142deg, #452693, #201042);
+}
+.pickHero:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.65;
+  background:
+    radial-gradient(1.5px 1.5px at 18% 12%, #ffdfac 90%, transparent),
+    radial-gradient(1px 1px at 58% 69%, #e8d7ff 90%, transparent);
+  background-size:
+    83px 92px,
+    62px 72px;
+}
+.pickHero small {
+  color: #e4d3ff;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  font-weight: 750;
+}
+.pickHero h1 {
+  font-size: clamp(28px, 4vw, 45px);
+  margin: 9px 0 14px;
+  line-height: 1.09;
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+}
+.pickHero p {
+  margin: 0;
+  color: #ede6ff;
+  line-height: 1.55;
+}
+.pickGift {
+  width: 60%;
+  transform: rotate(-3deg);
+  display: flex;
+}
+#pickForm,
+.pickResult {
+  background: var(--paper);
+  border: 1px solid var(--trim);
+  color: var(--ink);
+}
+#pickForm fieldset {
+  margin: 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+#pickForm legend,
+#pickCollections summary {
+  width: 100%;
+  font-size: 15px;
+  font-weight: 670;
+  padding: 0;
+}
+#pickForm :is(legend, summary) small {
+  font-weight: 500;
+  color: var(--quiet);
+  float: right;
+  font-size: 13px;
+  line-height: 1.6;
+  padding-left: 6px;
+}
+.pickBands,
+.pickChips {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin: 12px 0 22px;
+}
+#pickForm label {
+  cursor: pointer;
+  position: relative;
+  align-self: stretch;
+  min-width: 0;
+}
+#pickForm label[hidden],
+#pickForm button[hidden] {
+  display: none;
+}
+#pickForm label input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+}
+#pickForm label span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--paper);
+  border: 1px solid var(--trim);
+  border-radius: 14px;
+  color: var(--ink);
+  font-size: 14px;
+  text-align: center;
+  min-height: 42px;
+  height: 100%;
+  padding: 8px 12px;
+  line-height: 1.36;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+#pickForm .pickBands span {
+  flex-direction: column;
+  gap: 3px;
+  align-items: start;
+  text-align: left;
+  min-height: 72px;
+  padding: 10px 12px;
+}
+#pickForm .pickBands span b {
+  font-size: 14px;
+  line-height: 1.35;
+}
+.pickBands small {
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 450;
+}
+#pickForm .pickBands span small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pickBands small:before {
+  content: "";
+  border-radius: 50%;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--trim);
+  background: var(--paper);
+  box-sizing: border-box;
+}
+.pickBands input:checked + span small:before {
+  border: 3px solid var(--accent);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--paper);
+}
+#pickForm label input:checked + span {
+  color: var(--accent);
+  background: var(--light);
+  border-color: var(--accent);
+}
+#pickForm input:focus-visible + span {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.pickChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+#pickForm .pickChips label span {
+  border-radius: 24px;
+}
+#pickForm .pickChips label input:checked + span {
+  background: #6736d5;
+  color: #fff;
+  border-color: transparent;
+}
+#pickUnits {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+#pickForm #pickUnits label span {
+  border-radius: 12px;
+  font-size: 16px;
+  padding: 7px 3px;
+  font-weight: 650;
+}
+#pickCollections summary {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  padding: 11px 0;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+}
+#pickCollections summary:before {
+  content: "+";
+  color: var(--accent);
+  margin-right: 7px;
+}
+#pickCollections[open] summary:before {
+  content: "−";
+}
+#findGroup {
+  width: 100%;
+  font-size: 16px;
+  background: var(--paper);
+  border-color: var(--trim);
+  color: var(--ink);
+}
+#pickGroup {
+  max-height: 260px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  margin: 4px -6px;
+}
+#pickGroup.noMatches:before {
+  content: attr(data-empty);
+  color: var(--quiet);
+}
+#pickForm #pickGroup label span {
+  font-size: 13px;
+}
+.pickGroupBar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.pickGroupBar button {
+  border: none;
+  color: var(--accent);
+  background: none;
+  padding: 8px 3px;
+  font-size: 14px;
+  min-height: 44px;
+  font-weight: 650;
+}
+.pickInfo,
+.pickTotal {
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pickSubmit:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+body .cartRow .thumbLink.wrappedGift,
+body .orderLine .orderThumb.wrappedGift {
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  aspect-ratio: 1;
+  background: radial-gradient(ellipse at 70% 10%, #a471ff, #482092 90%);
+}
+body .cartRow .thumbLink.wrappedGift > svg,
+body .orderLine .orderThumb.wrappedGift > svg {
+  width: 86%;
+  max-width: 100%;
+  height: auto;
+}
+.surpriseLink:hover {
+  color: white;
+  filter: brightness(1.09);
+}
+.pickInfo,
+.pickResult p,
+.pickNote {
+  color: var(--quiet);
+  font-size: 14px;
+  margin: 16px 0;
+}
+.pickInfo {
+  border-top: 1px solid var(--trim);
+  padding-top: 18px;
+}
+.pickTotal b,
+.pickInfo b {
+  color: var(--accent);
+}
+.pickTotal b {
+  font-size: 23px;
+}
+.pickNote {
+  margin-bottom: 0;
+  line-height: 1.5;
+}
+.pickSubmit {
+  width: 100%;
+  justify-content: center;
+  gap: 9px;
+  border: 0;
+  border-radius: 14px;
+  padding: 12px 15px;
+  min-height: 50px;
+  color: white;
+  font-weight: 670;
+  background: linear-gradient(112deg, #783fe5, #5429b9);
+}
+.pickResult {
+  grid-column: 2;
+  border-color: var(--accent);
+  scroll-margin: 20px;
+}
+.surprisePage svg {
+  pointer-events: none;
+}
+@media (max-width: 760px) {
+  .surprisePage {
+    max-width: 520px;
+  }
+  .pickLayout {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    margin-top: 5px;
+  }
+  #pickForm,
+  .pickHow,
+  .pickResult {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .pickHow {
+    margin-top: 8px;
+  }
+  #pickForm legend {
+    font-size: 14px;
+  }
+  #pickForm .pickBands label span {
+    padding: 8px;
+    min-height: 65px;
+  }
+  #pickForm .pickBands span b {
+    font-size: 13px;
+  }
+  #pickForm .pickChips label span {
+    font-size: 13px;
+    padding: 8px 10px;
+  }
+  .pickBands {
+    gap: 7px;
+  }
+  .pickHow ol {
+    font-size: 14px;
+  }
+  .pickHero {
+    flex-direction: row-reverse;
+    gap: 6px;
+    padding: 20px;
+  }
+  .pickGift {
+    width: 27%;
+    flex: none;
+  }
+  .pickHero h1 {
+    font-size: clamp(23px, 6vw, 32px);
+    margin: 6px 0 9px;
+  }
+  .pickHero p {
+    font-size: 13px;
+  }
+  .pickBack {
+    margin-top: 0;
+  }
+  .pickNote {
+    font-size: 13px;
+  }
+  .surpriseLink {
+    padding: 7px 13px;
+    gap: 6px;
+    font-size: 14px;
+    min-height: 54px;
+  }
+  .surpriseLink .parcel {
+    width: 42px;
+  }
+  .surpriseGo {
+    font-size: 12px;
+    gap: 2px;
+  }
+}
+@media (max-width: 370px) {
+  #pickForm {
+    padding: 14px;
+  }
+  #pickForm .pickBands span b {
+    font-size: 12px;
+  }
+  .pickHero {
+    padding: 16px;
+  }
+  .surpriseGo {
+    font-size: 0;
+  }
+  .pickBands span {
+    font-size: 12px;
+  }
+}

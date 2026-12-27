@@ -2,6 +2,12 @@
 
 Xem [hướng dẫn Server Boost, giỏ chung, tài khoản và quản trị API](PUNI-LAB.md) để chạy bản mới. Dùng Puni-Boost.html để kiểm tra link máy chủ. Giao diện có chế độ tối, thanh điều hướng dưới cùng trên điện thoại, xem nhanh, lịch sử tìm kiếm trong phiên và trang bộ sưu tập. Thông báo hàng về chỉ hiển thị trong môi trường thử.
 
+## Bản thử Decor ngẫu nhiên
+
+Chạy `node build.cjs`, mở **Puni-Random.html** hoặc vào **Decor ngẫu nhiên** từ trang chủ. Dùng **Mo-Puni-Thu.cmd** để thử đến bước giao quà. Xem [phạm vi hai nguồn, hướng dẫn kiểm tra và giới hạn dữ liệu thử](PUNI-LAB.md). Biểu tượng giỏ chỉ nằm trên thanh đầu trang. Nút thêm sản phẩm vẫn hoạt động ở các thẻ và trang chi tiết.
+
+Toàn bộ thay đổi trong thư mục này dành cho bản thử độc lập. Không thay thế mã, schema hoặc dịch vụ V2. Muốn quay về bản trước, dựng lại thư mục `preview` từ commit `2556119` trên một checkout riêng và mở lại gói cũ. Đóng máy chủ thử sẽ mất các đơn mô phỏng trong bộ nhớ.
+
 ## Mốc đánh giá ban đầu
 
 main 5fa71eb có web/src/app/gio-hang, allproduct. Trang công khai dùng /cart, /products, /decor và CSS 2c54ac21ccd9f2c4. Không thấy nhánh codex-puni-intl-dev trên origin. DNS khớp máy SSH nhưng phiên không tương tác bị từ chối. Chưa xác minh checkout, service, schema, backup hay tình trạng bot V2. Không dùng DB production hoặc triển khai main. Kiểm thử PostgreSQL riêng được mô tả trong PUNI-QA.md.

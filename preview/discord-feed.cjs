@@ -377,6 +377,51 @@ function createFeed({ request = fetch, now = Date.now, apiKey = "" } = {}) {
       ),
     };
   }
-  return { snapshot, review };
+  // Only supported Discord items are interchangeable. A custom product
+  // with a similar title is never a replacement for a Discord SKU.
+  async function quoteDecor(item) {
+    const sku = item.decorSku;
+    if (!authenticated || !decor.has(sku) || !/^\d{16,20}$/.test(sku))
+      return null;
+    const health = await status();
+    if (!health?.open) return null;
+    const data = await supplier("/catalog/" + sku);
+    const row = data.item;
+    const expected = {
+      AVATAR_DECORATION: "Avatar Decoration",
+      PROFILE_EFFECT: "Profile Effect",
+      FRAME: "Frame",
+      NAMEPLATE: "Nameplate",
+      BUNDLE: "Bundle",
+    };
+    check(
+      data.currency === "EUR" &&
+        row?.id === sku &&
+        row.type === expected[item.decorType] &&
+        money(row.unit_eur_cents),
+    );
+    if (
+      row.available !== true ||
+      !(row.stock === null || (count(row.stock) && row.stock > 0))
+    )
+      return null;
+    const quote = await supplier("/quote", { cart: [{ id: sku, qty: 1 }] });
+    const one = quote.items?.[0];
+    check(
+      quote.currency === "EUR" &&
+        Array.isArray(quote.items) &&
+        quote.items.length === 1 &&
+        one?.id === sku &&
+        one.qty === 1 &&
+        one.unit_eur_cents === row.unit_eur_cents &&
+        quote.subtotal_eur_cents === row.unit_eur_cents &&
+        count(quote.fee_eur_cents) &&
+        money(quote.total_eur_cents) &&
+        quote.total_eur_cents === row.unit_eur_cents + quote.fee_eur_cents &&
+        now() - health.at < 30000,
+    );
+    return { sku, type: item.decorType, eurCents: quote.total_eur_cents };
+  }
+  return { snapshot, review, quoteDecor };
 }
 module.exports = { createFeed, publicVariants, publicProduct, read, cache };

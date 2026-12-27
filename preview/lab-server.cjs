@@ -6,6 +6,7 @@ const artwork = require("./store-art.cjs");
 const { createLab } = require("./lab-core.cjs");
 const { readInvite, validBoostQuantity } = require("./boost-invite.cjs");
 const shopper = new Set([
+  "pickDecor",
   "reviewBoost",
   "account",
   "watch",
@@ -40,8 +41,18 @@ function startLab(
   const sessions = new Map(),
     secret = () => randomBytes(24).toString("hex");
   const cookie = "puniLab" + secret().slice(0, 8);
+  function originHost() {
+    const address = server.address();
+    if (
+      !address ||
+      typeof address === "string" ||
+      address.address !== "127.0.0.1"
+    )
+      throw Error("Loopback required");
+    return "127.0.0.1:" + address.port;
+  }
   const server = http.createServer(async (req, res) => {
-    const host = "127.0.0.1:" + server.address().port;
+    const host = originHost();
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
@@ -191,7 +202,7 @@ function startLab(
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () =>
       resolve({
-        url: "http://127.0.0.1:" + server.address().port,
+        url: "http://" + originHost(),
         store,
         close: () => {
           server.close();
@@ -204,16 +215,51 @@ function startLab(
 }
 if (require.main === module) {
   const admin = process.argv.includes("--admin");
-  const offerFeed = () =>
-    process.argv.includes("--simulate-boost")
-      ? require("./services.json")
-          .find((s) => s.section === "boost")
-          .variants.map((v) => ({
-            sku: "svc-" + v.id,
-            packages: 100,
-            price: v.minTotalCents,
-          }))
-      : [];
+  const boost = process.argv.includes("--simulate-boost")
+    ? require("./services.json")
+        .find((s) => s.section === "boost")
+        .variants.map((v) => ({
+          sku: "svc-" + v.id,
+          packages: 100,
+          price: v.minTotalCents,
+        }))
+    : [];
+  // Only the explicitly selected local fixture uses simulated Decor stock.
+  const decor = [];
+  if (process.argv.includes("--simulate-decor")) {
+    const groups = new Map();
+    for (const row of require("./media-source.cjs").catalog(
+      require("./decor-feed.json"),
+      require("./catalog.json"),
+    )) {
+      const price = row.variants[0].sellPriceUsdCents;
+      if (row.upcoming || !price || !/^\d{16,20}$/.test(row.decorSku)) continue;
+      const bucket =
+        row.decorType +
+        "-" +
+        [200, 300, 400, 600].filter((min) => price >= min).length;
+      const size = groups.get(bucket) || 0;
+      if (size >= 10) continue;
+      groups.set(bucket, size + 1);
+      decor.push(
+        {
+          sku: row.slug,
+          price,
+          channel: "one",
+          cost: Math.ceil(price * 0.8),
+          packages: 2,
+        },
+        {
+          sku: row.slug,
+          price,
+          channel: "two",
+          cost: Math.ceil(price * 0.7),
+          packages: 1,
+        },
+      );
+    }
+  }
+  const offerFeed = () => [...boost, ...decor];
   startLab(process.argv[2] || "Puni.html", { admin, offerFeed }).then(
     ({ url }) =>
       console.log(

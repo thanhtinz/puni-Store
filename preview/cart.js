@@ -48,7 +48,7 @@ const cartWords = {
   ],
   deleted: ["Đã bỏ khỏi giỏ", "Removed from cart", "Убрано из корзины"],
   undo: ["Hoàn tác", "Undo", "Отменить"],
-  saved: ["Mẫu đã lưu", "Saved items", "Сохранённые рамки"],
+  saved: ["Đã lưu", "Saved items", "Сохранённые товары"],
   summary: ["Tóm tắt đơn hàng", "Order summary", "Состав заказа"],
   original: ["Giá gốc", "Base price", "Базовая цена"],
   display: ["Tiền hiển thị", "Display currency", "Валюта цен"],
@@ -93,13 +93,14 @@ function editBag(keys, action) {
       if (!old.saved) saved.delete(old.slug);
     }
     cart = new Set(order);
+    for (const key of cartEdit.hidden) mysteries.add(key);
     for (const key of wasOff) unchecked.add(key);
     for (const key of addedFavorite) saved.delete(key);
     focusKey = removed.values().next().value;
     cartEdit = null;
   } else if (action === "add") {
     const slug = keys[0];
-    if (!lineItem(slug)) return;
+    if (!canAdd(slug)) return;
     cart.add(slug);
     unchecked.delete(slug);
     cartEdit = null;
@@ -127,6 +128,7 @@ function editBag(keys, action) {
       ),
       order: [...cart],
       removed: ids,
+      hidden: [...ids].filter((k) => mysteries.has(k)),
       addedFavorite,
       wasOff,
       action,
@@ -139,6 +141,7 @@ function editBag(keys, action) {
       }
       if (unchecked.delete(key)) wasOff.push(key);
       cart.delete(key);
+      mysteries.delete(key);
     }
   }
   render();
@@ -159,7 +162,9 @@ function bagNotice() {
   const { removed, action } = cartEdit;
   const names =
     removed.size === 1
-      ? esc(lineItem(removed.values().next().value).name)
+      ? cartEdit.hidden.length
+        ? surpriseTitle()
+        : esc(lineItem(removed.values().next().value).name)
       : removed.size.toLocaleString(langs[lang]);
   return `<div class="notice" role="status"><span>${cartT(action === "later" ? "moved" : "deleted")} · ${names}</span><button class="cartText" id="undoCart">${cartT("undo")}</button></div>`;
 }
@@ -183,9 +188,15 @@ function showSelection(items) {
   master.indeterminate = n > 0 && n < items.length;
   $("#bagPicked").textContent = `${n}/${items.length}`;
   for (const button of document.querySelectorAll(".bagBatch button"))
-    if (button instanceof HTMLButtonElement) button.disabled = !n;
+    if (button instanceof HTMLButtonElement)
+      button.disabled =
+        !n ||
+        (button.dataset.batch === "later" &&
+          chosen.some((x) => mysteries.has(x.slug)));
   $(".bagCompare").innerHTML =
-    n >= 2 && n <= 4 && chosen.every(isAvatar)
+    n >= 2 &&
+    n <= 4 &&
+    chosen.every((x) => isAvatar(x) && !mysteries.has(x.slug))
       ? `<button class="cartText" id="compareCart">${icon("compare")}${t(37)}</button>`
       : "";
   if ($("#compareCart"))
@@ -251,6 +262,15 @@ function bindBag(items) {
 }
 function cartLine(item, index) {
   if (item.service) return serviceCartLine(item);
+  if (mysteries.has(item.slug)) {
+    const id = item.slug,
+      name = surpriseTitle() + " · " + (index + 1);
+    return `<div class="line cartRow"><label class="bagCheck"><input type="checkbox" data-bag-check="${id}" aria-label="${cartT("select")} · ${name}" ${unchecked.has(id) ? "" : "checked"}></label>
+    <span class="thumbLink wrappedGift">${giftArt}</span>
+    <div class="itemText"><small>${surpriseHint()}</small><strong>${name}</strong>
+    <div class="cartActions"><button class="cartText" data-remove="${id}" aria-label="${t(19)} · ${name}">${icon("bin")}<span>${t(19)}</span></button></div></div>
+    <div class="rowCost"><strong>${money(price(item))}</strong>${cur === "USD" ? "" : "<small>" + money(price(item), "USD") + "</small>"}${decorTag(item)}</div></div>`;
+  }
   const name = esc(item.name),
     id = item.slug;
   return `<div class="line cartRow">
@@ -296,11 +316,13 @@ function showBag(main) {
         .slice(0, 4)
         .map(
           (item) =>
-            `<div class="savedRow">${lineArt(item, true)}<div class="savedText"><a class="name" href="${lineHref(item)}">${esc(item.name)}</a><small>${item.service ? esc(lineText(item)) + " · " : ""}${lineMoney(item)}</small></div><button data-to-cart="${item.slug}">${t(13)}</button></div>`,
+            `<div class="savedRow">${lineArt(item, true)}<div class="savedText"><a class="name" href="${lineHref(item)}">${esc(item.name)}</a><small>${item.service ? esc(lineText(item)) + " · " : ""}${lineMoney(item)}</small></div>${canAdd(item.slug) ? `<button data-to-cart="${item.slug}">${t(13)}</button>` : `<a class="savedDetail" href="${lineHref(item)}">${detailsTitle()}</a>`}</div>`,
         )
         .join("")}</section>`
     : "";
-  const collections = new Set(items.map((x) => x.collectionName));
+  const collections = new Set(
+    items.filter((x) => !mysteries.has(x.slug)).map((x) => x.collectionName),
+  );
   const suggested = (
     items.length
       ? products.filter((x) => collections.has(x.collectionName))
@@ -324,7 +346,7 @@ function showBag(main) {
   <div class="cartHead"><h1>${t(14)} <span>${items.length}</span></h1><div class="bagCompare"></div></div>${bagNotice()}` +
     (items.length
       ? `<div class="cartLayout"><div><div class="cartBoard">${bagTools(jump)}<div class="bagRows">${items.map(cartLine).join("")}</div></div>
-        ${discordAvatar && items.some(isAvatar) ? `<div class="cartFoot">${activeAvatar()}</div>` : ""}</div><div class="bagSummary"></div></div>`
+        ${discordAvatar && items.some((x) => isAvatar(x) && !mysteries.has(x.slug)) ? `<div class="cartFoot">${activeAvatar()}</div>` : ""}</div><div class="bagSummary"></div></div>`
       : `<section class="emptyBag"><div class="symbol">${icon("cart")}</div><h2>${cartT("empty")}</h2><p>${cartT("hint")}</p><div class="emptyActions"><a class="cartButton" href="#products">${t(4)} ${icon("arrow")}</a></div></section>`) +
     wishlist +
     (suggested.length

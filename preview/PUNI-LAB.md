@@ -2,6 +2,23 @@
 
 Mở **Puni-Boost.html** để vào thẳng Server Boost hoặc **Puni.html** để đi từ trang chủ. Chọn kỳ hạn, gõ số chẵn từ 2 đến 200 hoặc dùng nút − và +. Dán link mời dạng discord.gg hoặc discord.com/invite, rồi bấm **Kiểm tra máy chủ**. Đối chiếu tên, ID, số lượng, kỳ hạn và tổng tiền trước khi xác nhận. Đổi thông tin sẽ yêu cầu kiểm tra lại. Khi mở tệp, có thể lưu bản nháp, xem giao diện và thử giỏ. Nút thanh toán thật luôn khóa.
 
+## Decor ngẫu nhiên
+
+Mở **Puni-Random.html** hoặc chọn **Decor ngẫu nhiên** ở trang chủ, trang Decor hay menu. Biểu tượng giỏ và số lượng nằm trên thanh đầu trang. Chọn một hoặc nhiều khoảng giá, loại sản phẩm, số lượng và bộ sưu tập tùy thích. Mốc 2, 3, 4, 6 USD thuộc khoảng bắt đầu tại mốc đó. Các mức giá quy đổi chỉ dùng để hiển thị. Số mẫu trong bộ lọc tính theo danh mục đang xem. Tồn kho được kiểm tra riêng khi kết nối máy chủ.
+
+- **Chọn quà ngẫu nhiên** hiển thị tổng tiền. **Thêm quà vào giỏ** giữ kín tên và ảnh khi xem giỏ, kiểm tra đơn và lưu nháp. Mỗi lần chọn có tối đa 10 mẫu khác nhau, bỏ qua các mẫu có sẵn trong giỏ, mã tùy chỉnh và sản phẩm sắp mở bán. Cần chọn lại nếu kết quả đã hết hạn sau tối đa 30 giây.
+- Mở HTML trực tiếp chỉ để xem giao diện và giá trong bản chụp. Dùng **Mo-Puni-Thu.cmd** để thử một đơn từ đầu đến cuối. Mở địa chỉ cục bộ in ra, thêm quà, chọn **Kiểm tra đơn** rồi **Giữ hàng thử**. Mở đường dẫn quản trị và chọn **Tự giao thử**. Vào **Tài khoản** rồi **Làm mới** để xem sản phẩm. Hệ thống bỏ qua món thuộc đơn chưa hủy của chính phiên mua thử. Đóng máy chủ sẽ xóa dữ liệu thử.
+- Trong bản thử, trình duyệt vẫn nhận mã và giá niêm yết từng món. Ẩn quà chỉ là hiệu ứng giao diện. Khi tích hợp V2 cần lưu lựa chọn trên máy chủ, trả về mã tham chiếu ngắn hạn gắn với khách, đối chiếu lịch sử mua thật và chỉ trả chi tiết quà sau khi giao. Chưa có kết nối lịch sử mua thật.
+- **Mo-Puni-API.cmd** mở chế độ đối chiếu tại `/#random`. Để thử với hai nguồn, cấp riêng hai biến môi trường máy chủ đã nêu bên dưới bằng cơ chế quản lý bí mật. **Ket-noi-Decor.cmd** vẫn chỉ đọc một danh mục. Chưa có quyền đại lý hợp lệ hoặc Puni tạm ngưng bán có thể khiến bước kiểm tra thất bại.
+
+### Cách đối chiếu nguồn Decor
+
+Puni tự chọn trong danh mục đã duyệt, sau đó đối chiếu cùng mã Discord và loại quà. Máy chủ so sánh giá USD đã xác minh với báo giá EUR của cùng một món gồm phí. Dùng tỷ giá USD/EUR từ ExchangeRate-API, lưu đệm một giờ, bỏ qua dữ liệu từ 24 giờ trở lên. So sánh trước khi làm tròn lên cent USD. Giá bằng nhau ưu tiên nguồn USD. Bỏ qua báo giá lỗi, hết hàng, sai mã, sai loại, lệch tổng hoặc thiếu tỷ giá. Không thay đổi giá bán theo giá vốn. Kết quả chỉ có hiệu lực nếu Puni đang mở bán đúng giá và có ít nhất một nguồn phù hợp với giá vốn không vượt giá bán.
+
+Mỗi yêu cầu kiểm tra tối đa 12 ứng viên, theo nhóm tối đa 3 mẫu. Nếu chưa đủ hàng thì không thêm một phần giỏ. Chế độ kết nối chỉ kiểm tra, không gọi API đặt mua ngẫu nhiên, giữ hàng hoặc trừ tiền. Trong mô phỏng, mỗi dòng đơn chọn một nguồn đủ số lượng có giá vốn thấp nhất. Giao lại cùng đơn không đổi nguồn đã giữ.
+
+Đối chiếu [Surprise](https://cheapcord.com/surprise), [tài liệu CheapCord](https://cheapcord.com/docs) và [báo giá của Subsavr](https://subsavr.store/reseller-api-docs). Chưa xác nhận Subsavr có chức năng bốc quà riêng. Dùng `node decor-routing-test.cjs Puni.html` và `node surprise-test.cjs Puni.html` để kiểm tra bằng dữ liệu giả lập.
+
 ## Decor mới
 
 Mở **Puni-Decor-Moi.html** hoặc chọn **Mới** trong trang Decor. Bản thử bổ sung 18 mẫu từ bốn bộ sưu tập. Chọn bảng tên Pandoran Seas để đổi qua lại giữa Squid và Ilu. Có thể lưu các mẫu sắp ra mắt vào Yêu thích hoặc theo dõi trong bản thử. Chưa gửi thông báo thật.
@@ -48,6 +65,7 @@ Chạy `node decor-cart-test.cjs Puni.html` để thử đổi giá, đổi USD 
 
 | Yêu cầu | Kết quả |
 | --- | --- |
+| `POST /api/decor/pick` | Nhận `bands`, `kinds`, `groups`, `quantity` và `skip`. Chỉ trả mã, giá Puni và thời điểm hết hạn. Yêu cầu cùng nguồn, JSON và tiêu đề `X-Puni-Review` bằng `1`. |
 | `GET /api/decor/products?q=Bloodweb&type=avatar_decoration&limit=24&offset=0` | Mẫu Puni theo tên hoặc mã. Hỗ trợ `collection` theo slug, `limit` từ 1 đến 100. Nếu tìm bằng link, mã hóa toàn bộ giá trị `q`. |
 | `GET /api/decor/products/1556807371660206281` | Tên, loại, bộ sưu tập, ảnh Puni và giá bán theo cent USD. |
 | `GET /api/decor/products/1556807371660206281/availability` | Trạng thái bán và thời điểm hết hiệu lực tính bằng mili giây Unix. Sau khi hết hạn cần kiểm tra lại. |
@@ -78,9 +96,9 @@ Mở **Mo-Puni-API.cmd** trong gói đã giải nén trên máy có Node.js 24 h
 
 ## Chế độ dữ liệu thử với Node.js 24
 
-Trong gói Puni-Lab đã giải nén, mở **Mo-Puni-Thu.cmd** trên Windows. Để chạy từ mã nguồn, vào thư mục preview, chạy `node build.cjs` rồi `node lab-server.cjs Puni.html --admin --simulate-boost`. Mở hai địa chỉ máy in ra cho cửa hàng và trang quản trị. Chỉ chạy trên máy cá nhân vì mọi người dùng cục bộ có thể vào phần quản trị thử khi bật `--admin`. Không mở cổng ra ngoài.
+Trong gói Puni-Lab đã giải nén, mở **Mo-Puni-Thu.cmd** trên Windows. Để chạy từ mã nguồn, vào thư mục preview, chạy `node build.cjs` rồi `node lab-server.cjs Puni.html --admin --simulate-boost --simulate-decor`. Mở hai địa chỉ máy in ra cho cửa hàng và trang quản trị. Chỉ chạy trên máy cá nhân vì mọi người dùng cục bộ có thể vào phần quản trị thử khi bật `--admin`. Không mở cổng ra ngoài.
 
-- Bỏ `--admin` để tắt trang quản trị. Không bật `--simulate-boost` thì nguồn thử mặc định không cung cấp gói nào. Khi bật, bộ mô phỏng có 100 cặp mỗi kỳ hạn để kiểm tra. Đây là giới hạn thử, không phải tồn kho Puni.
+- Bỏ `--admin` để tắt trang quản trị. Cờ `--simulate-boost` tạo 100 cặp thử mỗi kỳ hạn. Cờ `--simulate-decor` mô phỏng hai nguồn trên một phần danh mục Puni với giá vốn và tồn kho giả lập. Bỏ cả hai cờ để chạy với kho trống.
 - Để kiểm tra mã giảm giá, tạo một mã trên trang quản trị thử. Thêm Boost đã xác nhận, mở giỏ, chọn riêng Boost, vào **Kiểm tra đơn**, nhập mã rồi bấm **Áp dụng**. Không thể đặt món cần báo giá, món thiếu xác nhận hoặc nhà cung cấp không nhận.
 - Bấm **Giữ hàng thử**. Trong quản trị, chọn **Cập nhật** rồi **Tự giao thử**. Tại Tài khoản, bấm **Làm mới** để xem kết quả. Mua lại cần kiểm tra máy chủ đích một lần nữa. Trong Tài khoản có thể thử liên kết, xác nhận và tra đơn trên Discord mô phỏng.
 - Dừng bằng Ctrl+C. Đơn, mã, quyền liên kết thử, lịch sử và khoản giữ thử biến mất khi dừng. Không nhập dữ liệu khách hàng, mã giao hàng hoặc thông tin đăng nhập thật.

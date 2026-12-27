@@ -308,6 +308,8 @@ async function run() {
     { single: { sku_id: "1556807371660206282" } },
     { single: { type: "profile_frame" } },
     { single: { price_usd: "1.99" } },
+    { single: { available: false } },
+    { single: { stock: 0 } },
     { repeat: true },
     { product: { decorType: "FRAME" } },
     { variant: { id: 777 } },

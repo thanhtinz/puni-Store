@@ -19,6 +19,16 @@ const { chromium } = require("playwright"),
       await p.click("#burger");
       await p.waitForTimeout(260);
       assert(await p.waitForSelector("#drawer"));
+      assert.equal(
+        await p
+          .locator(
+            '#drawer [href="#cart"],#drawer .headerCart,#dock [href="#cart"]',
+          )
+          .count(),
+        0,
+      );
+      assert(!/giỏ hàng/i.test(await p.innerText("#drawer")));
+      assert.equal(await p.locator("header .headerCart .cartCount").count(), 1);
       if (width !== 320)
         await p.screenshot({ path: "../../../outputs/menu" + width + ".jpg" });
       await p.keyboard.press("Escape");
@@ -35,7 +45,7 @@ const { chromium } = require("playwright"),
               ".storeHead h1",
               "main h1",
               "details[open]",
-              "main h1",
+              ".surprisePage h1",
               ".matchGrid",
             ][i],
           ),

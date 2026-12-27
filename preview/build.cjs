@@ -93,6 +93,10 @@ for (const [src, dest] of [
     .replace(
       "/*SHOPPING*/",
       () =>
+        fs.readFileSync("decor-pick.cjs", "utf8").split("/*NODE_ONLY*/")[0] +
+        "\n" +
+        fs.readFileSync("surprise.js", "utf8") +
+        "\n" +
         fs.readFileSync("shopping.js", "utf8") +
         "\n" +
         fs.readFileSync("decor-check.js", "utf8") +
@@ -108,7 +112,11 @@ for (const [src, dest] of [
       () =>
         fs.readFileSync("shopping.css", "utf8") +
         "\n" +
-        fs.readFileSync("boost.css", "utf8"),
+        fs.readFileSync("boost.css", "utf8") +
+        "\n" +
+        fs.readFileSync("surprise.css", "utf8") +
+        "\n" +
+        fs.readFileSync("responsive.css", "utf8"),
     )
     .replace("PUNI_SKY", sky)
     .replace("SERVICE_DATA", () =>
@@ -162,6 +170,13 @@ for (const [src, dest] of [
       html.replace(
         "/*DETAIL_ENTRY*/",
         'if(!location.hash)history.replaceState(null,"","#new-decor");',
+      ),
+    );
+    fs.writeFileSync(
+      path.join(path.dirname(output), "Puni-Random.html"),
+      html.replace(
+        "/*DETAIL_ENTRY*/",
+        'if(!location.hash)history.replaceState(null,"","#random");',
       ),
     );
     const sample = data.find((p) => p.name === "Frost Bloom") ?? data[0];

@@ -40,7 +40,12 @@ function paintDecor() {
         "Use " + value,
         "Принять " + value,
       );
-      accept.setAttribute("aria-label", x.name + " · " + accept.textContent);
+      accept.setAttribute(
+        "aria-label",
+        (mysteries.has(id) ? surpriseTitle() : x.name) +
+          " · " +
+          accept.textContent,
+      );
       accept.onclick = () => {
         if (
           decorChecks.get(id) !== row ||

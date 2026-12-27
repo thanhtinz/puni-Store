@@ -39,14 +39,15 @@ function showReview(main) {
     quotes = items.filter((x) => linePrice(x) === null).length;
   const boosts = boostRequest(keys),
     needsReview = keys.some((k) => isBoost(k) && !approvedBoost(k));
-  const signature = JSON.stringify([keys, boosts]);
+  const surprises = keys.filter((k) => mysteries.has(k));
+  const signature = JSON.stringify([keys, boosts, surprises]);
   if (couponResult?.signature !== signature) {
     activeCoupon = "";
     couponResult = null;
   }
   const discount = couponResult?.discount || 0;
   main.innerHTML = `<section class="journey"><a class="shopAll" href="#cart">${icon("back")}${t(14)}</a><h1>${reviewTitle()}</h1><div class="journeyGrid">
- <div><section class="paper"><h2>${shopText("products")} · ${items.length}</h2>${items.map((x) => lineLink(x.slug) + boostTarget(x.slug) + (!x.service && discordFeed?.server ? `<div class="reviewDecor">${decorTag(x)}</div>` : "")).join("") || cartT("choose")}</section>
+ <div><section class="paper"><h2>${shopText("products")} · ${items.length}</h2>${items.map((x) => lineLink(x.slug, mysteries.has(x.slug)) + boostTarget(x.slug) + (!x.service && discordFeed?.server ? `<div class="reviewDecor">${decorTag(x)}</div>` : "")).join("") || cartT("choose")}</section>
  <section class="paper"><h2>${tr("Nhận hàng", "Delivery", "Получение")}</h2><p>${tr("Tài khoản Discord đang dùng", "Current Discord account", "Текущий аккаунт Discord")} · ${discordAvatar ? accountTitle() : tr("Chưa xác minh", "Unverified", "Не подтверждён")}</p>
  ${[...new Set(items.map((x) => (x.service ? shopText(x.service.delivery) : copy("gift"))))].map((x) => `<p>${esc(x)}</p>`).join("")}
  <small>${tr("Chỉ kiểm tra lựa chọn. Không gửi thông tin đăng nhập hoặc mã sản phẩm.", "Review only. Do not enter credentials or product keys.", "Только проверка. Не вводите пароли и ключи.")}</small></section></div>
@@ -133,16 +134,18 @@ function showReview(main) {
     if (
       !drafts.some(
         (d) =>
-          JSON.stringify([d.keys, d.boosts]) ===
+          JSON.stringify([d.keys, d.boosts, d.surprises || []]) ===
           JSON.stringify([
             keys,
             keys.filter(isBoost).map((sku) => ({ sku, qty: boostCount(sku) })),
+            surprises,
           ]),
       )
     )
       drafts = [
         {
           status: "draft",
+          surprises,
           keys,
           boosts: keys
             .filter(isBoost)
@@ -158,6 +161,7 @@ function showReview(main) {
       if (!checkoutKey) checkoutKey = crypto.randomUUID();
       try {
         await lab("reserve", {
+          surprises,
           keys,
           boosts,
           code: activeCoupon,
@@ -170,6 +174,7 @@ function showReview(main) {
         for (const key of keys) {
           boostApprovals.delete(key);
           cart.delete(key);
+          mysteries.delete(key);
           unchecked.delete(key);
         }
         persist();
@@ -187,7 +192,7 @@ function showAccount(main) {
   main.innerHTML = `<section class="journey accountView"><div class="profileBand"><div class="identity">${discordAvatar ? `<img data-discord-avatar src="${esc(discordAvatar)}" alt="">` : icon("person")}</div>
  <div><small>PUNI STORE</small><h1>${accountTitle()}</h1><span>${localLab ? demoBadge() : discordAvatar ? "Discord" : tr("Chế độ khách", "Guest mode", "Гостевой режим")}</span></div>
  <button class="soft" id="accountTheme">${icon("moon")}${themeText()}</button></div>
- <div class="profileLinks"><a href="#saved">${icon("heart")}${t(11)} · ${saved.size}</a><a href="#recent">${icon("back")}${t(25)}</a><a href="#cart">${icon("cart")}${t(14)} · ${cart.size}</a></div>
+ <div class="profileLinks"><a href="#saved">${icon("heart")}${t(11)} · ${saved.size}</a><a href="#recent">${icon("back")}${t(25)}</a></div>
  <div class="journeyGrid"><section class="paper"><h2>${historyTitle()} · ${orders.length}</h2>
  <p id="accountStatus" role="status">${localLab && !labAccount ? "…" : ""}</p>
  ${
@@ -199,10 +204,13 @@ function showAccount(main) {
        ) => `<article class="record"><strong>${statusText(o.status)} ${o.id ? " · #" + esc(o.id.slice(0, 8).toUpperCase()) : ""}</strong>
  ${o.id ? `<details class="orderId"><summary>${tr("Mã đơn đầy đủ", "Full order ID", "Номер заказа")}</summary><code>${esc(o.id)}</code></details>` : ""}
 ${o.id ? `<div class="progressTrack" data-state="${o.status}"><i></i><i></i><i></i></div><b>${money(o.total, "USD")}</b>` : ""}
- <p>${o.keys
+ <div class="recordLines">${o.keys
    .map((k) => lineItem(k))
    .filter(Boolean)
    .map((x) => {
+     if (o.surprises?.includes(x.slug) && o.status !== "delivered")
+       return surpriseTitle() + " · " + surpriseHint();
+     if (o.surprises?.includes(x.slug)) return lineLink(x.slug);
      const entry = o.boosts?.find((b) => b.sku === x.slug);
      return esc(
        x.name +
@@ -211,8 +219,8 @@ ${o.id ? `<div class="progressTrack" data-state="${o.status}"><i></i><i></i><i><
          (entry?.label ? " · " + entry.label : ""),
      );
    })
-   .join("<br>")}</p>
- <button class="soft" data-repeat="${i}">${icon("cart")}${o.id ? tr("Mua lại", "Buy again", "Повторить") : tr("Mở trong giỏ", "Open in cart", "Открыть в корзине")}</button>
+   .join("<br>")}</div>
+ <button class="soft" ${o.surprises?.length && o.id && ["reserved", "paid"].includes(o.status) ? "hidden" : ""} data-repeat="${i}">${icon("cart")}${o.id ? tr("Mua lại", "Buy again", "Повторить") : tr("Mở trong giỏ", "Open in cart", "Открыть в корзине")}</button>
  ${o.id ? "" : `<button class="watchProduct" data-forget="${i - records.length}">${t(19)}</button>`}</article>`,
      )
      .join("") ||
@@ -287,6 +295,8 @@ ${o.id ? `<div class="progressTrack" data-state="${o.status}"><i></i><i></i><i><
         for (const k of cart) unchecked.add(k);
         for (const k of ids) {
           cart.add(k);
+          if (order.surprises?.includes(k) && order.status !== "delivered")
+            mysteries.add(k);
           unchecked.delete(k);
         }
         openBag();

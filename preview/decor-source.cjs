@@ -28,6 +28,10 @@ function parseItem(x) {
     slug: x.slug,
     type: types[x.type],
     cents: usd(x.price_usd),
+    ...((x.available != null && x.available !== true) ||
+    (x.stock != null && (!Number.isSafeInteger(x.stock) || x.stock < 1))
+      ? { unavailable: true }
+      : {}),
   };
 }
 
@@ -129,8 +133,9 @@ function createDecorSource({
   async function verify(item) {
     if (!enabled || !numeric.test(item.decorSku)) return null;
     const p = (await catalog())?.get(item.decorSku);
-    if (!p || p.type !== item.decorType) return null;
+    if (!p || p.unavailable || p.type !== item.decorType) return null;
     const one = parseItem(await call("/products/" + item.decorSku));
+    if (one.unavailable) return null;
     requireValid(
       one.sku === item.decorSku &&
         one.type === item.decorType &&

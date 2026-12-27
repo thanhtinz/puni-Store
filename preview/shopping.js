@@ -135,6 +135,8 @@ let searches = [],
   checkoutKey = "",
   couponResult = null;
 function clearShopping() {
+  Object.assign(pickState, freshPick());
+  mysteries.clear();
   acceptedDecorPrices.clear();
   decorChecks.clear();
   searches = [];
@@ -162,8 +164,10 @@ function pinLine(id) {
   saved.add(x.service.slug);
   savedTerms.set(x.service.slug, x.offer.id);
 }
-function lineLink(id) {
+function lineLink(id, hidden = false) {
   const x = lineItem(id);
+  if (hidden)
+    return `<div class="orderLine"><span class="orderThumb wrappedGift">${giftArt}</span><span><strong>${surpriseTitle()}</strong><small>${surpriseHint()}</small></span><b>${lineMoney(x)}</b></div>`;
   return `<a class="orderLine" href="${lineHref(x)}"><span class="orderThumb">${lineArt(x, true)}</span><span><strong>${esc(x.name)}</strong><small>${esc(lineText(x))}</small></span><b>${lineMoney(x)}</b></a>`;
 }
 function addProduct(key) {
@@ -326,6 +330,7 @@ function suggestions(input) {
       searches = [];
       input.focus();
       panel.hidden = true;
+      input.setAttribute("aria-expanded", "false");
       return;
     }
     input.value = labels[+btn.dataset.suggest];
@@ -372,7 +377,7 @@ function enhanceStore(main, id, x) {
   ]
     .map(
       ([hash, glyph, text]) =>
-        `<a href="#${hash}" ${hash === id || (hash === "products" && (storeSections.includes(id) || id === "catalog" || id === "new-decor")) ? 'aria-current="page"' : ""}>${icon(glyph)}${text}</a>`,
+        `<a href="#${hash}" ${hash === id || (hash === "products" && (storeSections.includes(id) || id === "catalog" || id === "new-decor" || id === "random")) ? 'aria-current="page"' : ""}>${icon(glyph)}${text}</a>`,
     )
     .join("");
   if (detail && !x?.upcoming) {

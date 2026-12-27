@@ -1,4 +1,5 @@
 // Storefront prices, labels and artwork always come from Puni's curated catalog.
+const { pickPool, draw } = require("./decor-pick.cjs");
 const { types, catalog } = require("./media-source.cjs");
 const { createDecorSource } = require("./decor-source.cjs");
 const { publicProduct, read, cache } = require("./discord-feed.cjs");
@@ -119,6 +120,7 @@ async function verifyOffer(item, source, retail) {
     return null;
   return offer.cents <= retail.priceUsdCents ? "available" : "paused";
 }
+/** @param {{source?: {verify: (row: any)=>Promise<{sku:string,type:string,cents:number}|null>,sync:(rows:any[])=>Promise<{matched:number,total:number}|null>},request?:typeof fetch, now?:()=>number}} [options] */
 function createDecorApi({
   source = createDecorSource(),
   request = fetch,
@@ -188,6 +190,46 @@ function createDecorApi({
       ? send(200, { sku, state, until })
       : send(503);
   }
-  return { handle, sync: () => source.sync(rows) };
+  async function pick(data) {
+    const pool = pickPool(rows, data, cents);
+    if (pool.length < data.quantity) return null;
+    // Bounded reads. Never use a stale listing, over-budget replacement or partial basket.
+    const samples = draw(pool, Math.min(12, data.quantity + 2));
+    const accepted = [];
+    const deadline = now() + 22000;
+    for (
+      let i = 0;
+      i < samples.length && accepted.length < data.quantity && now() < deadline;
+      i += 3
+    ) {
+      const page = await Promise.all(
+        samples.slice(i, i + 3).map(async (item) => {
+          const url =
+            "/api/decor/products/" +
+            item.decorSku +
+            "/availability?priceUsdCents=" +
+            cents(item);
+          return handle(url, (code, r) =>
+            code === 200 && r?.state === "available" && r.sku === item.decorSku
+              ? { sku: item.decorSku, cents: cents(item), until: r.until }
+              : null,
+          );
+        }),
+      );
+      accepted.push(...page.filter(Boolean));
+    }
+    const items = accepted.slice(0, data.quantity);
+    if (
+      items.length !== data.quantity ||
+      now() > deadline ||
+      items.some((x) => x.until <= now())
+    )
+      return null;
+    return {
+      items: items.map(({ sku, cents }) => ({ sku, cents })),
+      until: Math.min(...items.map((x) => x.until)),
+    };
+  }
+  return { handle, pick, sync: () => source.sync(rows) };
 }
 module.exports = { createDecorApi };

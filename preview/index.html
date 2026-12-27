@@ -1796,6 +1796,9 @@
               : [],
             parked: standalone ? [...parked] : [],
             cart: standalone ? [...cart] : [],
+            mysteries: standalone
+              ? [...mysteries].filter((k) => cart.has(k))
+              : [],
             unchecked: standalone
               ? [...unchecked].filter((id) => cart.has(id))
               : [],
@@ -2023,6 +2026,7 @@
       bell: "M5 16v-6a7 7 0 1 1 14 0v6l2 2H3l2-2m5 5h4",
       eye: "M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
       moon: "M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z",
+      history: "M3 11a9 9 0 1 1 2.3 7M3 4v7h7M12 7v5l3 2",
       home: "M3 10 12 3l9 7v11h-6v-7H9v7H3Z",
       sparkle:
         "M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 1v7m-3.5-3.5h7",
@@ -2275,7 +2279,7 @@
           t(11) + " (" + saved.size + ")",
           t(25) + " (" + recent.length + ")",
           t(1) + " · " + cur,
-          t(14) + " (" + cart.size + ")",
+          surpriseTitle(),
           t(37),
         ];
         d.innerHTML =
@@ -2290,7 +2294,18 @@
                 '<button data-nav="' +
                 i +
                 '"><span aria-hidden="true">' +
-                ["⌂", "✧", "⌕", "♡", "◷", "◎", "→", "⇄"][i] +
+                icon(
+                  [
+                    "home",
+                    "tiles",
+                    "search",
+                    "heart",
+                    "history",
+                    "globe",
+                    "gift",
+                    "compare",
+                  ][i],
+                ) +
                 "</span>" +
                 label +
                 "</button>",
@@ -2318,10 +2333,6 @@
             return;
           }
           const i = Number(btn.dataset.nav);
-          if (i === 6) {
-            openBag();
-            return;
-          }
           if (i === 7) {
             openCompare();
             return;
@@ -2336,9 +2347,15 @@
           history.pushState(
             null,
             "",
-            ["#", "#products", "#products", "#saved", "#recent", null, "#cart"][
-              i
-            ],
+            [
+              "#",
+              "#products",
+              "#products",
+              "#saved",
+              "#recent",
+              null,
+              "#random",
+            ][i],
           );
           render();
           scrollTo(0, 0);
@@ -2372,7 +2389,8 @@
           : t(22)) +
         ' <a href="https://www.exchangerate-api.com/">Rates by ExchangeRate-API</a>';
       if (id !== "cart") cartEdit = null;
-      if (id === "checkout") showReview(main);
+      if (id === "random") showSurprise(main);
+      else if (id === "checkout") showReview(main);
       else if (id === "account") showAccount(main);
       else if (id === "compare") {
         renderCompare(main);
@@ -2511,7 +2529,7 @@
         });
         persist();
       }
-      if (!e.target.closest("details")) $("details").open = false;
+      if (!e.target.closest("header details")) $("details").open = false;
     };
     document.onkeydown = (e) => {
       if (
@@ -2647,6 +2665,9 @@
         recent = s.recent.filter((k) => lookupItem(k)).slice(0, 6);
       if (standalone && Array.isArray(s.cart))
         cart = new Set(s.cart.filter(canAdd));
+      if (standalone && Array.isArray(s.mysteries))
+        for (const key of s.mysteries)
+          if (cart.has(key) && bySlug.has(key)) mysteries.add(key);
       if (standalone && Array.isArray(s.unchecked))
         for (const id of s.unchecked) if (cart.has(id)) unchecked.add(id);
       if (standalone && Array.isArray(s.saved))

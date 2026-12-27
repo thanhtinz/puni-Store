@@ -1,0 +1,173 @@
+/* Keep the drawer compact without reducing the touch area. */
+#drawer {
+  max-height: 100dvh;
+  overscroll-behavior: contain;
+  overflow-y: auto;
+  padding-bottom: calc(18px + env(safe-area-inset-bottom));
+}
+#drawer nav button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  line-height: 1.3;
+}
+#drawer nav button span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+}
+#drawer nav button span svg {
+  width: 20px;
+  height: 20px;
+  color: var(--accent);
+}
+#drawer nav button:last-child {
+  color: var(--ink);
+  background: var(--paper);
+}
+#drawer nav button:is(:hover, :focus-visible) {
+  background: var(--light);
+}
+#drawer #closeNav {
+  width: 44px;
+  min-height: 44px;
+}
+html[data-theme="dark"] .shelfItem .shelfStock {
+  color: #ffcd95;
+}
+.recordLines {
+  margin-block: 12px;
+  overflow-wrap: anywhere;
+}
+.record button[hidden] {
+  display: none;
+}
+body .trail a {
+  min-width: 36px;
+}
+.browse .viewActions a.newToggle {
+  min-width: 36px;
+}
+header .logo {
+  min-height: 38px;
+}
+header details:not([open]) .panel {
+  display: none;
+}
+header .panel {
+  max-width: calc(100vw - 28px);
+  max-height: calc(100dvh - 85px);
+  overscroll-behavior: contain;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+header .panel select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+}
+header .cartCount {
+  box-shadow: 0 0 0 2px var(--paper);
+}
+.savedDetail {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 650;
+  color: var(--accent);
+}
+html[data-theme="dark"]
+  :is(
+    .matchGrid .choice,
+    .matchGrid .drop,
+    .matchSearch button,
+    #compareTools input:not([type="file"]),
+    #currencyShortcut,
+    .packageChoices label
+  ) {
+  color: var(--ink);
+  background: var(--paper);
+  border-color: var(--trim);
+}
+html[data-theme="dark"]
+  :is(
+    .choice .info b,
+    .matchSearch b,
+    .receipt .pricePair b,
+    #currencyShortcut,
+    .packageChoices label:has(input:checked) small
+  ) {
+  color: var(--accent);
+}
+html[data-theme="dark"]
+  :is(
+    .matchTitle small,
+    #compareTools small,
+    .choice small,
+    .matchSearch small,
+    .packageChoices label small,
+    .panel small
+  ) {
+  color: var(--quiet);
+}
+html[data-theme="dark"]
+  :is(#currencyShortcut, .packageChoices label:has(input:checked)) {
+  background: var(--light);
+  border-color: var(--accent);
+}
+html[data-theme="dark"] header .headerCart.dark:is([aria-current], :hover) {
+  background: var(--light);
+  color: var(--accent);
+}
+.matchGrid .choice .row {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.matchGrid .choice .drop {
+  min-width: 36px;
+  min-height: 40px;
+}
+@media (max-width: 680px) {
+  header .panel {
+    position: fixed;
+    inset: 65px 14px auto auto;
+    width: 300px;
+    padding: 17px;
+  }
+  body :is(#storeOrder, #col, #budget, #sort) {
+    font-size: 16px;
+  }
+  body :is(.quickCart, .storeCard .peek, article .peek, article .saveFrame) {
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+  }
+  .pricePair #currencyShortcut,
+  .viewModes button,
+  .viewActions a.newToggle {
+    min-height: 40px;
+  }
+  body :is(.trail a, .trail #same, .shopAll, .shopLink) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+  }
+  body:has(
+      input:focus:not([type="radio"], [type="checkbox"], [type="button"]),
+      textarea:focus
+    )
+    :is(#stickBuy, #dock):not([hidden]) {
+    display: none;
+  }
+  body :is(.itemText a, .savedText .name, .itemText .boostTarget) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+  }
+  .savedRow .savedDetail {
+    font-size: 14px;
+  }
+}

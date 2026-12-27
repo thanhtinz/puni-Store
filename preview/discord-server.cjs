@@ -2,6 +2,7 @@ const http = require("node:http"),
   fs = require("node:fs");
 const { createFeed } = require("./discord-feed.cjs");
 const { createDecorApi } = require("./decor-api.cjs");
+const { createRouter } = require("./decor-routing.cjs");
 const { createDecorSource } = require("./decor-source.cjs");
 const artwork = require("./store-art.cjs");
 const ids = require("./services.json").flatMap((s) =>
@@ -94,7 +95,11 @@ function startDiscord(
         }
         if (req.method === "GET" && req.url === "/api/discord")
           return send(200, customerView(await feed.snapshot()));
-        if (req.method !== "POST" || req.url !== "/api/discord/review")
+        const picking = req.url === "/api/decor/pick";
+        if (
+          req.method !== "POST" ||
+          (!picking && req.url !== "/api/discord/review")
+        )
           return send(404);
         if (
           req.headers.origin !== "http://" + host ||
@@ -105,14 +110,24 @@ function startDiscord(
         recent = recent.filter((ts) => Date.now() - ts < 60000);
         if (recent.length >= 12 || active >= 2) return send(429);
         recent.push(Date.now());
-        if (!(Number(req.headers["content-length"]) <= 2048)) return send(413);
+        const limit = picking ? 16384 : 2048;
+        if (!(Number(req.headers["content-length"]) <= limit)) return send(413);
         let body = "";
         req.setEncoding("utf8");
         for await (const chunk of req) {
           body += chunk;
-          if (body.length > 2048) return send(413);
+          if (body.length > limit) return send(413);
         }
         const data = JSON.parse(body);
+        if (picking) {
+          active++;
+          try {
+            const result = await decor.pick(data);
+            return result ? send(200, result) : send(409);
+          } finally {
+            active--;
+          }
+        }
         if (
           !data ||
           Object.keys(data).some(
@@ -159,7 +174,10 @@ if (require.main === module) {
     throw Error("Use node discord-server.cjs Puni.html");
   const feed = createFeed({ apiKey: process.env.PUNI_SUBSAVR_API_KEY });
   const decor = createDecorApi({
-    source: createDecorSource({ key: process.env.PUNI_CHEAPCORD_API_KEY }),
+    source: createRouter({
+      primary: createDecorSource({ key: process.env.PUNI_CHEAPCORD_API_KEY }),
+      secondary: feed,
+    }),
   });
   startDiscord(process.argv[2] || "Puni.html", { feed, decor }).then(
     ({ url }) => {
@@ -168,7 +186,9 @@ if (require.main === module) {
           url +
           "/#server-boost?variant=1\nDecor · " +
           url +
-          "/#catalog",
+          "/#catalog\nRandom · " +
+          url +
+          "/#random",
       );
       decor
         .sync()

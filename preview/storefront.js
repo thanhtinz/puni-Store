@@ -580,7 +580,10 @@ function storeResults(route) {
     box = $("#storeResults");
   const words = decorWords(storeQuery);
   const results = words.length || route === "products";
-  if (home) $(".storeHero").hidden = !!results;
+  if (home) {
+    $(".storeHero").hidden = !!results;
+    $(".surpriseLink").hidden = !!results;
+  }
   if (!results) {
     storeFilter = blankStoreFilter();
     $("#shopFilter").hidden = true;
@@ -655,6 +658,7 @@ function showShop(main, route) {
  <button class="clearStore" aria-label="${browse("clean")}">${icon("close")}</button></div><button id="shopFilter" hidden aria-haspopup="dialog" aria-controls="filterSheet">${icon("sliders")}<span>${browse("filter")}</span></button>${dealLinks()}</div>
  ${route ? "" : storeHero()}
  ${departmentLinks(route)}
+ ${!route ? surpriseLink() : ""}
  <section id="storeResults" aria-label="${shopText("products")}"></section></div>`;
   const input = $("#storeSearch");
   const searchNow = () => {

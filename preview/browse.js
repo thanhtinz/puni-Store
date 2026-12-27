@@ -560,7 +560,7 @@ function showBrowse(main, home) {
   const recentList = recent.map((id) => bySlug.get(id)).filter(Boolean);
   const titleTag = home ? "h2" : "h1";
   main.innerHTML =
-    (home ? hero() + shelfGroups() : "") +
+    (home ? hero() + surpriseLink() + shelfGroups() : "") +
     `<div id="collectionPage"></div><section class="browse${home ? "" : " catalogPage"}${latestPage() ? " latestPage" : ""}">
  <div class="browseHeading"><${titleTag}>${latestPage() ? releaseTitle() : browse("title")} <span id="count" aria-live="polite"></span></${titleTag}>
  <div class="viewActions">
