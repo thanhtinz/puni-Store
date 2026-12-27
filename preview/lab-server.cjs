@@ -7,8 +7,9 @@ const { createLab } = require("./lab-core.cjs");
 const { readInvite, validBoostQuantity } = require("./boost-invite.cjs");
 const shopper = new Set([
   "pickDecor",
-  "giftCode",
-  "openGift",
+  "checkGiftRecipient",
+  "allowGiftDm",
+  "retryGiftDm",
   "reviewBoost",
   "account",
   "watch",
@@ -153,7 +154,10 @@ function startLab(
       }
       const data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       if (!(manage ? management : shopper).has(data.action)) return fail(403);
-      if (!manage && ["giftCode", "openGift"].includes(data.action)) {
+      if (
+        !manage &&
+        ["checkGiftRecipient", "retryGiftDm"].includes(data.action)
+      ) {
         const now = Date.now();
         session.giftHits = (session.giftHits || []).filter(
           (ts) => now - ts < 60000,
@@ -202,6 +206,8 @@ function startLab(
           data.auto === true,
         );
       } else result = store.handle(actor, data.action, data);
+      if (["simulate", "deliver", "retryGiftDm"].includes(data.action))
+        await store.flushGiftDMs();
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify(result));
     } catch {

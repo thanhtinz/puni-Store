@@ -2,20 +2,23 @@
 
 Mở **Puni-Boost.html** để vào thẳng Server Boost hoặc **Puni.html** để đi từ trang chủ. Chọn kỳ hạn, gõ số chẵn từ 2 đến 200 hoặc dùng nút − và +. Dán link mời dạng discord.gg hoặc discord.com/invite, rồi bấm **Kiểm tra máy chủ**. Đối chiếu tên, ID, số lượng, kỳ hạn và tổng tiền trước khi xác nhận. Đổi thông tin sẽ yêu cầu kiểm tra lại. Khi mở tệp, có thể lưu bản nháp, xem giao diện và thử giỏ. Nút thanh toán thật luôn khóa.
 
-## Mua tặng bạn bè
+## Tài khoản và giao diện
 
-Mở **Puni-detail.html** rồi chọn **Tặng bạn bè** để xem thiệp. Cũng có thể chọn quà tại **Puni-Random.html** hoặc đánh dấu các món muốn tặng trong giỏ. Thiệp dùng cho toàn bộ Decor đã chọn trong đơn. Chọn riêng các dịch vụ khác để mua cho mình. Nút **Cho mình** chuyển đơn về cách nhận thông thường.
+Trên thanh đầu trang, bấm biểu tượng mặt trăng hoặc mặt trời để chuyển sáng và tối. Lựa chọn được ghi nhớ trên thiết bị. Nút tài khoản ở bên phải giỏ hàng. Nếu đã đăng nhập và trang có ảnh Discord hợp lệ, nút này hiển thị avatar.
 
-Chọn màu Tím, Hồng hoặc Biển. Nhập tên hay biệt danh và lời chúc tùy thích. Không nhập mật khẩu, mã đăng nhập, liên kết nhận quà thật hay thông tin riêng tư. Tên chỉ dùng để trang trí thiệp. Người đầu tiên có mã hợp lệ ở phiên khác sẽ nhận toàn bộ quà. Chỉ gửi mã riêng cho người bạn muốn tặng.
+## Tặng qua tin nhắn riêng Discord
 
-Tệp HTML mở trực tiếp có thể xem trước, lưu và sửa bản nháp trong phiên. Muốn thử nhận quà, dùng máy chủ cục bộ như sau.
+Mở **Puni-detail.html** rồi chọn **Tặng bạn bè**. Cũng có thể tặng sau khi chọn ngẫu nhiên hoặc từ giỏ. Chọn tối đa 10 món Decor có giá và hỗ trợ tặng trong mỗi đơn. Nhập ID số của bạn bè, chọn màu thiệp, thêm tên và lời chúc nếu muốn. Khi mở HTML trực tiếp, bạn có thể kiểm tra định dạng ID và lưu nháp trong phiên.
 
-1. Giải nén **Puni-Lab.zip** và chạy **Mo-Puni-Thu.cmd** với Node.js 24. Mở địa chỉ cửa hàng được in ra. Để có hàng thử, chọn **Decor ngẫu nhiên**, chọn một mức có mẫu, bấm **Chọn quà ngẫu nhiên**, rồi **Tặng bạn bè**.
-2. Soạn thiệp và bấm **Giữ hàng thử**. Mở trang quản trị tại địa chỉ có đuôi `/admin` được in cùng lúc. Chọn **Tự giao thử** cho đơn đó.
-3. Trở lại **Tài khoản**, bấm **Làm mới**, chọn **Tạo mã tặng** trong đơn đã giao và sao chép mã. Mã chỉ xuất hiện khi vừa tạo. Nếu làm mất mã, tải lại đơn và chọn **Thay mã cũ bằng mã mới**. Mã cũ sẽ hết hiệu lực.
-4. Mở cùng địa chỉ cửa hàng trong cửa sổ riêng tư trên máy đó để có một phiên khác. Vào **Tài khoản → Hộp quà**, dán mã và bấm **Mở quà**. Khi người mua làm mới đơn, trạng thái sẽ báo **Người nhận đã mở quà**.
+### Thử cả hai phía trên máy
 
-Bản mô phỏng chỉ lưu dữ liệu trong bộ nhớ của máy chủ. Không có thanh toán, quà Discord, email hay DM thật. Mã chỉ có hiệu lực trên máy chủ thử đang chạy, hết hiệu lực khi thay mã, nhận thành công hoặc dừng máy chủ. Chỉ chủ đơn đã giao mới tạo được mã. Hộp quà của người nhận không hiển thị đơn hàng hay giá mua. Lời chúc và tên không xuất hiện trên bảng quản trị hoặc nhật ký kiểm toán. Trước khi phát hành, cần nối tài khoản thật, giao dịch đã xác thực, quyền nhận quà và kho lưu trữ bền vững của V2.
+1. Mở **Mo-Puni-Thu.cmd** với Node.js 24. Mở địa chỉ cửa hàng trong cửa sổ thường và cửa sổ riêng tư để có hai phiên tách biệt.
+2. Ở cửa sổ riêng tư, bấm **Tài khoản → Thử liên kết → Xác nhận tài khoản thử**. Trong **Hộp quà**, bật **Nhận quà từ bạn bè qua DM Discord**. Dùng Discord ID thử hiển thị ở đây.
+3. Ở cửa sổ thường, chọn **Decor ngẫu nhiên**, chọn quà, bấm **Tặng bạn bè**, nhập ID thử rồi bấm **Kiểm tra**. Đổi ID sẽ cần kiểm tra lại. Chọn **Giữ hàng thử**.
+4. Mở địa chỉ quản trị thử, chọn **Cập nhật → Tự giao thử**. Ở mỗi cửa sổ chọn **Tài khoản → Làm mới**. Người mua thấy trạng thái gửi riêng. Người nhận thấy thiệp và quà trong hộp DM mô phỏng.
+5. Để thử lỗi, tắt nhận quà sau bước 3. Sau khi giao, người mua thấy **Chưa gửi được DM**. Bật nhận lại rồi bấm **Gửi lại DM** trong đơn. Nếu kết quả gửi chưa xác định, cần đối soát trước khi thao tác tiếp.
+
+Không nhập ID thật, khóa, mật khẩu hoặc liên kết quà thật. Bản này sử dụng dữ liệu trong bộ nhớ, không gửi DM và không thanh toán thật. Dừng máy chủ sẽ xóa dữ liệu thử.
 
 ## Decor ngẫu nhiên
 

@@ -64,12 +64,31 @@ async function run() {
               document.documentElement.scrollWidth <= innerWidth &&
               [
                 ...document.querySelectorAll(
-                  ".giftEditor,.giftPaper,.giftModes button,.giftPass, .giftInbox, .giftAction",
+                  "header,.giftEditor,.giftPaper,.giftModes button,.giftAddress,.giftInbox,.giftAction",
                 ),
               ].every((x) => x.scrollWidth <= x.clientWidth + 1),
           ),
           "Layout " + w,
         );
+        const layout = await p.evaluate(() => {
+          const controls = [
+            "#burger",
+            ".logo",
+            "#themeBtn",
+            "header summary",
+            ".headerCart",
+            "#headerAccount",
+          ].map((s) => document.querySelector(s).getBoundingClientRect());
+          return controls.every(
+            (b, i) =>
+              b.width >= 30 &&
+              b.height >= 32 &&
+              b.left >= 0 &&
+              b.right <= innerWidth &&
+              (!i || b.left >= controls[i - 1].right - 1),
+          );
+        });
+        assert(layout, "Header " + w);
       }
       await p.setViewportSize({ width: 390, height: 844 });
     };
@@ -78,11 +97,27 @@ async function run() {
       waitUntil: "domcontentloaded",
     });
     await view.waitForSelector("#giveProduct");
+    await check(view);
+    await view.click("#themeBtn");
+    await view.waitForSelector("html[data-theme=dark]");
+    assert.equal(
+      await view.getAttribute("#themeBtn", "aria-label"),
+      "Chế độ sáng",
+    );
+    await view.reload({ waitUntil: "domcontentloaded" });
+    await view.waitForSelector("html[data-theme=dark] #themeBtn");
+    await shot(view, "header-dark");
+    await view.click("#themeBtn");
+    await view.waitForSelector("html[data-theme=light]");
+    await shot(view, "header-light");
     await view.locator("#giveProduct").scrollIntoViewIfNeeded();
     await shot(view, "detail");
     await view.click("#giveProduct");
     await view.waitForSelector("#giftTo");
     assert(await view.isDisabled("#savePlan"));
+    await view.fill("#giftDiscordId", "123");
+    assert(await view.isDisabled("#savePlan"));
+    await view.fill("#giftDiscordId", "800000000000000001");
     await view.fill("#giftTo", "Mây");
     await view.fill("#giftNote", "Chúc cậu sinh nhật vui vẻ! 💜");
     await view.click('[data-artwork="rose"]:is(span)');
@@ -129,6 +164,12 @@ async function run() {
     const buyer = await page(),
       friend = await page(),
       admin = await page(1280);
+    await friend.goto(lab.url, { waitUntil: "domcontentloaded" });
+    await friend.click("#headerAccount");
+    await friend.click("#linkDemo");
+    await friend.click("#linkDemo:has-text('Xác nhận')");
+    const id = await friend.innerText("#myDiscordId");
+    assert.equal(await friend.isChecked("#allowGiftDm"), false);
     await buyer.goto(lab.url, { waitUntil: "domcontentloaded" });
     await buyer.click(".surpriseLink");
     await buyer.click("#pickUnits label:nth-child(2) span");
@@ -139,26 +180,51 @@ async function run() {
     assert(await buyer.isDisabled("#reserveTest"));
     await buyer.fill("#giftTo", "An");
     await buyer.fill("#giftNote", "Tặng bạn một chút niềm vui ✨");
+    await buyer.fill("#giftDiscordId", id);
+    await buyer.click("#checkRecipient");
+    await buyer.waitForSelector("#recipientResult:has-text('Chưa thể gửi')");
+    assert(await buyer.isDisabled("#reserveTest"));
+    await friend.check("#allowGiftDm");
+    await friend.waitForSelector("#dmFeedback:has-text('Đã bật')");
+    await buyer.click("#checkRecipient");
+    await buyer.waitForSelector("#recipientResult[data-ready=true]");
+    await buyer.fill("#giftDiscordId", id.slice(0, -1));
+    assert(await buyer.isDisabled("#reserveTest"));
+    await buyer.fill("#giftDiscordId", id);
+    await buyer.click("#checkRecipient");
+    await buyer.waitForSelector("#recipientResult[data-ready=true]");
+    await check(buyer);
     await buyer.click("#reserveTest");
     await buyer.waitForSelector(".progressTrack[data-state=reserved]");
     assert.equal(await buyer.locator("[data-issue-gift]").count(), 0);
     assert.equal(await buyer.locator(".record .orderLine").count(), 0);
+    await friend.uncheck("#allowGiftDm");
+    await friend.waitForSelector("#dmFeedback:has-text('Đã tắt')");
     await admin.goto(lab.url + "/admin", { waitUntil: "domcontentloaded" });
     await admin.click('[data-op="auto"]');
     await admin.waitForSelector("#orderList :text('Đã giao thử')");
     assert(!(await admin.innerText("body")).includes("một chút niềm vui"));
     await buyer.click("#reloadAccount");
-    await buyer.click("[data-issue-gift]");
-    const code = await buyer.inputValue(".giftPass input");
+    await buyer.waitForSelector(".giftRecord[data-dm=blocked]");
+    assert.equal(
+      await buyer.locator(".progressTrack[data-state=delivered]").count(),
+      0,
+    );
+    await friend.check("#allowGiftDm");
+    await friend.waitForSelector("#dmFeedback:has-text('Đã bật')");
+    await buyer.click("[data-retry-dm]");
+    await buyer.waitForSelector(".giftRecord[data-dm=sent]");
+    assert.equal(await buyer.locator("[data-retry-dm]").count(), 0);
+    assert(!(await buyer.innerText(".record")).includes(id));
     assert(
-      !(await buyer.evaluate(() => JSON.stringify(localStorage))).includes(
-        code,
-      ),
+      !(await buyer.evaluate(() => JSON.stringify(localStorage))).includes(id),
+    );
+    assert.equal(
+      await buyer.locator("[data-issue-gift],#giftCode,#openGift").count(),
+      0,
     );
     await check(buyer);
-    await friend.goto(lab.url + "/#account", { waitUntil: "domcontentloaded" });
-    await friend.fill("#giftCode", code);
-    await friend.click("#openGift button");
+    await friend.click("#reloadAccount");
     await friend.waitForSelector(".receivedGift");
     assert.equal(await friend.locator(".receivedGift a").count(), 2);
     assert.equal(
@@ -166,7 +232,7 @@ async function run() {
       "Tặng bạn một chút niềm vui ✨",
     );
     assert.equal(await friend.locator(".record").count(), 0);
-    await friend.click("#accountTheme");
+    await friend.click("#themeBtn");
     await check(friend);
     await friend
       .locator(".giftInbox")
@@ -186,16 +252,15 @@ async function run() {
       true,
     );
     await shot(friend, "inbox");
-    await friend.fill("#giftCode", code);
-    await friend.click("#openGift button");
-    await friend.waitForSelector("#openGift small:not(:empty)");
+    await friend.reload({ waitUntil: "domcontentloaded" });
+    await friend.waitForSelector(".receivedGift");
     assert.equal(await friend.locator(".receivedGift").count(), 1);
-    await buyer.click("#reloadAccount");
-    await buyer.waitForSelector(".giftRecord:has-text('Người nhận đã mở quà')");
-    assert.equal(await buyer.locator("[data-issue-gift]").count(), 0);
+    assert.equal(await friend.locator("#openGift,#giftCode").count(), 0);
+    await friend.uncheck("#allowGiftDm");
+    await friend.waitForSelector("#dmFeedback:has-text('Đã tắt')");
     assert.deepEqual(errors, []);
     console.log(
-      "PASS detail, basket & random gifting, escaping, drafts, buyer/admin/recipient, private gift, rejection on reuse, 3 locales and 6 widths",
+      "PASS detail, basket & random gifting, escaping, drafts, buyer/admin/recipient, DM consent & delivery, header theme persistence, 3 locales and 6 widths",
     );
   } finally {
     await browser.close();

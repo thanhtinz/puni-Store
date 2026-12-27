@@ -194,7 +194,7 @@ const { startLab } = require("./lab-server.cjs");
       ),
     );
     console.log("lab OK");
-    await tap("#accountTheme");
+    await tap("#themeBtn");
     await tap("#dock a");
     await p.waitForSelector(".storeHero");
     await photo("night");
@@ -202,8 +202,7 @@ const { startLab } = require("./lab-server.cjs");
     await tap("#dock a[href='#products']");
     await p.waitForSelector(".storeHead");
     await photo("night-products");
-    await tap("#burger");
-    await tap("#menuTheme");
+    await tap("#themeBtn");
     await visit("/#decor");
     await tap(".groupCard");
     await p.waitForSelector(".collectionCover");

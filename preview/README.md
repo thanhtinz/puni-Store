@@ -2,11 +2,17 @@
 
 Xem [hướng dẫn Server Boost, giỏ chung, tài khoản và quản trị API](PUNI-LAB.md) để chạy bản mới. Dùng Puni-Boost.html để kiểm tra link máy chủ. Giao diện có chế độ tối, thanh điều hướng dưới cùng trên điện thoại, xem nhanh, lịch sử tìm kiếm trong phiên và trang bộ sưu tập. Thông báo hàng về chỉ hiển thị trong môi trường thử.
 
-## Mua tặng bạn bè
+## Tặng qua Discord DM
 
-Mở **Puni-detail.html** và bấm **Tặng bạn bè**. Có thể tặng trực tiếp sau khi chọn quà ngẫu nhiên hoặc từ giỏ khi chỉ chọn Decor có biến thể Gift và giá niêm yết. Thiệp có tên, lời chúc và ba màu. Bản thử dùng mã một lần do người mua tự chia sẻ. Xem [cách thử với hai phiên độc lập](PUNI-LAB.md).
+Người mua chọn Decor, nhập ID Discord của người nhận và kiểm tra trước khi đặt đơn. Người nhận phải liên kết tài khoản và chủ động bật nhận quà. Có thể tắt quyền bất cứ lúc nào. Xem [hướng dẫn thử với hai phiên](PUNI-LAB.md) và [chính sách dành cho nhà phát triển Discord](https://support-dev.discord.com/hc/en-us/articles/8563934450327-Discord-Developer-Policy).
 
-Trong `preview`, chạy `node build.cjs`, `node gift-test.cjs Puni.html` và `node gift-browser-test.cjs Puni.html`. Bài kiểm tra giao diện cần Playwright và Edge. Thêm `--images` để tải ảnh sản phẩm công khai từ Discord. Để hoàn tác thay đổi tặng quà, dựng lại thư mục `preview` từ commit `31fc525`. Không cần thay đổi cơ sở dữ liệu V2.
+Trong `preview`, chạy `node build.cjs`, `node gift-test.cjs Puni.html` và `node gift-browser-test.cjs Puni.html`. Bài kiểm tra giao diện dùng Playwright và Edge. Thêm `--images` để tải ảnh sản phẩm công khai từ Discord. Để hoàn tác, dựng lại thư mục `preview` từ commit `869b01a`. Không thay đổi cơ sở dữ liệu V2.
+
+### Ranh giới triển khai
+
+- `lab-core.cjs` ràng buộc ID và chủ tài khoản khi giữ chỗ. Khi giao xong, hệ thống đưa đơn vào hàng đợi trong cùng giao dịch. Chỉ một tiến trình được nhận mỗi việc. Việc gửi bắt đầu sau khi giao dịch hoàn tất. Khi nhận phản hồi lỗi 50007, người mua có thể thử lại với đúng người nhận sau khi họ bật quyền. Khi không xác định được kết quả, chuyển sang kiểm tra, tránh gửi lặp.
+- `gift-dm.cjs` có hàm `discordGiftSender(client, loadGifts)` cho bot Discord.js. Máy chủ phải truyền một hàm đọc liên kết quà từ kết quả giao đã xác minh theo mã đơn, đúng số lượng, thứ tự và SKU. Hàm kiểm tra quyền phải đối chiếu liên kết và đồng ý hiện tại. Không đưa liên kết vào API khách hàng hay nhật ký. Không dùng kênh công khai thay thế. Mã chống trùng của Discord chỉ bổ trợ cho trạng thái gửi được lưu ở máy chủ.
+- Lab chỉ dùng Discord, đơn hàng và quà mô phỏng. Tuyệt đối không nối bot thật với máy chủ thử. Trước khi bật trên V2 cần đối chiếu schema, cơ chế xác thực, nơi lưu đồng ý, hàng đợi bền vững, cách đối soát việc gửi dở dang, dữ liệu giao thật và quyền bot. Giữ nguyên cơ chế thanh toán hiện hành.
 
 ## Bản thử Decor ngẫu nhiên
 

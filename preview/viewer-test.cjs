@@ -58,6 +58,7 @@ const base = "https://punistore.com/",
         );
       }, src);
       assert.equal(await p.locator("#pick, #photo").count(), 0);
+      assert.equal(await p.getAttribute("#headerAccount img", "src"), src);
       assert(
         !(await p.evaluate(() =>
           JSON.stringify([localStorage, sessionStorage]).includes(

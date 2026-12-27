@@ -55,11 +55,6 @@ body .cartBoard .bagTools #jumpTotal {
   }
 }
 
-@media (max-width: 900px) {
-  body header #themeBtn {
-    display: none;
-  }
-}
 [data-theme="dark"] .storeCard .storeMeta .supply {
   color: #edc58f;
 }
@@ -192,6 +187,121 @@ a.violet:is(:hover, :focus, :active) {
 }
 .extraMenu :is(a, button) {
   flex: auto;
+}
+body header {
+  flex-wrap: nowrap;
+}
+body header :is(#headerAccount, #themeBtn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--ink);
+  background: transparent;
+  transition:
+    background 0.16s,
+    color 0.16s;
+}
+body header #headerAccount {
+  background: color-mix(in srgb, var(--accent) 9%, var(--paper));
+  color: var(--accent);
+}
+body
+  header
+  :is(#headerAccount, #themeBtn):is(:hover, :focus-visible, [aria-current]) {
+  background: color-mix(in srgb, var(--accent) 16%, var(--paper));
+  color: var(--ink);
+}
+header #headerAccount img {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+header #headerAccount span {
+  display: none;
+}
+body header :is(#headerAccount, #themeBtn) svg {
+  width: 21px;
+  height: 21px;
+}
+@media (min-width: 1190px) {
+  body header #headerAccount {
+    border-radius: 25px;
+    width: auto;
+    gap: 8px;
+    padding: 0 15px 0 11px;
+    font-weight: 650;
+    font-size: 14px;
+  }
+  body header #headerAccount:has(img) {
+    padding-left: 4px;
+  }
+  header #headerAccount span {
+    display: inline;
+  }
+}
+@media (max-width: 1140px) {
+  body header {
+    gap: 7px;
+  }
+  body header .wideNav {
+    margin-left: 0;
+    gap: 12px;
+  }
+}
+@media (max-width: 520px) {
+  body header {
+    gap: 3px;
+  }
+  body header :is(#burger, #headerAccount, #themeBtn, .headerCart.dark) {
+    width: 38px;
+    height: 40px;
+    min-width: 0;
+    flex: none;
+    padding: 0;
+  }
+  body header #headerAccount {
+    height: 38px;
+  }
+  body header .headerCart.dark {
+    margin-inline: 1px 6px;
+  }
+  body header summary {
+    padding: 8px 7px;
+    font-size: 12px;
+    white-space: nowrap;
+    gap: 4px;
+  }
+  body header .logo {
+    font-size: 18px;
+    gap: 3px;
+  }
+}
+@media (max-width: 418px) {
+  body header summary svg {
+    display: none;
+  }
+  body header .logo {
+    font-size: 16px;
+  }
+  body header {
+    gap: 2px;
+  }
+}
+@media (max-width: 374px) {
+  body header .logo span {
+    display: none;
+  }
+  body header .logo {
+    font-size: 23px;
+    min-width: 36px;
+  }
 }
 header .wideNav {
   gap: clamp(9px, 1.65vw, 26px);
@@ -594,9 +704,6 @@ body:has(#quickView[open]) {
   }
 }
 @media (max-width: 900px) {
-  #themeBtn {
-    display: none;
-  }
   .journeyGrid {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -24,12 +24,15 @@ const giftSkus = new Set(
     )
     .map((x) => x.slug),
 );
+const { discordId, simulateGiftDM } = require("./gift-dm.cjs");
 function normalizeGift(card, keys) {
   if (card === undefined || card === null) return null;
   ensure(
     typeof card === "object" &&
       !Array.isArray(card) &&
-      Object.keys(card).every((k) => ["to", "note", "style"].includes(k)) &&
+      Object.keys(card).every((k) =>
+        ["to", "note", "style", "discordId"].includes(k),
+      ) &&
       typeof card.to === "string" &&
       typeof card.note === "string" &&
       ["iris", "rose", "ocean"].includes(card.style),
@@ -37,7 +40,7 @@ function normalizeGift(card, keys) {
   const to = card.to.trim(),
     note = card.note.trim();
   ensure(
-    to.length > 0 &&
+    discordId(card.discordId) &&
       to.length <= 40 &&
       note.length <= 180 &&
       !/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(to + note.replace(/\n/g, "")),
@@ -45,10 +48,10 @@ function normalizeGift(card, keys) {
   ensure(
     Array.isArray(keys) &&
       keys.length > 0 &&
-      keys.length <= 100 &&
+      keys.length <= 10 &&
       keys.every((k) => giftSkus.has(k)),
   );
-  return { to, note, style: card.style };
+  return { to, note, style: card.style, discordId: card.discordId };
 }
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const { validBoostQuantity } = require("./boost-invite.cjs");
@@ -81,7 +84,11 @@ function fixtures() {
       ]);
   return lines;
 }
-function createLab(clock = Date.now, offerFeed = () => []) {
+function createLab(
+  clock = Date.now,
+  offerFeed = () => [],
+  sendDM = simulateGiftDM,
+) {
   const db = new DatabaseSync(":memory:");
   const run = (q, ...args) => db.prepare(q).run(...args),
     one = (q, ...args) => db.prepare(q).get(...args),
@@ -100,15 +107,15 @@ function createLab(clock = Date.now, offerFeed = () => []) {
   db.exec(`PRAGMA foreign_keys=ON;
  CREATE TABLE products(sku TEXT PRIMARY KEY,name TEXT,price INTEGER,cost INTEGER,active INTEGER DEFAULT 1);
  CREATE TABLE orders(id TEXT PRIMARY KEY,owner TEXT,request TEXT,payload TEXT,lines TEXT,surprises TEXT NOT NULL,subtotal INTEGER,total INTEGER,cost INTEGER,status TEXT,created INTEGER, UNIQUE(owner,request));
- CREATE TABLE giftCards(ref TEXT PRIMARY KEY REFERENCES orders,recipient TEXT NOT NULL,note TEXT NOT NULL,style TEXT NOT NULL,digest TEXT UNIQUE,claimedBy TEXT,claimedAt INTEGER);
- CREATE INDEX giftInbox ON giftCards(claimedBy,claimedAt);
+ CREATE TABLE giftCards(ref TEXT PRIMARY KEY REFERENCES orders,recipient TEXT NOT NULL,note TEXT NOT NULL,style TEXT NOT NULL,discord TEXT NOT NULL,target TEXT NOT NULL,dmState TEXT NOT NULL DEFAULT 'pending',sentAt INTEGER);
+ CREATE INDEX giftInbox ON giftCards(target,sentAt);
  CREATE TABLE reviews(id TEXT PRIMARY KEY,owner TEXT NOT NULL,sku TEXT NOT NULL REFERENCES products,qty INTEGER NOT NULL CHECK(qty BETWEEN 2 AND 200 AND qty%2=0),guild TEXT NOT NULL,label TEXT NOT NULL,price INTEGER NOT NULL,until INTEGER NOT NULL,ref TEXT REFERENCES orders,UNIQUE(ref,sku));
  CREATE TABLE codes(code TEXT PRIMARY KEY,pct INTEGER,expires INTEGER);
  CREATE TABLE events(id TEXT PRIMARY KEY,ref TEXT REFERENCES orders);
  CREATE TABLE audit(seq INTEGER PRIMARY KEY,role TEXT,actor TEXT,operation TEXT,n INTEGER,at INTEGER);
  CREATE TABLE subscriptions(owner TEXT,sku TEXT REFERENCES products,PRIMARY KEY(owner,sku));
  CREATE TABLE outbox(kind TEXT,ref TEXT,audience TEXT,PRIMARY KEY(kind,ref,audience));
- CREATE TABLE links(owner TEXT PRIMARY KEY,discord TEXT UNIQUE);
+ CREATE TABLE links(owner TEXT PRIMARY KEY,discord TEXT UNIQUE,allowGifts INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE pending(digest TEXT PRIMARY KEY,owner TEXT UNIQUE,expires INTEGER,claim TEXT UNIQUE);
  `);
   const insert = db.prepare(
@@ -284,12 +291,97 @@ function createLab(clock = Date.now, offerFeed = () => []) {
         id,
       ).changes === 1,
     );
+    if (
+      run(
+        "UPDATE giftCards SET dmState='queued' WHERE ref=? AND dmState='pending'",
+        id,
+      ).changes
+    )
+      scheduleGiftDMs();
     notify("delivered", id, "staff");
     audit(actor, "deliver", units.length);
     return wrap(order(id));
   }
-  // The buyer and the recipient get separate views. Never put a card, code
-  // or recipient in wrap(), which is also used by admin and staff.
+  function recipientFor(owner, discord) {
+    ensure(discordId(discord));
+    const link = one(
+      "SELECT owner FROM links WHERE discord=? AND allowGifts=1 AND owner<>?",
+      discord,
+      owner,
+    );
+    ensure(link);
+    return link.owner;
+  }
+  // Queue and fulfillment commit together. Claim each job once and do I/O outside the transaction.
+  // A single worker starts on the next microtask, after the synchronous
+  // transaction has committed. This also covers delivery via staff commands.
+  let running = null,
+    dirty = false,
+    closed = false;
+  function flushGiftDMs() {
+    dirty = true;
+    if (!running)
+      running = Promise.resolve().then(async () => {
+        try {
+          while (dirty && !closed) {
+            dirty = false;
+            await drainGiftDMs();
+          }
+        } finally {
+          running = null;
+        }
+      });
+    return running;
+  }
+  function scheduleGiftDMs() {
+    void flushGiftDMs().catch(() =>
+      console.error("Gift dispatch requires review"),
+    );
+  }
+  async function drainGiftDMs() {
+    while (!closed) {
+      const job = tx(() => {
+        const row = one(
+          "SELECT g.*,o.lines FROM giftCards g JOIN orders o ON g.ref=o.id WHERE g.dmState='queued' AND o.status='delivered' ORDER BY g.rowid LIMIT 1",
+        );
+        if (!row) return null;
+        ensure(
+          run(
+            "UPDATE giftCards SET dmState='sending' WHERE ref=? AND dmState='queued'",
+            row.ref,
+          ).changes === 1,
+        );
+        return { ...row, lines: JSON.parse(String(row.lines)) };
+      });
+      if (!job) return;
+      const permitted = () =>
+        !!one(
+          "SELECT 1 FROM links WHERE owner=? AND discord=? AND allowGifts=1",
+          job.target,
+          job.discord,
+        );
+      let state = "unknown";
+      try {
+        const result = permitted() ? await sendDM(job, permitted) : "blocked";
+        if (["sent", "blocked", "review"].includes(result)) state = result;
+      } catch {
+        /* Do not log message bodies, recipient IDs or credentials. */
+      }
+      if (closed) return;
+      tx(() => {
+        ensure(
+          run(
+            "UPDATE giftCards SET dmState=?, sentAt=? WHERE ref=? AND dmState='sending'",
+            state,
+            state === "sent" ? clock() : null,
+            job.ref,
+          ).changes === 1,
+        );
+        audit({ id: "gift-dm", role: "system" }, "gift-" + state);
+      });
+    }
+  }
+  // Customer-only views. Do not add recipient data to wrap() or staff results.
   const cardView = (card) => ({
     to: card.recipient,
     note: card.note,
@@ -297,7 +389,7 @@ function createLab(clock = Date.now, offerFeed = () => []) {
   });
   function buyerOrder(o) {
     const card = one(
-      "SELECT recipient,note,style,claimedAt,digest IS NOT NULL AS issued FROM giftCards WHERE ref=?",
+      "SELECT recipient,note,style,discord,dmState FROM giftCards WHERE ref=?",
       o.id,
     );
     return {
@@ -305,19 +397,15 @@ function createLab(clock = Date.now, offerFeed = () => []) {
       ...(card
         ? {
             gift: cardView(card),
-            giftState:
-              card.claimedAt != null
-                ? "opened"
-                : card.issued
-                  ? "issued"
-                  : "new",
+            giftState: card.dmState,
+            giftSuffix: String(card.discord).slice(-4),
           }
         : {}),
     };
   }
   function inbox(owner) {
     return all(
-      "SELECT g.recipient,g.note,g.style,o.lines FROM giftCards g JOIN orders o ON o.id=g.ref WHERE g.claimedBy=? AND o.status='delivered' ORDER BY g.claimedAt DESC LIMIT 50",
+      "SELECT g.recipient,g.note,g.style,o.lines FROM giftCards g JOIN orders o ON o.id=g.ref JOIN links l ON g.target=l.owner AND g.discord=l.discord WHERE g.target=? AND g.dmState='sent' AND o.status='delivered' ORDER BY g.sentAt DESC LIMIT 50",
       owner,
     ).map((row) => ({
       gift: cardView(row),
@@ -327,7 +415,7 @@ function createLab(clock = Date.now, offerFeed = () => []) {
   function inOrders(owner) {
     return new Set(
       all(
-        "SELECT lines FROM orders WHERE owner=? AND status<>'cancelled' UNION ALL SELECT o.lines FROM orders o JOIN giftCards g ON o.id=g.ref WHERE g.claimedBy=? AND o.status='delivered'",
+        "SELECT lines FROM orders WHERE owner=? AND status<>'cancelled' UNION ALL SELECT o.lines FROM orders o JOIN giftCards g ON o.id=g.ref WHERE g.target=? AND g.dmState='sent' AND o.status='delivered'",
         owner,
         owner,
       ).flatMap((x) => JSON.parse(String(x.lines))),
@@ -439,6 +527,7 @@ function createLab(clock = Date.now, offerFeed = () => []) {
           ensure(payload === existing.payload);
           return wrap(existing);
         }
+        const target = gift ? recipientFor(owner, gift.discordId) : null;
         syncProvider();
         if (surprises.length) {
           const prior = inOrders(owner);
@@ -463,11 +552,13 @@ function createLab(clock = Date.now, offerFeed = () => []) {
         );
         if (gift)
           run(
-            "INSERT INTO giftCards(ref,recipient,note,style) VALUES(?,?,?,?)",
+            "INSERT INTO giftCards(ref,recipient,note,style,discord,target) VALUES(?,?,?,?,?,?)",
             id,
             gift.to,
             gift.note,
             gift.style,
+            gift.discordId,
+            target,
           );
         for (const ref of q.verified)
           ensure(
@@ -479,57 +570,50 @@ function createLab(clock = Date.now, offerFeed = () => []) {
         audit(actor, "reserve", keys.length);
         return wrap(order(id));
       }
-      if (action === "giftCode") {
-        ensure(
-          role === "customer" &&
-            typeof data.id === "string" &&
-            typeof data.replace === "boolean",
-        );
-        const o = order(data.id);
-        ensure(o?.owner === owner && o.status === "delivered");
-        const code = randomBytes(16).toString("hex").toUpperCase();
+      if (action === "allowGiftDm") {
+        ensure(role === "customer" && typeof data.allow === "boolean");
         ensure(
           run(
-            "UPDATE giftCards SET digest=? WHERE ref=? AND claimedBy IS NULL AND (digest IS NOT NULL)=?",
-            hash(code),
-            data.id,
-            Number(data.replace),
+            "UPDATE links SET allowGifts=? WHERE owner=?",
+            data.allow ? 1 : 0,
+            owner,
           ).changes === 1,
         );
-        audit(actor, "gift-issued");
-        return { code: "PUNI-" + code.match(/.{8}/g).join("-") };
-      }
-      if (action === "openGift") {
-        ensure(
-          role === "customer" &&
-            typeof data.code === "string" &&
-            /^PUNI-(?:[A-F0-9]{8}-){3}[A-F0-9]{8}$/i.test(data.code) &&
-            data.code.length === 40,
-        );
-        const digest = hash(
-          data.code.slice(5).replaceAll("-", "").toUpperCase(),
-        );
-        const found = one(
-          "SELECT g.ref FROM giftCards g JOIN orders o ON o.id=g.ref WHERE g.digest=? AND g.claimedBy IS NULL AND o.status='delivered' AND o.owner<>?",
-          digest,
-          owner,
-        );
-        ensure(
-          found &&
-            run(
-              "UPDATE giftCards SET claimedBy=?,claimedAt=?,digest=NULL WHERE ref=? AND digest=? AND claimedBy IS NULL",
-              owner,
-              clock(),
-              found.ref,
-              digest,
-            ).changes === 1,
-        );
-        audit(actor, "gift-opened");
+        audit(actor, data.allow ? "allow-gift-dm" : "disable-gift-dm");
         return { ok: true };
       }
-      if (action === "account")
+      if (action === "checkGiftRecipient") {
+        ensure(role === "customer");
+        recipientFor(owner, data.discordId);
+        return { suffix: data.discordId.slice(-4) };
+      }
+      if (action === "retryGiftDm") {
+        ensure(role === "customer" && typeof data.id === "string");
+        const card = one(
+          "SELECT g.target,g.discord FROM giftCards g JOIN orders o ON g.ref=o.id WHERE o.id=? AND o.owner=? AND o.status='delivered' AND g.dmState='blocked'",
+          data.id,
+          owner,
+        );
+        ensure(card && recipientFor(owner, card.discord) === card.target);
+        ensure(
+          run(
+            "UPDATE giftCards SET dmState='queued' WHERE ref=? AND dmState='blocked'",
+            data.id,
+          ).changes === 1,
+        );
+        scheduleGiftDMs();
+        audit(actor, "retry-gift-dm");
+        return { ok: true };
+      }
+      if (action === "account") {
+        const link = one(
+          "SELECT discord,allowGifts FROM links WHERE owner=?",
+          owner,
+        );
         return {
-          linked: !!one("SELECT 1 FROM links WHERE owner=?", owner),
+          linked: !!link,
+          discordId: link?.discord,
+          allowGifts: !!link?.allowGifts,
           linkRequested: !!one(
             "SELECT 1 FROM pending WHERE owner=? AND expires>? AND claim IS NOT NULL",
             owner,
@@ -551,6 +635,7 @@ function createLab(clock = Date.now, offerFeed = () => []) {
             owner,
           ).map((x) => x.sku),
         };
+      }
       if (action === "cancel") {
         const o = order(data.id);
         ensure(
@@ -580,7 +665,7 @@ function createLab(clock = Date.now, offerFeed = () => []) {
           clock(),
         );
         ensure(row?.claim && row.claim === data.discord);
-        run("INSERT INTO links VALUES(?,?)", owner, row.claim);
+        run("INSERT INTO links(owner,discord) VALUES(?,?)", owner, row.claim);
         run("DELETE FROM pending WHERE owner=?", owner);
         audit(actor, "link");
         return { ok: true };
@@ -813,8 +898,12 @@ function createLab(clock = Date.now, offerFeed = () => []) {
     issueBoost,
     accept,
     fixtureEvent,
+    flushGiftDMs,
     discord,
-    close: () => db.close(),
+    close: () => {
+      closed = true;
+      db.close();
+    },
   };
 }
 module.exports = { createLab };

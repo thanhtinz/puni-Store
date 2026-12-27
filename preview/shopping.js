@@ -342,9 +342,8 @@ function suggestions(input) {
     input.setAttribute("aria-expanded", "false");
   };
 }
-function extraMenu() {
-  return `<div class="extraMenu"><a href="#account">${icon("person")}${accountTitle()}</a><button id="menuTheme">${icon("moon")}${themeText()}</button></div>`;
-}
+const themeIcon = () =>
+  icon(document.documentElement.dataset.theme === "dark" ? "sun" : "moon");
 const themeText = () =>
   document.documentElement.dataset.theme === "dark"
     ? tr("Chế độ sáng", "Light mode", "Светлая тема")
@@ -355,17 +354,16 @@ function switchTheme() {
   persist();
   $("#themeBtn").ariaLabel = themeText();
   $("#themeBtn").title = themeText();
+  $("#themeBtn").innerHTML = themeIcon();
 }
 function enhanceStore(main, id, x) {
-  const nav = $(".wideNav");
-  if (nav)
-    nav.insertAdjacentHTML(
-      "beforeend",
-      `<a href="#account" ${id === "account" ? 'aria-current="page"' : ""}>${accountTitle()}</a>`,
-    );
   $("header details").insertAdjacentHTML(
     "beforebegin",
-    `<button id="themeBtn" aria-label="${themeText()}" title="${themeText()}">${icon("moon")}</button>`,
+    `<button type="button" id="themeBtn" aria-label="${themeText()}" title="${themeText()}">${themeIcon()}</button>`,
+  );
+  $("header .headerCart").insertAdjacentHTML(
+    "afterend",
+    `<a id="headerAccount" href="#account" title="${accountTitle()}" aria-label="${accountTitle()}" ${id === "account" ? 'aria-current="page"' : ""}>${discordAvatar ? `<img data-discord-avatar referrerpolicy="no-referrer" alt="" src="${esc(discordAvatar)}">` : icon("person")}<span>${accountTitle()}</span></a>`,
   );
   $("#themeBtn").onclick = switchTheme;
   const detail = x || serviceBySlug.has(id);
@@ -374,7 +372,7 @@ function enhanceStore(main, id, x) {
     ["", "home", browse("home")],
     ["products", "tiles", shopText("products")],
     ["saved", "heart", t(11)],
-    ["account", "person", accountTitle()],
+    ["recent", "back", t(25)],
   ]
     .map(
       ([hash, glyph, text]) =>

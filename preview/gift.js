@@ -1,5 +1,4 @@
-// The gift card lives only in this viewer's in-memory checkout. The code
-// never goes into a link, local storage, cart, receipt or order history.
+// Keep recipient details in memory only, never in URLs or local storage.
 let giftPlan = null;
 const giftTitle = () => tr("Tặng bạn bè", "Send a gift", "Подарить другу");
 const inboxTitle = () => tr("Hộp quà", "Gift inbox", "Мои подарки");
@@ -12,7 +11,7 @@ const giftEligible = (x) =>
   price(x) > 0;
 const giftSet = (keys) => JSON.stringify([...keys].sort());
 const canGift = (items) =>
-  items.length > 0 && items.length <= 100 && items.every(giftEligible);
+  items.length > 0 && items.length <= 10 && items.every(giftEligible);
 function giftButton(id) {
   return `<button type="button" id="${id}" class="giftAction">${icon("gift")}${giftTitle()}</button>`;
 }
@@ -28,7 +27,9 @@ function chooseGift(keys, card = null) {
   checkoutKey = "";
   giftPlan = {
     selection: giftSet(keys),
-    card: card ? { ...card } : { to: "", note: "", style: "iris" },
+    card: card
+      ? { ...card }
+      : { discordId: "", to: "", note: "", style: "iris" },
   };
   showBagRoute("#checkout", history.state?.puniBag);
 }
@@ -61,6 +62,11 @@ function giftEditor(items) {
  ${
    card
      ? `<div class="giftFields">
+ <label for="giftDiscordId">Discord ID</label>
+ <div class="giftAddress"><input id="giftDiscordId" type="text" inputmode="numeric" maxlength="20" autocomplete="off" required spellcheck="false" aria-describedby="recipientResult" placeholder="${tr("Nhập ID Discord của bạn bè", "Friend’s Discord ID", "Discord ID друга")}" value="${esc(card.discordId)}">
+ ${localLab ? `<button type="button" class="soft" id="checkRecipient">${tr("Kiểm tra", "Verify", "Проверить")}</button>` : ""}</div>
+ <small role="status" id="recipientResult"></small>
+ <p class="giftHelp">${localLab ? tr("Bot sẽ gửi quà qua tin nhắn riêng khi đơn được giao. Người nhận cần bật nhận quà trong Tài khoản. Đây là bản mô phỏng.", "The bot sends a private message on delivery. Your friend must enable gifts in Account. Simulation only.", "Бот отправит подарок в личные сообщения при доставке. Другу нужно разрешить подарки в аккаунте. Это симуляция.") : tr("Quà sẽ đến qua DM Discord. Bản xem thử chỉ kiểm tra định dạng ID và lưu nháp, chưa gửi tin.", "Delivery by Discord DM. Preview only checks the ID format and saves drafts. No messages are sent.", "Доставка в личные сообщения Discord. Доступны только проверка формата ID и черновик, без отправки.")}</p>
  <div id="cardPreview">${giftPreview(card)}</div>
  <fieldset><legend>${tr("Màu thiệp", "Card colour", "Цвет открытки")}</legend>
  ${cardStyles()
@@ -69,33 +75,44 @@ function giftEditor(items) {
        `<label><input type="radio" name="artwork" value="${key}" ${key === card.style ? "checked" : ""}><span data-artwork="${key}">${title}</span></label>`,
    )
    .join("")}</fieldset>
- <label for="giftTo">${tr("Tên trên thiệp", "Name on card", "Имя на открытке")}</label>
- <input id="giftTo" maxlength="40" autocomplete="off" required placeholder="${tr("Tên hoặc biệt danh", "Name or nickname", "Имя или ник")}" value="${esc(card.to)}">
+ <label for="giftTo">${tr("Tên trên thiệp (tùy chọn)", "Name on card (optional)", "Имя на открытке (необязательно)")}</label>
+ <input id="giftTo" maxlength="40" autocomplete="off" placeholder="${tr("Tên hoặc biệt danh", "Name or nickname", "Имя или ник")}" value="${esc(card.to)}">
  <label for="giftNote">${tr("Lời chúc (tùy chọn)", "Message (optional)", "Пожелание (необязательно)")}<small id="noteSize">${card.note.length}/180</small></label>
  <textarea id="giftNote" maxlength="180" autocomplete="off" rows="3" placeholder="${defaultNote()}">${esc(card.note)}</textarea>
  <small id="cardIssue" role="status"></small>
- <p class="giftHelp">${localLab ? tr("Sau khi giao thử, lấy mã trong Đơn hàng và gửi riêng cho bạn. Ai có mã đều có thể nhận một lần. Tên chỉ dùng trên thiệp.", "After test delivery, get the code in Orders and share it privately. Anyone with the code can claim once. The name is decorative.", "После тестовой доставки отправьте код из заказов лично другу. Код одноразовый, имя только на открытке.") : tr("Bản xem thử chỉ lưu thiệp trong phiên này. Chưa phát mã hoặc gửi tin.", "Preview only. Cards last for this session. No codes or messages are sent.", "Только предпросмотр до конца сеанса. Коды и сообщения не отправляются.")}</p>
  </div>`
      : ""
  }</section>`;
 }
 function cardValue() {
   if (!giftPlan) return null;
-  const { to, note, style } = giftPlan.card;
-  return { to: to.trim(), note: note.trim(), style };
+  const { discordId, to, note, style } = giftPlan.card;
+  return {
+    discordId: discordId.trim(),
+    to: to.trim(),
+    note: note.trim(),
+    style,
+  };
+}
+function recipientSyntax(id) {
+  return /^[1-9]\d{16,19}$/.test(id) && BigInt(id) < 1n << 64n;
+}
+function cardTextValid(card) {
+  return (
+    card.to.length <= 40 &&
+    card.note.length <= 180 &&
+    !/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(
+      card.to + card.note.replace(/\n/g, ""),
+    )
+  );
 }
 function giftValid() {
   const card = cardValue();
   return (
     !card ||
-    !!(
-      card.to &&
-      card.to.length <= 40 &&
-      card.note.length <= 180 &&
-      !/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(
-        card.to + card.note.replace(/\n/g, ""),
-      )
-    )
+    (recipientSyntax(card.discordId) &&
+      (!localLab || giftPlan.checked === card.discordId) &&
+      cardTextValid(card))
   );
 }
 function bindGiftEditor(keys, update) {
@@ -104,12 +121,12 @@ function bindGiftEditor(keys, update) {
     if (!giftPlan) {
       giftPlan = {
         selection: giftSet(keys),
-        card: { to: "", note: "", style: "iris" },
+        card: { discordId: "", to: "", note: "", style: "iris" },
       };
       checkoutKey = "";
       render();
     }
-    $("#giftTo").focus();
+    $("#giftDiscordId").focus();
   };
   $("#forMyself").onclick = () => {
     if (!giftPlan) return;
@@ -119,8 +136,83 @@ function bindGiftEditor(keys, update) {
     $("#forMyself").focus();
   };
   if (!giftPlan) return;
-  const redraw = () => {
+  const id = $("#giftDiscordId"),
+    check = $("#checkRecipient"),
+    result = $("#recipientResult");
+  const plan = giftPlan;
+  const showStatus = () => {
+    const value = id.value.trim(),
+      ok = recipientSyntax(value),
+      ready = ok && plan.checked === value;
+    if (check) check.disabled = !ok || ready;
+    id.setAttribute("aria-invalid", String(!!value && !ok));
+    result.dataset.ready = String(ready);
+    result.textContent = !value
+      ? tr(
+          "Dùng ID số, không dùng tên Discord.",
+          "Use the numeric ID, not the username.",
+          "Введите числовой ID, а не имя.",
+        )
+      : !ok
+        ? tr(
+            "ID cần có 17–20 chữ số hợp lệ.",
+            "Enter a valid 17–20 digit ID.",
+            "Укажите действительный ID из 17–20 цифр.",
+          )
+        : ready
+          ? tr(
+              "Đã xác nhận người nhận",
+              "Recipient verified",
+              "Получатель подтверждён",
+            ) +
+            " · ••••" +
+            value.slice(-4)
+          : localLab
+            ? tr(
+                "Kiểm tra ID trước khi đặt hàng.",
+                "Verify the ID to continue.",
+                "Проверьте ID, чтобы продолжить.",
+              )
+            : tr("Đúng định dạng ID", "Valid ID format", "Верный формат ID");
+  };
+  showStatus();
+  if (check)
+    check.onclick = async () => {
+      const value = id.value.trim();
+      if (check.disabled || !recipientSyntax(value)) return;
+      id.readOnly = true;
+      check.disabled = true;
+      result.textContent = "…";
+      try {
+        const data = await lab("checkGiftRecipient", { discordId: value });
+        if (
+          !check.isConnected ||
+          plan !== giftPlan ||
+          id.value.trim() !== value
+        )
+          return;
+        if (data.suffix !== value.slice(-4)) throw Error();
+        plan.checked = value;
+        showStatus();
+        update();
+      } catch {
+        result.textContent = tr(
+          "Chưa thể gửi. Kiểm tra ID và quyền nhận quà của bạn bè.",
+          "Check your friend’s ID and gift permissions.",
+          "Проверьте ID друга и разрешение на подарки.",
+        );
+        check.disabled = false;
+      } finally {
+        id.readOnly = false;
+      }
+    };
+  const redraw = (e) => {
+    if (e.target === id) {
+      plan.checked = null;
+      showStatus();
+    }
     giftPlan.card = {
+      discordId: id.value,
       to: $("#giftTo").value,
       note: $("#giftNote").value,
       style: $('.giftEditor input[name="artwork"]:checked').value,
@@ -129,41 +221,41 @@ function bindGiftEditor(keys, update) {
     const card = cardValue();
     $("#noteSize").textContent = giftPlan.card.note.length + "/180";
     $("#cardPreview").innerHTML = giftPreview(card);
-    $("#cardIssue").textContent = giftValid()
+    $("#cardIssue").textContent = cardTextValid(card)
       ? ""
-      : tr(
-          "Nhập tên và kiểm tra nội dung thiệp.",
-          "Enter a name and check your message.",
-          "Укажите имя и проверьте текст.",
-        );
+      : tr("Kiểm tra nội dung thiệp.", "Check your card.", "Проверьте текст.");
     update();
   };
   $(".giftFields").oninput = redraw;
 }
+function giftStateText(o) {
+  if (!o.gift || o.status !== "delivered") return statusText(o.status);
+  if (o.giftState === "sent")
+    return tr("Đã gửi DM thử", "Test DM sent", "Тестовое ЛС отправлено");
+  if (o.giftState === "blocked")
+    return tr("Chưa gửi được DM", "DM blocked", "ЛС недоступны");
+  if (["review", "unknown"].includes(o.giftState))
+    return tr(
+      "Cần kiểm tra giao quà",
+      "Delivery needs review",
+      "Нужна проверка доставки",
+    );
+  return tr("Đang gửi quà", "Sending gift", "Отправляем подарок");
+}
 function giftOrder(o) {
   if (!o.gift) return "";
-  const opened = o.giftState === "opened";
-  const label = opened
-    ? tr("Người nhận đã mở quà", "Gift claimed", "Подарок получен")
-    : o.status === "delivered"
-      ? tr("Quà sẵn sàng", "Gift ready", "Подарок готов")
-      : giftTitle();
-  const action = o.status === "delivered" && !opened;
-  return `<div class="giftRecord"><strong>${label}</strong>${giftPreview(o.gift)}
- ${
-   action
-     ? `<small>${tr("Chỉ chia sẻ riêng. Người có mã sẽ nhận toàn bộ quà trong đơn một lần.", "Share privately. The first person to use the code receives all gifts in this order.", "Отправьте код лично. Первый получатель заберёт все подарки заказа.")}</small>
- <button class="soft" data-issue-gift="${esc(o.id)}" data-replace="${o.giftState === "issued"}">${o.giftState === "issued" ? tr("Thay mã cũ bằng mã mới", "Replace previous code", "Заменить прежний код") : tr("Tạo mã tặng", "Create gift code", "Создать код")}</button><div class="giftPass" role="status"></div>`
-     : ""
- }</div>`;
+  const suffix = o.giftSuffix || o.gift.discordId?.slice(-4);
+  return `<div class="giftRecord" data-dm="${esc(o.giftState || "draft")}"><strong>Discord DM · ••••${esc(suffix || "")}</strong>${giftPreview(o.gift)}
+  ${o.giftState === "blocked" ? `<small>${tr("Nhờ bạn bật nhận quà và mở DM rồi thử lại.", "Ask your friend to enable gifts and DMs before retrying.", "Попросите друга разрешить подарки и личные сообщения.")}</small><button class="soft" data-retry-dm="${esc(o.id)}">${tr("Gửi lại DM", "Retry DM", "Повторить отправку")}</button>` : ""}</div>`;
 }
 function giftInbox() {
-  if (!localLab || !labAccount) return "";
+  if (!localLab || !labAccount?.linked) return "";
   const gifts = labAccount.gifts || [];
   return `<section class="paper giftInbox"><h2>${icon("gift")}${inboxTitle()} · ${gifts.length}</h2>
- <form id="openGift"><label for="giftCode">${tr("Nhận quà bằng mã", "Claim a gift", "Получить подарок по коду")}</label>
- <div><input type="text" maxlength="48" required id="giftCode" spellcheck="false" autocomplete="off" placeholder="PUNI-…"><button class="violet">${tr("Mở quà", "Open gift", "Открыть")}</button></div>
- <small role="status"></small></form>
+ <small>Discord DM · ${tr("Mô phỏng", "Simulation", "Симуляция")}</small>
+ <div class="dmSetting"><span>Discord ID</span><code id="myDiscordId">${esc(labAccount.discordId)}</code></div>
+ <label class="dmChoice"><input type="checkbox" id="allowGiftDm" ${labAccount.allowGifts ? "checked" : ""}>${tr("Nhận quà từ bạn bè qua DM Discord", "Receive gifts from friends by Discord DM", "Принимать подарки в личных сообщениях Discord")}</label>
+ <small role="status" id="dmFeedback"></small>
  ${gifts
    .map(
      ({ gift, keys }) =>
@@ -180,86 +272,38 @@ function giftInbox() {
  </section>`;
 }
 function bindGiftInbox() {
-  const form = $("#openGift");
-  if (!form) return;
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    const open = form.querySelector("button"),
-      status = form.querySelector("small");
-    if (open.disabled) return;
-    open.disabled = true;
-    const code = $("#giftCode").value.trim();
-    $("#giftCode").value = "";
-    try {
-      await lab("openGift", { code });
-      if (!form.isConnected) return;
-      const fresh = await lab("account").catch(() => null);
-      if (!fresh) {
-        if (form.isConnected)
-          status.textContent = tr(
-            "Đã nhận quà. Làm mới tài khoản để xem.",
-            "Gift claimed. Refresh your account to see it.",
-            "Подарок получен. Обновите страницу.",
-          );
-        return;
-      }
-      if (!form.isConnected) return;
-      labAccount = fresh;
-      render();
-      $(".receivedGift")?.focus();
-    } catch {
-      status.textContent = tr(
-        "Mã không hợp lệ, đã dùng hoặc thuộc đơn của bạn.",
-        "Invalid, already used or your own gift.",
-        "Код неверен, использован или принадлежит вам.",
-      );
-      open.disabled = false;
-    }
-  };
-  for (const button of document.querySelectorAll("[data-issue-gift]")) {
-    const ref = button.dataset.issueGift;
-    button.onclick = async () => {
-      if (button.disabled) return;
-      button.disabled = true;
-      const output = button.nextElementSibling;
-      output.replaceChildren();
+  const allow = $("#allowGiftDm");
+  if (allow)
+    allow.onchange = async () => {
+      const state = allow.checked;
+      const status = $("#dmFeedback");
+      allow.disabled = true;
       try {
-        const result = await lab("giftCode", {
-          id: ref,
-          replace: button.dataset.replace === "true",
-        });
-        if (!button.isConnected) return;
-        const record = labAccount?.orders.find((o) => o.id === ref);
-        if (record) record.giftState = "issued";
-        button.hidden = true;
-        const field = document.createElement("input"),
-          copyButton = document.createElement("button");
-        field.readOnly = true;
-        field.value = result.code;
-        field.setAttribute(
-          "aria-label",
-          tr("Mã tặng", "Gift code", "Код подарка"),
-        );
-        copyButton.className = "soft";
-        copyButton.textContent = tr("Sao chép", "Copy", "Копировать");
-        copyButton.onclick = async () => {
-          try {
-            await navigator.clipboard.writeText(field.value);
-            copyButton.textContent = tr("Đã chép", "Copied", "Скопировано");
-          } catch {
-            field.focus();
-            field.select();
-          }
-        };
-        output.append(field, copyButton);
+        await lab("allowGiftDm", { allow: state });
+        if (!allow.isConnected) return;
+        labAccount.allowGifts = state;
+        status.textContent = state
+          ? tr("Đã bật nhận quà.", "Gifts enabled.", "Подарки разрешены.")
+          : tr("Đã tắt nhận quà.", "Gifts disabled.", "Подарки отключены.");
       } catch {
-        output.textContent = tr(
-          "Không tạo được mã. Hãy làm mới đơn.",
-          "Could not issue a code. Refresh orders.",
-          "Не удалось создать код. Обновите заказы.",
-        );
-        button.disabled = false;
+        allow.checked = !state;
+        status.textContent = unavailable();
+      } finally {
+        allow.disabled = false;
       }
     };
-  }
+  document.querySelectorAll("[data-retry-dm]").forEach((button) => {
+    button.onclick = async () => {
+      button.disabled = true;
+      try {
+        await lab("retryGiftDm", { id: button.dataset.retryDm });
+        if (button.isConnected) $("#reloadAccount").click();
+      } catch {
+        if (button.isConnected) {
+          button.disabled = false;
+          $("#accountStatus").textContent = unavailable();
+        }
+      }
+    };
+  });
 }

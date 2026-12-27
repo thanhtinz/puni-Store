@@ -217,7 +217,18 @@ function showReview(main) {
         if (msg.isConnected) location.hash = "account";
       } catch {
         if (!msg.isConnected) return;
-        msg.textContent = unavailable();
+        msg.textContent = gift
+          ? tr(
+              "Chưa giữ được hàng. Kiểm tra lại người nhận và tình trạng sản phẩm.",
+              "Check the recipient and stock, then retry.",
+              "Проверьте получателя и наличие товара.",
+            )
+          : unavailable();
+        if (giftPlan) {
+          giftPlan.checked = null;
+          $("#recipientResult").dataset.ready = "false";
+          $("#recipientResult").textContent = msg.textContent;
+        }
         verifiedStock = true;
         for (const el of main.querySelectorAll(
           ".giftEditor input,.giftEditor textarea,.giftEditor button,#savePlan,#promo,#coupon button",
@@ -233,7 +244,7 @@ function showAccount(main) {
   const watching = tr("Theo dõi tồn kho", "Stock alerts", "Наличие");
   main.innerHTML = `<section class="journey accountView"><div class="profileBand"><div class="identity">${discordAvatar ? `<img data-discord-avatar src="${esc(discordAvatar)}" alt="">` : icon("person")}</div>
  <div><small>PUNI STORE</small><h1>${accountTitle()}</h1><span>${localLab ? demoBadge() : discordAvatar ? "Discord" : tr("Chế độ khách", "Guest mode", "Гостевой режим")}</span></div>
- <button class="soft" id="accountTheme">${icon("moon")}${themeText()}</button></div>
+ </div>
  <div class="profileLinks"><a href="#saved">${icon("heart")}${t(11)} · ${saved.size}</a><a href="#recent">${icon("back")}${t(25)}</a></div>
  <div class="journeyGrid"><section class="paper"><h2>${historyTitle()} · ${orders.length}</h2>
  <p id="accountStatus" role="status">${localLab && !labAccount ? "…" : ""}</p>
@@ -243,9 +254,9 @@ function showAccount(main) {
        (
          o,
          i,
-       ) => `<article class="record"><strong>${statusText(o.status)} ${o.id ? " · #" + esc(o.id.slice(0, 8).toUpperCase()) : ""}</strong>
+       ) => `<article class="record"><strong>${giftStateText(o)} ${o.id ? " · #" + esc(o.id.slice(0, 8).toUpperCase()) : ""}</strong>
  ${o.id ? `<details class="orderId"><summary>${tr("Mã đơn đầy đủ", "Full order ID", "Номер заказа")}</summary><code>${esc(o.id)}</code></details>` : ""}
-${o.id ? `<div class="progressTrack" data-state="${o.status}"><i></i><i></i><i></i></div><b>${money(o.total, "USD")}</b>` : ""}
+${o.id ? `<div class="progressTrack" data-state="${o.gift && o.status === "delivered" && o.giftState !== "sent" ? "paid" : o.status}"><i></i><i></i><i></i></div><b>${money(o.total, "USD")}</b>` : ""}
  ${giftOrder(o)}<div class="recordLines">${o.keys
    .map((k) => lineItem(k))
    .filter(Boolean)
@@ -321,10 +332,6 @@ ${o.id ? `<div class="progressTrack" data-state="${o.status}"><i></i><i></i><i><
         }
       };
   }
-  $("#accountTheme").onclick = () => {
-    switchTheme();
-    render();
-  };
   main.querySelectorAll("[data-repeat]").forEach(
     (b) =>
       (b.onclick = () => {

@@ -5,8 +5,9 @@ body .giftAction,
 .giftInbox h2,
 .giftEditor fieldset,
 .giftFields label,
-.giftPass,
-#openGift > div {
+.giftAddress,
+.dmSetting,
+.dmChoice {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -161,8 +162,7 @@ body .journey .giftPaper p {
   line-height: 1.45;
 }
 .giftFields label,
-.giftFields legend,
-#openGift label {
+.giftFields legend {
   font-weight: 650;
   font-size: 14px;
   margin: 14px 0 6px;
@@ -225,8 +225,7 @@ body .journey .giftPaper p {
 }
 #giftTo,
 #giftNote,
-#giftCode,
-.giftPass input {
+#giftDiscordId {
   display: block;
   min-width: 0;
   width: 100%;
@@ -250,7 +249,7 @@ body .journey .giftPaper p {
   margin: 12px 0 0;
 }
 #cardIssue:not(:empty),
-#openGift small:not(:empty) {
+#recipientResult:not(:empty) {
   margin-top: 6px;
   color: var(--accent);
 }
@@ -259,21 +258,56 @@ body .journey .giftPaper p {
 }
 .giftRecord .giftPaper,
 .giftRecord button,
-.giftPass:not(:empty),
-#openGift > div {
-  margin-top: 9px;
+#cardPreview {
+  margin-top: 12px;
 }
-.giftPass button {
-  margin: 0;
-}
-.giftPass input,
-#giftCode {
+.giftAddress #giftDiscordId {
   flex: 1;
+  font-variant-numeric: tabular-nums;
 }
-.giftPass .soft,
-#openGift .violet {
-  max-width: 50%;
+.giftAddress #checkRecipient {
+  width: auto;
+  flex: none;
   min-height: 46px;
+  margin: 0;
+  padding: 8px 12px;
+}
+.giftAddress #giftDiscordId[aria-invalid="true"] {
+  border-color: #d05858;
+}
+#recipientResult {
+  display: block;
+  line-height: 1.45;
+}
+body .journey #recipientResult[data-ready="true"] {
+  color: #167954;
+}
+[data-theme="dark"] body .journey #recipientResult[data-ready="true"] {
+  color: #84edc5;
+}
+.dmSetting {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-block: 14px;
+}
+.dmSetting code {
+  user-select: all;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.dmChoice {
+  cursor: pointer;
+  line-height: 1.45;
+  padding-block: 10px;
+}
+.dmChoice #allowGiftDm {
+  width: 21px;
+  height: 21px;
+  flex: none;
+  accent-color: var(--accent);
+}
+.receivedGift {
+  margin-top: 16px;
 }
 .giftRecord [hidden],
 .journey .paper[hidden] {
@@ -311,14 +345,16 @@ body .journey .giftPaper p {
   .giftPaper {
     min-height: 128px;
   }
-  .giftPass {
+}
+@media (max-width: 429px) {
+  .giftAddress {
     flex-wrap: wrap;
   }
-  .giftPass input {
-    flex: auto;
+  .giftAddress #giftDiscordId {
+    flex-basis: 100%;
   }
-  .giftPass button {
-    max-width: 100%;
+  .giftAddress #checkRecipient {
     width: 100%;
+    min-height: 40px;
   }
 }
