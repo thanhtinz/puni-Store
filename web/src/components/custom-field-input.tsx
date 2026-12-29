@@ -20,21 +20,23 @@ export function CustomFieldInput({
   onChange,
   line = "#E7EDF2",
   en = false,
+  ru = false,
 }: {
   def: CustomFieldDef;
   value: string;
   onChange: (v: string) => void;
   line?: string;
   en?: boolean;
+  ru?: boolean;
 }) {
   const baseStyle: React.CSSProperties = {
     border: `1px solid ${line}`,
     borderRadius: 12,
     padding: "11px 13px",
-    fontSize: 14,
+    fontSize: 16,
     fontFamily: "inherit",
-    background: "#fff",
-    color: "inherit",
+    background: "var(--shop-paper, #fff)",
+    color: "var(--shop-color, #211d36)",
   };
 
   if (def.type === "textarea") {
@@ -46,7 +48,7 @@ export function CustomFieldInput({
         required={def.required}
         rows={3}
         autoComplete="off"
-        className="w-full outline-none"
+        aria-label={def.label} className="w-full focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ ...baseStyle, resize: "vertical", lineHeight: 1.5 }}
       />
     );
@@ -62,7 +64,7 @@ export function CustomFieldInput({
         placeholder={def.placeholder || undefined}
         required={def.required}
         autoComplete="off"
-        className="w-full outline-none"
+        aria-label={def.label} className="w-full focus-visible:outline-2 focus-visible:outline-offset-2"
         style={baseStyle}
       />
     );
@@ -74,10 +76,10 @@ export function CustomFieldInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         required={def.required}
-        className="w-full outline-none"
+        aria-label={def.label} className="w-full focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ ...baseStyle, appearance: "auto" }}
       >
-        <option value="">{en ? "— Select —" : "— Chọn —"}</option>
+        <option value="">{ru ? "Выберите вариант" : en ? "Select an option" : "Chọn một mục"}</option>
         {def.options.map((o) => (
           <option key={o} value={o}>{o}</option>
         ))}
@@ -95,7 +97,7 @@ export function CustomFieldInput({
       onChange(def.options.filter((o) => set.has(o)).join(", "));
     };
     return (
-      <div className="grid gap-1.5" style={{ border: `1px solid ${line}`, borderRadius: 12, padding: "9px 12px", background: "#fff" }}>
+      <div role="group" aria-label={def.label} className="grid gap-1.5" style={{ border: `1px solid ${line}`, borderRadius: 12, padding: "9px 12px", background: "var(--shop-paper, #fff)", color: "var(--shop-color, #211d36)" }}>
         {def.options.map((o) => {
           const on = picked.includes(o);
           return (
@@ -121,7 +123,7 @@ export function CustomFieldInput({
       placeholder={def.placeholder || undefined}
       required={def.required}
       autoComplete="off"
-      className="w-full outline-none"
+      aria-label={def.label} className="w-full focus-visible:outline-2 focus-visible:outline-offset-2"
       style={baseStyle}
     />
   );
@@ -133,11 +135,13 @@ export function CustomFieldLabel({
   def,
   muted,
   en = false,
+  ru = false,
   fontSize = 12.5,
 }: {
   def: CustomFieldDef;
   muted: string;
   en?: boolean;
+  ru?: boolean;
   fontSize?: number;
 }) {
   return (
@@ -145,7 +149,7 @@ export function CustomFieldLabel({
       {def.label}
       {def.required
         ? <span style={{ color: "#B3261E" }}> *</span>
-        : <span style={{ fontWeight: 600 }}> ({en ? "optional" : "không bắt buộc"})</span>}
+        : <span style={{ fontWeight: 600 }}> ({ru ? "необязательно" : en ? "optional" : "không bắt buộc"})</span>}
     </span>
   );
 }

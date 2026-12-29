@@ -246,7 +246,7 @@ export function DetailChrome({
     [lang],
   );
   return (
-    <CartProvider api={api} lang={lang} currency={currency}>
+    <CartProvider api={api} lang={lang} currency={currency} rates={fxRates}>
       <DetailApiCtx.Provider value={api}>
         <DetailChromeInner
           shopName={shopName}

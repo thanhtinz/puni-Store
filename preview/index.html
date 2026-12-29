@@ -3,7 +3,7 @@
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1"
-  /><meta name="robots" content="noindex" /><title>
+  /><meta name="robots" content="noindex" /><meta name="description" content="Khám phá Nitro, Server Boost, quà tặng và các bộ sưu tập trang trí Discord trên Puni Store." /><title>
     Puni Store · Discord Nitro, Boost, Decor
   </title>
   <style>
@@ -55,7 +55,7 @@
       padding: 21px 0;
     }
     .logo {
-      font-weight: 950;
+      font-weight: 800;
       font-size: 26px;
       letter-spacing: -1.6px;
       margin-right: auto;
@@ -277,7 +277,7 @@
     .fit {
       display: grid;
       place-items: center;
-      background: radial-gradient(circle, #6951ac, #241740);
+      background: var(--flat);
       border-radius: 24px;
       padding: 7%;
       aspect-ratio: 1.3;
@@ -294,7 +294,7 @@
       object-fit: cover;
       display: grid;
       place-items: center;
-      background: linear-gradient(140deg, #ebe5ff, #ad8bff);
+      background: #e6defe;
       font-size: 54px;
       font-weight: 900;
       color: #321d66;
@@ -876,10 +876,10 @@
       border-radius: 16px;
     }
     #add {
-      background: linear-gradient(115deg, #7944ed, #6131ce);
+      background: var(--action);
       border: 1px solid transparent;
       color: white;
-      box-shadow: 0 6px 16px #582ab327;
+      box-shadow:none;
     }
     #add:hover {
       background: #572abb;
@@ -1469,15 +1469,18 @@
     /*SHOP_FILTER_STYLES*/
     /*SHOPPING_CSS*/
   </style>
+  <a class="skipMain" href="#mainContent">Bỏ qua điều hướng</a>
   <header></header>
   <span id="cartStatus" role="status" aria-atomic="true"></span>
   <dialog id="drawer" aria-label="Menu"></dialog>
   <dialog id="zoomView"></dialog>
-  <main tabindex="-1"></main>
+  <main id="mainContent" tabindex="-1"></main>
   <dialog id="groupPicker"></dialog>
   <dialog id="filterSheet" aria-labelledby="filterTitle"></dialog>
   <dialog id="quickView" aria-labelledby="peekTitle"></dialog>
   <nav id="dock" aria-label="Puni Store"></nav>
+  <div id="storeFeedback" role="status" aria-atomic="true"></div>
+  <button type="button" id="toCatalogTop" hidden aria-label="Lên đầu trang"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" pathLength="100" transform="rotate(-90 22 22)"/><path d="M22 31V13m-8 8 8-8 8 8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   <footer></footer>
   <script>
     /*DETAIL_ENTRY*/
@@ -2138,6 +2141,11 @@
       const position = collection.indexOf(x);
       const adjacent = (step) =>
         collection[(position + step + collection.length) % collection.length];
+      // Nearby designs are distinct products. A selection navigates to the matching SKU.
+      const railStart=Math.max(0,Math.min(position-2,collection.length-5));
+      const rail=isAvatar(x)&&collection.length>1?`<nav class="collectionRail" aria-label="${esc(x.collectionName)}">
+      ${collection.slice(railStart,railStart+5).map(y=>`<a href="#${y.slug}" ${x===y?'aria-current="page"':""} title="${esc(y.name)}" aria-label="${esc(y.name)}"><img src="${esc(y.imageUrl)}" loading="lazy" decoding="async" alt="" width="52" height="52"></a>`).join("")}
+      </nav>`:"";
       const stepLink = (step) => {
         const item = adjacent(step);
         const label =
@@ -2147,7 +2155,7 @@
       main.innerHTML = `
      <nav class="trail"><a href="#catalog">${icon("back")}${t(5)}</a>${icon("next", "sep")}<button id="same">${esc(x.collectionName)}</button>${collection.length > 1 ? `<span class="detailIndex">${position + 1} / ${collection.length}</span>` : ""}</nav>
      <section class="studio" data-product-kind="${x.decorType}">
-     <div class="showcase" data-tone="${tone}" data-only="${frameOnly}">
+     <div class="studioGallery"><div class="showcase" data-tone="${tone}" data-only="${frameOnly}">
      ${orbit}
      <div class="stageNav">
      ${
@@ -2175,7 +2183,7 @@
      <button id="pick" title="${t(31)}" aria-describedby="localNote">${icon("photo")}${avatar ? t(35) : t(30)}</button>
      ${avatar ? '<button id="clear" aria-label="' + t(34) + '">' + icon("close") + "</button>" : ""}
      </div>`
-     }</div><span hidden id="localNote">${t(31)}</span><small id="msg" role="status"></small></div>
+     }</div><span hidden id="localNote">${t(31)}</span><small id="msg" role="status"></small></div>${rail}</div>
      <div class="summary">
      <div class="detailTools"><span class="studioLabel">${icon("sparkle")}${kindLabel(x.decorType)}</span>
      <button id="love" aria-label="${t(11)}" title="${t(11)}" aria-pressed="${saved.has(id)}">${icon("heart")}</button></div>
@@ -2183,8 +2191,8 @@
      ${chooseStyle}
      <div class="priceLine"><h2>${decorPrice(x)}</h2>${!x.upcoming && cur !== "USD" ? `<small>${money(price(x), "USD")}</small>` : ""}${x.upcoming ? "" : decorTag(x)}${!x.upcoming && discordFeed?.server ? `<button type="button" id="checkDecor">${tr("Kiểm tra hàng", "Check availability", "Проверить наличие")}</button>` : ""}</div>
      <div class="package"><span class="iconTile">${giftArt}</span><div><small>${copy("type")}</small><strong>${variantLabel(x)}</strong></div><span class="qty">× 1</span></div>
-     ${giftEligible(x) ? giftButton("giveProduct") : ""}
      <div class="detailActions">${x.upcoming ? watchButton(id) : `<button id="add">${icon("cart")}${cart.has(id) ? copy("added") : t(13)}</button>`}${isAvatar(x) ? `<button id="match">${icon("compare")}${copy("shortCompare")}</button>` : ""}</div>
+     ${giftEligible(x) ? giftButton("giveProduct") : ""}
      ${x.upcoming ? `<p class="launchNote">${tr("Puni sẽ cập nhật giá khi mở bán.", "Prices will be posted at launch.", "Цена появится при запуске продаж.")}</p>` : `<a class="shopLink" href="https://punistore.com/product/${id}">${t(20)}${icon("external")}</a>`}
      </div>
      </section>
@@ -2216,8 +2224,9 @@
         };
       }
       const changeMode = (only) => {
+        const animateMode = storeMotion.select($(".viewModes"));
         frameOnly = only;
-        $(".showcase").dataset.only = String(only);
+        main.querySelector(".studio .showcase").dataset.only = String(only);
         $(".viewModes")
           .querySelectorAll("button")
           .forEach((b) =>
@@ -2226,6 +2235,7 @@
               String(b.dataset.onlyMode === String(only)),
             ),
           );
+        animateMode();
       };
       $(".viewModes")
         ?.querySelectorAll("button")
@@ -2238,7 +2248,7 @@
         const button = e.target.closest("[data-tone-id]");
         if (!button) return;
         tone = Number(button.dataset.toneId);
-        $(".showcase").dataset.tone = String(tone);
+        main.querySelector(".studio .showcase").dataset.tone = String(tone);
         $(".themes")
           .querySelectorAll("button")
           .forEach((b) => b.setAttribute("aria-pressed", String(button === b)));
@@ -2254,13 +2264,21 @@
           d.innerHTML = "";
         };
         d.showModal();
+        storeMotion.zoom(d);
       };
       if ($("#allFrames")) $("#allFrames").onclick = () => $("#same").click();
     }
 
     let lastCartCount;
     const brandLogo = `<svg class="catMark" viewBox="0 0 40 40" aria-hidden="true"><path fill="#7041f6" d="M3.8 20C1.6 11 2.5 3 4.7 3c2.3 0 8.3 4 10 5.7a19 19 0 0 1 10.6 0C27 7 33 3 35.3 3c2.2 0 3.1 8 1 17C41 31 32 37 20 37S-1 31 3.8 20Z"/><path stroke="white" stroke-linecap="round" stroke-width="3.3" d="M12 21v3m16-3v3"/><path stroke="white" stroke-linecap="round" stroke-width="2.3" d="M17 25q3 4 6 0" fill="none"/><path fill="#ffca65" d="m31 0 1.8 5.1L38 7l-5.2 1.9L31 14l-1.8-5.1L24 7l5.2-1.9Z"/></svg><span>puni<b>store</b></span>`;
+    function exchangeLabel(){
+      if(!valid(fx))return t(22);
+      const asOf=new Date(fx.time_last_update_unix*1000).toISOString().slice(0,16).replace("T"," ");
+      const converted=cur==="USD"?"":"1 USD "+money(100)+"<br>";
+      return converted+t(17)+"<br>"+t(21)+"<br>"+asOf+" UTC";
+    }
     function render() {
+      const cartGrew=lastCartCount!==undefined && cart.size>lastCartCount;
       if (lastCartCount !== undefined && lastCartCount !== cart.size)
         $("#cartStatus").textContent = t(14) + " (" + cart.size + ")";
       lastCartCount = cart.size;
@@ -2270,8 +2288,12 @@
         id = serviceRoute(location.hash),
         x = products.find((y) => y.slug === id),
         main = $("main");
+      const jump=$(".skipMain");
+      jump.textContent=tr("Đến nội dung chính","Skip to content","К содержимому");
+      jump.onclick=(event)=>{event.preventDefault();main.focus();main.scrollIntoView({block:"start"})};
       $("header").innerHTML =
-        `<button id="burger" aria-label="Menu" aria-haspopup="dialog" aria-controls="drawer"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button><a class="logo" data-browse="home" href="#" aria-label="Puni Store">${brandLogo}</a>${browseNav(id)}<details><summary>${icon("globe")}${langs[lang].toUpperCase()} · ${cur}</summary><div class="panel"><label>${t(1)}<select id="lang">${options(["Tiếng Việt", "English", "Русский"], lang)}</select></label><label>${t(2)}<select id="cur">${options(valid(fx) ? cs : ["USD"], cs.indexOf(cur))}</select></label><small>${t(17)}</small></div></details><a class="dark btn headerCart" href="#cart" title="${t(14)}" aria-label="${t(14)} (${cart.size})"${id === "cart" || id === "review" ? ' aria-current="page"' : ""}>${icon("cart")}<span class="cartCount" aria-hidden="true">${cart.size}</span></a>`;
+        `<button id="burger" aria-expanded="false" aria-label="${tr("Mở menu","Open menu","Открыть меню")}" aria-haspopup="dialog" aria-controls="drawer"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button><a class="logo" data-browse="home" href="#" aria-label="Puni Store">${brandLogo}</a>${browseNav(id)}<details><summary aria-label="${t(1)} · ${t(2)} · ${langs[lang].toUpperCase()} ${cur}">${icon("globe")}${langs[lang].toUpperCase()} · ${cur}</summary><div class="panel"><label>${t(1)}<select id="lang">${options(["Tiếng Việt", "English", "Русский"], lang)}</select></label><label>${t(2)}<select id="cur">${options(valid(fx) ? cs : ["USD"], cs.indexOf(cur))}</select></label><small>${exchangeLabel()}</small></div></details><a class="dark btn headerCart" href="#cart" title="${t(14)}" aria-label="${t(14)} (${cart.size})"${id === "cart" || id === "review" ? ' aria-current="page"' : ""}>${icon("cart")}<span class="cartCount" aria-hidden="true">${cart.size}</span></a>`;
+      if(cartGrew) $("header .headerCart").classList.add("itemAdded");
       $("#burger").onclick = () => {
         const d = $("#drawer");
         const labels = [
@@ -2360,12 +2382,16 @@
           else $("main").focus({ preventScroll: true });
         };
         $("details").open = false;
+        const trigger=$("#burger");
+        trigger.setAttribute("aria-expanded","true");
+        d.onclose=()=>trigger.setAttribute("aria-expanded","false");
         d.showModal();
       };
       $("#lang").onchange = (e) => {
         lang = +e.target.value;
         render();
         $("summary").focus();
+        storeMotion.pulse($("summary"), "languageChanged");
       };
       $("#cur").onchange = (e) => {
         cur = cs[+e.target.value];
@@ -2408,6 +2434,7 @@
           saved.has(id) ? saved.delete(id) : saved.add(id);
           render();
           $("#love").focus();
+          storeMotion.bookmark($("#love"),saved.has(id));
         };
         if (!x.upcoming)
           $("#add").onclick = () => {
@@ -2427,6 +2454,10 @@
       }
       if (x || serviceBySlug.has(id)) bindListingReturn(main);
       enhanceStore(main, id, x);
+      storeMotion.page(id);
+      document.querySelector("meta[name=description]").content =
+        x? x.name+" · "+kindLabel(x.decorType)+" · "+x.collectionName+" · Puni Store":
+        serviceBySlug.has(id)?serviceBySlug.get(id).name+" · Puni Store":shopText("summary");
       document.title = id
         ? (x?.name || $("main h1,main h2")?.textContent || "Discord") +
           " · Puni Store"
@@ -2447,7 +2478,7 @@
         return;
       }
       const step = e.target.closest(
-        ".studio .stepFrame,.studio .stylePicker a",
+        ".studio .stepFrame,.studio .stylePicker a,.studio .collectionRail a",
       );
       if (
         plainClick &&
@@ -2521,6 +2552,7 @@
       if (save) {
         saved.has(save) ? saved.delete(save) : saved.add(save);
         list();
+        storeMotion.bookmark(document.querySelector('[data-save="' + save + '"]'),saved.has(save));
         ($('[data-save="' + save + '"]') || $("#fav")).focus({
           preventScroll: true,
         });
@@ -2531,6 +2563,7 @@
     document.onkeydown = (e) => {
       if (
         e.key === "/" &&
+        !e.defaultPrevented && !e.isComposing &&
         !e.ctrlKey &&
         !e.altKey &&
         !e.metaKey &&
@@ -2540,10 +2573,11 @@
         !$("#filterSheet").open &&
         !$("details").open &&
         $("input[type=search]") &&
-        !(e.target instanceof HTMLInputElement)
+        !e.target.closest?.("input,textarea,select,[contenteditable=true]")
       ) {
         e.preventDefault();
         $("input[type=search]").focus();
+        $("input[type=search]").select();
       }
       if (
         ["ArrowLeft", "ArrowRight"].includes(e.key) &&
@@ -2574,6 +2608,7 @@
       "load",
       (event) => {
         const image = event.target;
+        if (image instanceof HTMLImageElement && image.classList.contains("frameImg")) image.classList.add("artReady");
         if (
           image instanceof HTMLImageElement &&
           image.classList.contains("serviceBrand")
@@ -2587,6 +2622,23 @@
       (event) => {
         let el = event.target;
         if (el instanceof HTMLImageElement) {
+          if (el.matches(".collectionRail img")) {
+            const link=el.parentElement;
+            link.textContent=link.title.slice(0,2);
+            return;
+          }
+          if (el.matches(".sampleFan img")) {
+            el.closest(".sampleFan")?.remove();
+            return;
+          }
+          if(el.matches("img.overlay")&&el.closest(".fit")){
+            const area=el.closest(".fit");
+            area.classList.add("noArtwork");
+            area.setAttribute("role","img");
+            area.setAttribute("aria-label",t(29));
+            el.remove();
+            return;
+          }
           if (el.matches(".orderThumb img.overlay")) {
             const thumb = el.closest(".orderThumb");
             thumb.setAttribute("role", "img");

@@ -109,7 +109,7 @@ const kindTabs = () =>
     .map((k) => {
       const [symbol, ...labels] = compactKinds[k];
       return `<button data-kind="${k}" aria-label="${kindLabel(k)}" title="${kindLabel(k)}" aria-pressed="${k === activeKind}">
-<span class="compactKind">${icon(symbol)}${labels[lang]}</span><span class="longKind">${kindLabel(k)}</span></button>`;
+<span class="compactKind">${icon(symbol)}${labels[lang]}</span><span class="longKind">${icon(symbol)}${kindLabel(k)}</span></button>`;
     })
     .join("")}</div>`;
 let activeKind = "";
@@ -447,6 +447,7 @@ function list(reset = false) {
  <button id="next" aria-label="${t(27)}" ${page === pages ? "disabled" : ""}>${icon("arrow")}</button>`
       : "";
   const emptyFav = fav && saved.size === 0;
+  const animateGrid = storeMotion.beforeGrid($(".grid"));
   $(".grid").innerHTML =
     a
       .slice((page - 1) * size, page * size)
@@ -455,6 +456,7 @@ function list(reset = false) {
     `<div class="noMatches">${icon(emptyFav ? "heart" : "search")}<h3>${browse(emptyFav ? "savedEmpty" : "none")}</h3>
  <p>${browse(emptyFav ? "saveTip" : "retry")}</p><button id="reset">${t(28)}</button></div>`;
   bindShelf($(".grid"));
+  animateGrid();
 }
 const compactBrowse = window.matchMedia("(max-width: 640px)");
 compactBrowse.addEventListener("change", (e) => {
@@ -595,10 +597,22 @@ function showBrowse(main, home) {
   $(".kindTabs").onclick = (e) => {
     const btn = e.target.closest("button[data-kind]");
     if (!btn) return;
+    const slide = storeMotion.select($(".kindTabs"));
     activeKind = btn.dataset.kind;
     list(true);
+    slide();
     btn.scrollIntoView({ block: "nearest", inline: "nearest" });
     revealResults();
+  };
+  $(".kindTabs").onkeydown = (event)=>{
+    if(!["Home","End","ArrowLeft","ArrowRight"].includes(event.key))return;
+    const buttons=Array.from(event.currentTarget.querySelectorAll("button"));
+    const index=buttons.indexOf(event.target);
+    if(index<0)return;
+    event.preventDefault();
+    const next=event.key==="Home"?0:event.key==="End"?buttons.length-1:
+      (index+(event.key==="ArrowLeft"?-1:1)+buttons.length)%buttons.length;
+    buttons[next].focus();
   };
   const search = $(".tools input");
   if (!compactBrowse.matches) search.placeholder = t(36);

@@ -180,13 +180,38 @@ function bagTools(jump) {
 function selectedItems(items) {
   return items.filter((x) => !unchecked.has(x.slug));
 }
+// Lucian UX/UI Prompt #018, rolled values. Use the new value from the
+// existing cart or Boost handler, never intermediate totals or fake prices.
+function rollPurchaseValue(node, up) {
+  if (!node || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  node.dataset.roll = up ? "up" : "down";
+  node.onanimationend = node.onanimationcancel = (event) => {
+    if (event.target === node && event.animationName === "purchaseRoll") {
+      delete node.dataset.roll;
+      node.onanimationend = node.onanimationcancel = null;
+    }
+  };
+}
+document.addEventListener("click", (event) => {
+  const step = event.target.closest?.("#boostPlus, #boostMinus");
+  if (!step) return;
+  const up = step.id === "boostPlus";
+  rollPurchaseValue($("#boostQuantity"), up);
+  rollPurchaseValue($(".servicePriceLine h2"), up);
+});
+
 function showSelection(items) {
   const chosen = selectedItems(items),
     n = chosen.length;
   const master = $("#bagAll");
   master.checked = n === items.length;
   master.indeterminate = n > 0 && n < items.length;
-  $("#bagPicked").textContent = `${n}/${items.length}`;
+  const counter = $("#bagPicked");
+  const previous = parseInt(counter.textContent, 10);
+  counter.textContent = `${n}/${items.length}`;
+  $(".bagTools").style.setProperty("--picked-share", String(n / items.length));
+  if (Number.isInteger(previous) && previous !== n)
+    rollPurchaseValue(counter, n > previous);
   for (const button of document.querySelectorAll(".bagBatch button"))
     if (button instanceof HTMLButtonElement)
       button.disabled =
@@ -207,6 +232,8 @@ function showSelection(items) {
     };
   const subtotal = chosen.reduce((sum, x) => sum + (linePrice(x) ?? 0), 0);
   $(".bagSummary").innerHTML = orderSummary(chosen, subtotal);
+  if (Number.isInteger(previous) && previous !== n)
+    rollPurchaseValue($(".receipt h2"), n > previous);
   bindDecorBatch(chosen, false);
   if ($("#giveBasket"))
     $("#giveBasket").onclick = () => chooseGift(chosen.map((x) => x.slug));
@@ -284,13 +311,28 @@ function cartLine(item, index) {
  <div class="cartActions"><button class="cartText" data-later="${id}" title="${cartT("later")}" aria-label="${cartT("later")} · ${name}">${icon("heart")}<span>${cartT("later")}</span></button><button class="cartText" data-remove="${id}" title="${t(19)}" aria-label="${t(19)} · ${name}">${icon("bin")}<span>${t(19)}</span></button></div>
  </div><div class="rowCost"><strong>${money(price(item))}</strong>${cur === "USD" ? "" : "<small>" + money(price(item), "USD") + "</small>"}${decorTag(item)}</div></div>`;
 }
+// Progress is descriptive. Only the existing review route can advance the cart.
+function purchaseSteps(review) {
+  const advanced = review && !!$(".cartBoard");
+  return `<ol class="buySteps" data-advanced="${advanced}" aria-label="${tr("Các bước đặt hàng", "Purchase progress", "Этапы покупки")}">
+    <li ${review ? 'class="stepDone"' : 'aria-current="step"'}><span aria-hidden="true">${review ? icon("tick") : "1"}</span>${t(14)}</li>
+    <li ${review ? 'aria-current="step"' : ""}><span aria-hidden="true">2</span>${tr("Kiểm tra", "Review", "Проверка")}</li>
+    <li><span aria-hidden="true">3</span>${t(15)}</li>
+  </ol>`;
+}
+function conversionNote() {
+  return cur === "USD" || !valid(fx)
+    ? ""
+    : `<small class="fxNote">${cartT("shown")} · ${new Date(fx.time_last_update_unix * 1000).toISOString().slice(0, 10)} UTC</small>`;
+}
 function orderSummary(items, cents) {
   const quoted = items.filter((x) => linePrice(x) === null).length;
   const difference =
     minor(cents, cur) -
     items.reduce((sum, x) => sum + minor(linePrice(x) ?? 0, cur), 0);
   return `<aside class="receipt" aria-label="${cartT("summary")}" tabindex="-1">
- <div class="totalArt">${orbit}
+ <div class="totalArt">
+ <div class="receiptCaption">${icon("bag")}${cartT("summary")}</div>
  <h2 aria-live="polite" aria-atomic="true"><span>${quoted ? knownOnly() : items.length === cart.size ? t(16) : cartT("selectedTotal")}</span>${quoted && !cents ? shopText("contact") : money(cents)}</h2>
  </div>
  <div class="receiptBody">
@@ -298,7 +340,7 @@ function orderSummary(items, cents) {
  <div class="pricePair">${cartT("display")}<button class="cartText" id="currencyShortcut" aria-label="${t(2)} · ${cur}">${cur} ${icon("edit")}</button></div>
  ${cur === "USD" || (quoted && !cents) ? "" : `<div class="pricePair">${cartT("original")}<b>${money(cents, "USD")}</b></div>`}
  ${difference ? `<div class="pricePair" id="adjustment">${cartT("rounded")}<b>${difference > 0 ? "+" : ""}${formatMinor(difference, cur)}</b></div>` : ""}
- ${cur === "USD" ? "" : `<small>${cartT("shown")} · ${new Date(fx.time_last_update_unix * 1000).toISOString().slice(0, 10)} UTC</small>`}
+ ${conversionNote()}
  ${quoted ? `<p class="quoteNote">* ${quoteLabel()} · ${quoted}</p>` : ""}
  ${decorPanel(items)}
  ${items.length ? `<a class="violet reviewLink" href="#checkout">${reviewTitle()} ${icon("arrow")}</a>` : ""}
@@ -345,7 +387,10 @@ function showBag(main) {
       : "";
   main.innerHTML =
     `
-  <nav class="trail bagTrail"><a href="#catalog">${icon("back")}${cartT("more")}</a></nav>
+  <div class="purchaseBar">
+    <nav class="trail bagTrail" aria-label="${tr("Tiếp tục mua sắm", "Continue shopping", "Продолжить покупки")}"><a href="#catalog">${icon("back")}${cartT("more")}</a></nav>
+    ${items.length ? purchaseSteps(false) : ""}
+  </div>
   <div class="cartHead"><h1>${t(14)} <span>${items.length}</span></h1><div class="bagCompare"></div></div>${bagNotice()}` +
     (items.length
       ? `<div class="cartLayout"><div><div class="cartBoard">${bagTools(jump)}<div class="bagRows">${items.map(cartLine).join("")}</div></div>

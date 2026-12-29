@@ -56,12 +56,12 @@ const storeText = {
   contact: ["Liên hệ", "Contact us", "Уточнить цену"],
   out: ["Hết hàng", "Out of stock", "Нет в наличии"],
   go: ["Xem sản phẩm", "View products", "К товарам"],
-  intro: ["Discord theo", "Your Discord,", "Discord"],
-  end: ["cách của bạn", "your style", "в твоём стиле"],
+  intro: ["Discord,", "Discord,", "Discord"],
+  end: ["đúng gu bạn.", "your way.", "в твоём стиле."],
   summary: [
-    "Khám phá Nitro, Boost và những bộ sưu tập dành cho hồ sơ của bạn.",
-    "Explore Nitro, server boosts and collections for your profile.",
-    "Откройте для себя Nitro, бусты и коллекции для профиля.",
+    "Chọn Nitro, tăng cấp máy chủ hoặc thử diện mạo mới cho hồ sơ của bạn.",
+    "Pick up Nitro, boost a server or try a new look for your profile.",
+    "Выберите Nitro, усильте сервер или обновите свой профиль.",
   ],
   packages: ["Gói dịch vụ", "Packages", "Пакеты"],
   duration: ["Thời hạn", "Duration", "Срок"],
@@ -204,10 +204,12 @@ function shopSymbol(section, slug = "") {
   return `<span aria-hidden="true" class="storeSymbol" data-tone="${section}">${vector}${brand ? `<img class="serviceBrand" alt="" referrerpolicy="no-referrer" src="https://punistore.com/brand/discord-${brand}.png">` : ""}</span>`;
 }
 function storeHero() {
-  return `<section class="hero storeHero">
- <div class="heroWords"><h1>${shopText("intro")}<br><em>${shopText("end")}</em></h1>
- <p>${shopText("summary")}</p>
- <div class="heroActions"><a class="btn" href="#products">${shopText("go")} ${icon("arrow")}</a></div></div></section>`;
+  return `<div class="storePosters"><section class="hero storeHero">
+  <div class="heroWords"><h1>${shopText("intro")}<br><em>${shopText("end")}</em></h1>
+  <p>${shopText("summary")}</p>
+  <div class="heroActions"><a class="btn" href="#products">${shopText("go")} ${icon("arrow")}</a></div></div>
+  <img class="posterCat" src="PUNI_HEADPHONES" width="490" height="370" alt="" fetchpriority="high">
+  </section>${surpriseLink(true)}</div>`;
 }
 function departmentLinks(active = "") {
   return `<nav class="shopLinks" aria-label="${shopText("categories")}">${storeSections.map((key) => `<a href="#${key}" data-section="${key}" aria-label="${shopText(key)}" ${active === key ? 'aria-current="page"' : ""}>${shopSymbol(key)}<span>${key === "boost" && lang !== 2 ? '<span class="serverPrefix">Server</span> Boost' : shopText(key)}</span></a>`).join("")}</nav>`;
@@ -517,6 +519,7 @@ function showResultsPage(box, route, items, terms) {
           : "товара"
         : shopText(terms.length ? "matches" : "count");
   const modeText = shopText(listMode ? "gridView" : "listView");
+  const animateResults = storeMotion.beforeGrid(box);
   box.innerHTML = `${chips.length ? `<div class="storeTags">${chips.map(([key, label]) => `<button data-drop-filter="${key}" aria-label="${t(19)} · ${esc(label)}">${esc(label)} ${icon("close")}</button>`).join("")}</div>` : ""}
   <div class="storeBar"><h2 aria-live="polite">${count} ${label}</h2>
  <div class="storeModes">${rows.length > 1 ? `<label class="storeOrder">${icon("sort")}<select id="storeOrder" aria-label="${browse("sort")}">${options([browse("picks"), t(9), t(10), browse("names")], storeOrder)}</select>${icon("downSmall")}</label>` : ""}${rows.length ? `<button id="switchStoreView" title="${modeText}" aria-label="${modeText}">${icon(listMode ? "tiles" : "rows")}</button>` : ""}</div></div>
@@ -525,6 +528,7 @@ function showResultsPage(box, route, items, terms) {
   const grid = box.querySelector(".storeRows");
   if (grid) {
     grid.classList.toggle("asList", listMode);
+    animateResults();
     $("#switchStoreView").onclick = () => {
       listMode = !listMode;
       grid.classList.toggle("asList", listMode);
@@ -581,6 +585,7 @@ function storeResults(route) {
   const words = decorWords(storeQuery);
   const results = words.length || route === "products";
   if (home) {
+    $(".storePosters").hidden = !!results;
     $(".storeHero").hidden = !!results;
     $(".surpriseLink").hidden = !!results;
   }
@@ -654,11 +659,10 @@ function showShop(main, route) {
     route === "products" ? shopText("all") : shopText(route || "products");
   const search = shopText("search");
   main.innerHTML = `<div class="storeFront">${route ? `<div class="storeHead"><h1>${title}</h1><a class="shopAll" href="${route === "products" ? "#" : "#products"}">${route === "products" ? browse("home") : shopText("all")} ${icon("arrow")}</a></div>` : ""}
- <div class="storeDiscovery"><div class="searchBox">${icon("search")}<input id="storeSearch" type="search" aria-label="${search}" placeholder="${shopText("short")}" value="${esc(storeQuery)}">
- <button class="clearStore" aria-label="${browse("clean")}">${icon("close")}</button></div><button id="shopFilter" hidden aria-haspopup="dialog" aria-controls="filterSheet">${icon("sliders")}<span>${browse("filter")}</span></button>${dealLinks()}</div>
+ <div class="storeDiscovery" role="search"><div class="searchBox">${icon("search")}<input id="storeSearch" type="search" aria-label="${search}" placeholder="${shopText("short")}" value="${esc(storeQuery)}">
+ <kbd class="searchHint" aria-hidden="true">/</kbd><button class="clearStore" aria-label="${browse("clean")}">${icon("close")}</button></div><button id="shopFilter" hidden aria-haspopup="dialog" aria-controls="filterSheet">${icon("sliders")}<span>${browse("filter")}</span></button>${dealLinks()}</div>
  ${route ? "" : storeHero()}
  ${departmentLinks(route)}
- ${!route ? surpriseLink() : ""}
  <section id="storeResults" aria-label="${shopText("products")}"></section></div>`;
   const input = $("#storeSearch");
   const searchNow = () => {
@@ -785,6 +789,7 @@ function showService(main, x) {
       if (!v) return;
       history.replaceState(history.state, "", `#${x.slug}?variant=${v.id}`);
       applyPackage(v);
+      storeMotion.pulse($(".servicePriceLine h2"),"priceChanged");
       persist();
     };
 }
@@ -801,6 +806,7 @@ function toggleBookmark(button) {
       savedTerms.set(key, term);
   }
   button.setAttribute("aria-pressed", String(saved.has(key)));
+  storeMotion.bookmark(button,saved.has(key));
   if (location.hash === "#saved") {
     const position = [...document.querySelectorAll(".storeSave")].indexOf(
       button,

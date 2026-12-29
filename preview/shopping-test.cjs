@@ -87,6 +87,8 @@ const products = require("./catalog.json");
       sample.name,
     );
     await p.tap('[data-only-mode="false"]');
+    // Edge touch events can return before the synthetic click. Observe both the state and the result.
+    await p.waitForSelector('[data-only-mode="false"][aria-pressed="true"]');
     assert(await p.isVisible(".frameStage .portrait"));
     const touch = await p.context().newCDPSession(p);
     const { x, y, width, height } = await p

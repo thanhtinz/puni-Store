@@ -79,14 +79,14 @@ export default function PubHome({ data }: { data: PubHomeData }) {
   const api = useMemo(
     () => makeCookieApi({
       onUnauthorized: () => setLoginOpen(true),
-      unauthMessage: lang === "en" ? "Please log in to continue." : "Bạn cần đăng nhập để tiếp tục.",
+      unauthMessage: lang === "ru" ? "Войдите, чтобы продолжить." : lang === "en" ? "Please log in to continue." : "Bạn cần đăng nhập để tiếp tục.",
       silentPaths: ["/api/activity/user/shop/invite-preview", "/api/activity/user/shop/reviews"],
     }),
     [lang],
   );
 
   return (
-    <CartProvider api={api} lang={lang} currency={currency}>
+    <CartProvider api={api} lang={lang} currency={currency} rates={data.fxRates}>
       <PubHomeInner
         data={data}
         lang={lang}
@@ -133,39 +133,62 @@ const kkIc = {
  *  Banner có link đích thì bấm vào ảnh đi tới link đó. Ảnh hiện
  *  TRỌN theo tỉ lệ gốc — width 100%, height auto, TUYỆT ĐỐI
  *  không crop (đồng bộ lỗi bìa Tín bắt ở trang chi tiết). */
-function HeroBanners({ banners }: { banners: { imageUrl: string; href: string }[] }) {
+function HeroBanners({ banners, lang }: { lang: Lang; banners: { imageUrl: string; href: string }[] }) {
   const [idx, setIdx] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [stopped, setStopped] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [motionOff, setMotionOff] = useState(true);
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => setMotionOff(media.matches || document.hidden);
+    sync();
+    media.addEventListener("change", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      media.removeEventListener("change", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, []);
   const n = banners.length;
   const curIdx = Math.min(idx, Math.max(0, n - 1));
   useEffect(() => {
-    if (n <= 1 || paused) return;
+    if (n <= 1 || stopped || paused || focused || motionOff) return;
     const iv = setInterval(() => setIdx((i) => (i + 1) % n), 5000);
     return () => clearInterval(iv);
-  }, [n, paused, curIdx]);
+  }, [n, stopped, paused, focused, motionOff, curIdx]);
   if (n === 0) return null;
   const cur = banners[curIdx];
   const go = (d: number) => setIdx((i) => (i + d + n) % n);
   const slide = (
     // eslint-disable-next-line @next/next/no-img-element
-    <img className="kk-bnimg" src={cur.imageUrl} alt="" />
+    <img className="kk-bnimg" src={cur.imageUrl} alt={cur.href ? `Banner ${curIdx + 1} / ${n}` : ""} fetchPriority="high" />
   );
   return (
-    <section className="kk-hero-bn" aria-label="Banner" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+    <section className="kk-hero-bn" aria-label="Banner" onFocus={() => setFocused(true)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
       {cur.href ? (
         <a href={cur.href} {...(/^https?:\/\//i.test(cur.href) ? { target: "_blank", rel: "noreferrer noopener" } : {})}>{slide}</a>
       ) : slide}
       {n > 1 ? (
         <>
-          <button type="button" className="kk-bnnav prev" aria-label="Banner trước" onClick={() => go(-1)}>
+          <button type="button" className="kk-bnnav prev" aria-label={lang === "vi" ? "Banner trước" : lang === "ru" ? "Предыдущий баннер" : "Previous banner"} onClick={() => go(-1)}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m14.5 5.5-6 6.5 6 6.5" /></svg>
           </button>
-          <button type="button" className="kk-bnnav next" aria-label="Banner sau" onClick={() => go(1)}>
+          <button type="button" className="kk-bnnav next" aria-label={lang === "vi" ? "Banner sau" : lang === "ru" ? "Следующий баннер" : "Next banner"} onClick={() => go(1)}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9.5 5.5 6 6.5-6 6.5" /></svg>
           </button>
+          {!motionOff && (
+            <button className="banner-stop" type="button" aria-pressed={stopped}
+              aria-label={lang === "vi" ? "Tạm dừng trình chiếu" : lang === "ru" ? "Приостановить показ" : "Pause slideshow"}
+              onClick={() => setStopped((v) => !v)}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+                <path d={stopped ? "M4 2 14 8 4 14Z" : "M3 2h4v12H3zM9 2h4v12H9z"} />
+              </svg>
+            </button>
+          )}
           <div className="kk-bndots">
             {banners.map((b, i) => (
-              <button key={i} type="button" aria-label={`Banner ${i + 1}`} className={i === curIdx ? "on" : ""} onClick={() => setIdx(i)} />
+              <button key={i} type="button" aria-label={`Banner ${i + 1}`} aria-current={i === curIdx ? "true" : undefined} className={i === curIdx ? "on" : ""} onClick={() => setIdx(i)} />
             ))}
           </div>
         </>
@@ -244,12 +267,11 @@ function KkCard({ c, kk, fmt }: { c: KkCardData; kk: (k: keyof PubDict) => strin
       </div>
       <div className="kk-cbody">
         <div className="kk-name">{c.title}</div>
-        <div className="kk-price">{c.priceFrom != null ? <>{kk("kkPriceFrom")} <b>{fmt(c.priceFrom)}</b></> : <b style={{ color: "#64748B" }}>{kk("kkContact")}</b>}</div>
+        <div className="kk-price">{c.priceFrom != null ? <>{kk("kkPriceFrom")} <b>{fmt(c.priceFrom)}</b></> : <b style={{ color: "var(--shop-dim)" }}>{kk("kkContact")}</b>}</div>
         <div className="kk-rate">
           <svg width="11" height="11" viewBox="0 0 24 24" fill="#F5A301" aria-hidden="true"><path d="M12 2.5l2.95 5.98 6.6.96-4.78 4.66 1.13 6.58L12 17.57l-5.9 3.1 1.13-6.57L2.45 9.44l6.6-.96z" /></svg>
-          {c.reviewCount && c.rating != null ? <b style={{ color: "#1C2B4A" }}>{c.rating.toFixed(1)}</b> : <span>{kk("kkNoRating")}</span>}
-          <span aria-hidden="true">|</span>
-          <span>{kk("kkSold")} {c.sold ?? 0}</span>
+          {c.reviewCount && c.rating != null ? <b>{c.rating.toFixed(1)}</b> : <span>{kk("kkNoRating")}</span>}
+          {c.sold != null && <><span aria-hidden="true">·</span><span>{kk("kkSold")} {c.sold}</span></>}
         </div>
       </div>
     </a>
@@ -366,6 +388,7 @@ function PubHomeInner({ data, lang, currency, onLangChange, onCurrencyChange, fi
         cart={{ count: cart.count, onOpen: cart.openCart }}
         accountNav={data.viewer ? accountNavFor(lang) : undefined}
         searchValue={query}
+        searchSuggestions={data.cards}
         onSearchChange={setQuery}
         onSelectCategory={(c) => setFilter(c)}
       />
@@ -381,7 +404,7 @@ function PubHomeInner({ data, lang, currency, onLangChange, onCurrencyChange, fi
           * banner (HeroBanners); chưa có thì giữ hero Boost vẽ
           * sẵn 1 khối ngang làm dự phòng (Tín 14:06). */}
         {data.banners.length > 0 ? (
-          <HeroBanners banners={data.banners} />
+          <HeroBanners banners={data.banners} lang={lang} />
         ) : (
         <section className="kk-hero">
           <div className="kk-hero-main">

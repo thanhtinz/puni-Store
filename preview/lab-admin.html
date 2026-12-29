@@ -1,413 +1,758 @@
 <!doctype html>
 <html lang="vi">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width,initial-scale=1"
-  />
-  <title>Quản trị thử · Puni Store</title>
-  <style>
-    * {
-      box-sizing: border-box;
-    }
-    body {
-      margin: 0;
-      background: #f6f6fb;
-      color: #201934;
-      font: 15px/1.5 system-ui;
-    }
-    main {
-      max-width: 1180px;
-      margin: auto;
-      padding: 20px;
-    }
-    header,
-    nav,
-    .row,
-    form,
-    .metrics,
-    .line {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      align-items: center;
-    }
-    header {
-      background: #2c1d51;
-      color: white;
-      border-radius: 20px;
-      padding: 18px 22px;
-      justify-content: space-between;
-    }
-    header a {
-      color: white;
-    }
-    h1,
-    h2 {
-      letter-spacing: -0.035em;
-      margin: 0 0 8px;
-    }
-    h1 {
-      font-size: 24px;
-    }
-    h2 {
-      font-size: 20px;
-    }
-    section,
-    .metrics div {
-      background: white;
-      padding: 18px;
-      border: 1px solid #e9e6f0;
-      border-radius: 18px;
-      min-width: 0;
-    }
-    section {
-      margin-top: 16px;
-    }
-    .metrics {
-      align-items: stretch;
-    }
-    .metrics div {
-      flex: 1 0 140px;
-    }
-    .metrics div b {
-      font-size: 20px;
-    }
-    form {
-      align-items: end;
-    }
-    .metrics b {
-      display: block;
-      font-size: 24px;
-      color: #6034bf;
-    }
-    button,
-    input,
-    select,
-    textarea,
-    nav a {
-      padding: 10px;
-      border-radius: 10px;
-      border: 1px solid #d8d3e2;
-      font: inherit;
-      max-width: 100%;
-      min-width: 0;
-    }
-    button,
-    nav a {
-      background: #6d3fd7;
-      color: white;
-      border: 0;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    nav {
-      margin: 16px 0;
-    }
-    nav a {
-      background: #ebe5fc;
-      color: #5427aa;
-      text-decoration: none;
-    }
-    form {
-      padding: 10px 0;
-    }
-    label {
-      display: grid;
-      gap: 4px;
-      font-size: 14px;
-    }
-    input[type="checkbox"] {
-      width: 18px;
-      height: 18px;
-      accent-color: #6831cf;
-    }
-    .line {
-      padding: 10px 0;
-      border-top: 1px solid #efedf5;
-      overflow-wrap: anywhere;
-    }
-    .line span {
-      flex: 1 1 220px;
-    }
-    .line small {
-      display: block;
-      color: #706784;
-    }
-    small {
-      color: inherit;
-    }
-    #message {
-      position: sticky;
-      top: 8px;
-      background: #f4ebff;
-      color: #50218c;
-      z-index: 2;
-      padding: 10px;
-      border-radius: 10px;
-    }
-    #message:empty {
-      display: none;
-    }
-    #products {
-      max-height: 350px;
-      overflow: auto;
-    }
-    button:disabled {
-      opacity: 0.5;
-    }
-    #inventory {
-      scroll-margin-top: 65px;
-    }
-    .line b {
-      max-width: 100%;
-    }
-    @media (max-width: 530px) {
-      main {
-        padding: 10px;
+<!--
+  CSS interactions adapted from Lucian UX/UI Prompt #227, #434, #435, #438 for Puni Store.
+  https://lucianlabs.dev/en/uxui-prompt/
+  MIT License
+
+  Copyright (c) 2026 Seokwoooo
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+-->
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <title data-i="Quản trị thử · Puni Store|Test admin · Puni Store|Тестовая панель · Puni Store">Quản trị thử · Puni Store</title>
+    <style>
+      * { box-sizing: border-box; }
+      :root {
+        color-scheme: light;
+        --page: #faf9f6;
+        --surface: #fff;
+        --ink: #211d36;
+        --muted: #655f74;
+        --rule: #e2dfea;
+        --field: #bdb7cb;
+        --accent: #6237df;
+        --tint: #eee9ff;
+        --peach: #ffe2c6;
+        --warm: #823008;
+        --good: #116555;
+        --mint: #ddf5eb;
+        --error: #a73536;
+        --danger: #ffeaec;
       }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --page: #181625;
+        --surface: #211f32;
+        --ink: #f6f4ff;
+        --muted: #c2bbd4;
+        --rule: #413c56;
+        --field: #736b89;
+        --accent: #c3adff;
+        --tint: #392f5c;
+        --peach: #503426;
+        --warm: #ffcc99;
+        --good: #8ce4c9;
+        --mint: #1a423d;
+        --error: #ffa5a5;
+        --danger: #522936;
+      }
+      [hidden] { display: none !important; }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: var(--page);
+        font: 15px/1.48 "Segoe UI", system-ui, sans-serif;
+        font-variant-numeric: tabular-nums;
+        overflow-wrap: anywhere;
+      }
+      :where(h1, h2, p) { margin: 0; }
+      h1, h2, b, strong { font-weight: 700; }
+      h1 { font-size: clamp(26px, 3.1vw, 39px); line-height: 1.16; letter-spacing: -.045em; }
+      h2 { font-size: 21px; line-height: 1.28; letter-spacing: -.025em; }
+      p, small, .muted { color: var(--muted); }
+      small { font-size: 13px; }
+      svg { display: block; flex: none; width: 19px; height: 19px; }
+      a { color: var(--accent); text-decoration: none; }
+      button, input, select, .button {
+        background: var(--surface);
+        color: var(--ink);
+        border: 1px solid var(--field);
+        max-width: 100%;
+        min-width: 0;
+        min-height: 42px;
+        border-radius: 10px;
+        font: inherit;
+        padding: 8px 13px;
+      }
+      input::placeholder { color: var(--muted); opacity: 1; }
+      input[type=checkbox] {
+        accent-color: #6237df;
+        width: 20px;
+        height: 20px;
+        min-height: 0;
+        margin: 0;
+      }
+      button, .button {
+        display: inline-flex;
+        justify-content: center;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 14px;
+        line-height: 1.32;
+      }
+      nav a:hover { color: var(--accent); background: var(--tint); }
+      button:not(:disabled):hover, .button:hover { color: var(--accent); border-color: var(--accent); background: var(--tint); }
+      .primary { background: #6237df; border-color: #6237df; color: white; }
+      .primary:not(:disabled):hover { background: #4722b3; border-color: #4722b3; color: white; }
+      button:disabled { cursor: default; background: var(--page); color: var(--muted); border-color: var(--rule); }
+      :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+      .wrap { max-width: 1376px; padding-inline: clamp(16px, 4vw, 56px); margin-inline: auto; }
+      header { background: var(--surface); border-bottom: 1px solid var(--rule); }
+      .row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+      header .row { min-height: 72px; gap: 12px; }
+      .brand {
+        display: flex;
+        gap: 7px;
+        align-items: center;
+        font-weight: 800;
+        font-size: 24px;
+        letter-spacing: -.055em;
+      }
+      .brand b { color: var(--accent); font-weight: inherit; }
+      .brand svg { width: 32px; height: 32px; }
+      .context {
+        padding-left: 15px;
+        border-left: 1px solid var(--rule);
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .push { margin-left: auto; }
+      header :is(button, select) { padding: 7px 10px; border-color: var(--rule); }
+      #theme { width: 42px; }
+      #theme svg:last-child, [data-theme="dark"] #theme svg:first-child { display: none; }
+      [data-theme="dark"] #theme svg:last-child { display: block; }
+      .flag { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+      .flag::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+      @media (max-width: 760px) {
+        .context { display: none; }
+        .wrap { padding-inline: 16px; }
+        header .row { min-height: 64px; gap: 7px; }
+        .brand { font-size: 20px; gap: 4px; }
+        .brand svg { width: 27px; height: 27px; }
+        header :is(button, select) { padding-inline: 8px; }
+        input, select { font-size: 16px; }
+        button, .button, input, select { min-height: 44px; }
+      }
+      .jump { position: fixed; left: 8px; top: -100px; z-index: 4; }
+      .jump:focus { top: 8px; }
+      .desk {
+        display: grid;
+        grid-template-columns: 204px minmax(0,1fr);
+        gap: clamp(28px,4vw,68px);
+        padding-block: 32px 80px;
+      }
+      nav { align-self: start; position: sticky; top: 16px; display: grid; gap: 4px; }
+      nav a {
+        display: flex; align-items: center; gap: 12px; color: var(--muted);
+        font-size: 15px; font-weight: 600; line-height: 1.25; padding: 13px;
+        border-radius: 9px; min-height: 46px;
+      }
+      nav a[aria-current] { background: var(--tint); color: var(--accent); }
+      nav .memo { font-size: 13px; padding: 19px 10px 6px; margin-top: 16px; border-top: 1px solid var(--rule); }
+      .memo strong { color: var(--ink); font-weight: 600; display: block; margin-bottom: 7px; }
+      .lab {
+        color: var(--warm); background: var(--peach); padding: 5px 10px;
+        border-radius: 7px; line-height: 1.25;
+      }
+      main { min-width: 0; }
+      #overview, section { scroll-margin-top: 24px; }
+      .heading, .split, .actions, .line { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+      .heading, .split { justify-content: space-between; }
+      .heading { margin-bottom: 20px; }
+      #stamp { display: block; margin-top: 5px; }
+      #reload { flex: none; }
       section {
-        padding: 13px;
+        padding: 22px 24px;
+        background: var(--surface); margin-top: 20px;
+        border: 1px solid var(--rule); border-radius: 16px;
       }
-      .metrics div {
-        padding: 12px;
-        flex-basis: 120px;
+      .metrics { display: grid; grid-template-columns: 1fr 1fr 1.65fr; gap: 14px; }
+      .metrics > div { min-width: 0; }
+      .finance {
+        display: flex; flex-direction: column; gap: 12px;
+        padding: 20px; border-radius: 15px; background: var(--surface);
+        border: 1px solid var(--rule); font-weight: 600;
       }
-      h1 {
-        font-size: 21px;
+      .finance svg { width: 25px; height: 25px; color: var(--accent); }
+      .finance b { font-size: clamp(19px, 2vw, 28px); line-height: 1.1; letter-spacing: -.04em; }
+      .finance:first-child {
+        position: relative; isolation: isolate; overflow: hidden;
+        background: #4420ac; color: white; border-color: #4420ac;
       }
-      .line button {
-        font-size: 13px;
+      .finance:first-child svg { color: #ffcf99; }
+      .finance:first-child:before {
+        content: ""; position: absolute; z-index: -1; top: -60px; right: -40px;
+        border-radius: 50%; width: 120px; height: 120px; border: 1px solid #9874ff;
+        box-shadow: 0 0 0 12px #4420ac, 0 0 0 13px #8660e4, 0 0 0 25px #4420ac, 0 0 0 26px #734ddd;
       }
-    }
-  </style>
-  <main>
+      .totals { padding: 9px 20px; border: 1px solid var(--rule); background: var(--surface); border-radius: 15px; }
+      .totals div { padding-block: 8px; min-height: 34px; gap: 8px; display: flex; justify-content: space-between; align-items: center; }
+      .totals div + div { border-top: 1px solid var(--rule); }
+      .totals span { color: var(--muted); font-size: 14px; }
+      .totals b { font-size: 17px; }
+      .line { padding-block: 14px; border-top: 1px solid var(--rule); justify-content: space-between; }
+      .line:last-child { padding-bottom: 3px; }
+      .line small, .line .description { display: block; font-size: 13px; line-height: 1.55; }
+      .line span { min-width: 0; }
+      .line time { color: var(--muted); font-size: 13px; }
+      .line code { font-size: 13px; }
+      .line .identity { flex: 1 1 245px; }
+      .actions { gap: 8px; }
+      [data-op=cancel] { color: var(--error); border-color: transparent; }
+      [data-op=cancel]:hover { background: var(--danger) !important; color: var(--error) !important; border-color: transparent !important; }
+      .paid { color: var(--accent); }
+      .cancelled { color: var(--error); }
+      .delivered, .ready { color: var(--good); }
+      .reserved, .paused { color: var(--warm); }
+      .order { margin-top: 3px; }
+      .order b { margin-right: 14px; }
+      .empty {
+        display: flex; align-items: center; gap: 16px; padding: 22px 0 6px;
+        color: var(--muted); font-size: 14px;
+      }
+      .empty svg { width: 44px; height: 44px; padding: 10px; border-radius: 12px; background: var(--tint); color: var(--accent); }
+      form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+      #search, #promo { margin-top: 16px; }
+      #search input { flex: 1 0 200px; }
+      #visibility { margin-top: 18px; }
+      label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+      #visibility label { flex: 1 1 220px; }
+      #promo label { flex: 1 1 116px; }
+      #promo label:first-child { flex-grow: 2; }
+      #promo input { width: 100%; text-transform: uppercase; }
+      #hits { display: block; padding-block: 12px; }
+      #products {
+        max-height: 330px; overflow: auto;
+        border-bottom: 1px solid var(--rule); scrollbar-gutter: stable;
+      }
+      #products label {
+        display: grid; grid-template-columns: auto minmax(0,1fr) minmax(120px,20%) minmax(130px,22%);
+        align-items: center; padding: 11px 8px; cursor: pointer; gap: 11px;
+      }
+      #products label:hover, #products label:has(:checked) { background: var(--tint); }
+      #products small { font-weight: 400; }
+      #products b { justify-self: end; }
+      #products input { cursor: pointer; }
+      #products .empty { padding-block: 18px; }
+      #inventory p, #codes p { font-size: 13px; margin-top: 12px; }
+      #orderList, #log, #buyers { max-height: 460px; overflow: auto; }
+      #orderList:not(:has(.empty)), #log:not(:has(.empty)), #buyers:not(:has(.empty)) { margin-top: 14px; }
+      #message:not(:empty) {
+        padding: 12px 16px; background: var(--mint); color: var(--good);
+        margin-bottom: 16px; border-radius: 9px;
+      }
+      #message.issue:not(:empty) { color: var(--error); background: var(--danger); }
+      #message.working:not(:empty) { color: var(--accent); background: var(--tint); }
+      .busy #reload svg { animation: rotate 1.4s linear infinite; }
+      @keyframes rotate { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .busy #reload svg { animation: none; } }
+      @media (max-width: 1120px) {
+        .desk { grid-template-columns: 170px minmax(0,1fr); gap: 20px; }
+        .metrics { grid-template-columns: 1fr 1fr 1.4fr; }
+        .finance, .totals { padding-inline: 14px; }
+      }
+      @media (max-width: 970px) {
+        .desk { display: block; padding-top: 0; }
+        nav {
+          display: flex; flex-wrap: wrap; margin: 0 0 22px; padding: 12px 0;
+          border-bottom: 1px solid var(--rule); position: static;
+        }
+        nav a { padding: 8px; gap: 6px; }
+        .memo { display: none; }
+      }
+      @media (max-width: 760px) {
+        section { padding: 17px; border-radius: 14px; margin-top: 15px; }
+        h2 { font-size: 19px; }
+        .heading { margin-bottom: 15px; }
+        .heading .row { gap: 9px; }
+        .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+        .totals { grid-column: 1 / -1; display: flex; align-items: stretch; justify-content: space-between; padding: 14px 0; }
+        .totals div { flex: 1 1 0; flex-direction: column-reverse; text-align: center; justify-content: flex-end; gap: 2px; padding: 0 5px; }
+        .totals div + div { border-top: none; border-left: 1px solid var(--rule); }
+        .totals span { font-size: 12px; line-height: 1.25; }
+        .finance { padding: 14px; gap: 8px; font-size: 14px; }
+        .finance svg { width: 21px; height: 21px; }
+        .finance:first-child:before { top: -96px; right: -80px; }
+        nav { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 3px; margin-bottom: 18px; }
+        nav a { font-size: 13px; min-height: 48px; padding: 6px; gap: 4px; justify-content: center; }
+        nav a svg { width: 17px; height: 17px; }
+        .split { gap: 10px 6px; }
+        .line { gap: 8px; }
+        .line .identity { flex-basis: 100%; }
+        .actions button { flex: 1; padding: 7px 10px; }
+        .actions { width: 100%; }
+        #visibility label, #visibility button { width: 100%; }
+        #products label { grid-template-columns: auto 1fr; gap: 3px 10px; }
+        #products input { grid-row: span 3; }
+        #products b { justify-self: start; }
+        #search { gap: 7px; }
+        #search input { flex: 1 1 58%; }
+        #search select, #promo button { width: 100%; }
+        #promo label:first-child { flex-basis: 100%; }
+        #orderState, #actor { font-size: 16px; padding-inline: 7px; }
+        #reload, header a.button { width: 44px; padding: 0; }
+        #reload span, header a.button span { display: none; }
+        #inventory .split button { padding-inline: 8px; }
+      }
+      @media (max-width: 460px) {
+        nav a { flex-direction: column; text-align: center; padding: 5px 2px; }
+        nav { margin-bottom: 14px; padding-block: 7px; }
+        .heading { gap: 8px; }
+        .heading .row { gap: 6px; }
+        .lab { font-size: 12px; padding-inline: 7px; }
+        .heading > div { flex: 1; }
+        .empty { gap: 12px; }
+      }
+      /* Lucian #434 input feedback. Focus stays visible without animation. */
+      :is(input:not([type=checkbox]), select):focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+      }
+      :is(input:user-invalid, input[aria-invalid=true], input.reverted) {
+        border-color: var(--error);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--error) 16%, transparent);
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        button, .button, input, select, nav a {
+          transition: color .16s, border-color .16s, background-color .16s,
+            box-shadow .18s, transform .2s cubic-bezier(.32,1.3,.5,1);
+        }
+        button:enabled:active { transform: scale(.975); }
+        input:user-invalid, input[aria-invalid=true], input.reverted {
+          animation: fieldNudge .24s ease-out;
+        }
+        @keyframes fieldNudge {
+          25%, 75% { transform: translateX(-1.5px); }
+          50% { transform: translateX(2px); }
+        }
+      }
+      /* Lucian #227 real incoming orders, #435 status feedback, #438 async action. */
+      #products label:has(:checked) { box-shadow: inset 3px 0 var(--accent); }
+      .line:not(label):hover, #products label:focus-within { background: var(--tint); }
+      #message.floating {
+        position: fixed; z-index: 3; right: 16px;
+        bottom: calc(10px + env(safe-area-inset-bottom)); max-width: calc(100vw - 32px);
+        pointer-events: none; box-shadow: 0 6px 25px #1714291c;
+      }
+      button[aria-busy=true] { position: relative; cursor: progress; }
+      button[aria-busy=true]::after {
+        content: ""; position: absolute; height: 3px; border-radius: 3px;
+        bottom: 3px; left: 22%; width: 56%; background: currentColor;
+      }
+      button.confirmed:not(:disabled) { color: var(--good); background: var(--mint); border-color: var(--good); }
+      @media (prefers-reduced-motion: no-preference) {
+        .line { transition: background-color .16s, box-shadow .16s; }
+        .order.incoming { animation: receivedRow .85s ease-out; }
+        @keyframes receivedRow {
+          from { transform: translateY(-5px); background: var(--tint); }
+          32% { transform: translateY(0); background: var(--tint); }
+          to { background: transparent; }
+        }
+        #message:not(:empty):not(.working) { animation: statusArrival .26s cubic-bezier(.24,1.3,.5,1); }
+        @keyframes statusArrival { from { transform: translateY(8px); opacity: .4; } }
+        button[aria-busy=true]::after { animation: requestBar .8s ease-in-out infinite alternate; }
+        @keyframes requestBar {
+          from { transform: translateX(-35%) scaleX(.55); }
+          to { transform: translateX(35%) scaleX(.85); }
+        }
+        button.confirmed { animation: confirmedAction .28s ease-out; }
+        @keyframes confirmedAction { 40% { transform: scale(1.025); } }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="button jump" href="#overview" data-i="Đến nội dung|Skip to content|К содержимому"></a>
     <header>
-      <div>
-        <h1>Puni Store · Quản trị</h1>
-        API nhà cung cấp mô phỏng · Dữ liệu mất khi tắt
+      <div class="row wrap">
+        <div class="brand" aria-label="Puni Store"><svg class="catMark" viewBox="0 0 40 40" aria-hidden="true"><path fill="#7041f6" d="M3.8 20C1.6 11 2.5 3 4.7 3c2.3 0 8.3 4 10 5.7a19 19 0 0 1 10.6 0C27 7 33 3 35.3 3c2.2 0 3.1 8 1 17C41 31 32 37 20 37S-1 31 3.8 20Z"/><path stroke="white" stroke-linecap="round" stroke-width="3.3" d="M12 21v3m16-3v3"/><path stroke="white" stroke-linecap="round" stroke-width="2.3" d="M17 25q3 4 6 0" fill="none"/><path fill="#ffca65" d="m31 0 1.8 5.1L38 7l-5.2 1.9L31 14l-1.8-5.1L24 7l5.2-1.9Z"/></svg><span>puni<b>store</b></span></div>
+        <span class="context" data-i="Quản trị|Administration|Управление"></span>
+        <select id="locale" class="push" aria-label="Ngôn ngữ / Language / Язык">
+          <option value="vi">VI</option><option value="en">EN</option><option value="ru">RU</option>
+        </select>
+        <button id="theme" type="button">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z"/></svg>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0Z"/></svg>
+        </button>
+        <a class="button" href="/" target="_blank" rel="noopener" data-title="Mở cửa hàng|Open store|В магазин">
+          <span data-i="Mở cửa hàng|Open store|В магазин"></span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M7 5h12v12"/></svg>
+        </a>
       </div>
-      <a href="/" target="_blank" rel="noopener">Mở cửa hàng ↗</a>
     </header>
-    <nav>
-      <a href="#orders">Đơn hàng</a><a href="#inventory">Dịch vụ API</a
-      ><a href="#codes">Giảm giá</a><a href="#customers">Khách hàng</a
-      ><a href="#audit">Nhật ký</a><button id="reload">Cập nhật</button>
-    </nav>
-    <p id="message" role="status"></p>
-    <div class="metrics" id="stats"></div>
-    <section id="orders">
-      <h2>Đơn hàng thử</h2>
-      <div id="orderList"></div>
-    </section>
-    <section id="inventory">
-      <h2>Sản phẩm & biến thể</h2>
-      <form id="search">
-        <input
-          type="search"
-          id="query"
-          placeholder="Tìm tên hoặc mã"
-          aria-label="Tên hoặc mã"
-        /><button>Tìm</button><small>Tối đa 100 kết quả</small>
-      </form>
-      <div id="products"></div>
-      <form id="visibility">
-        <label
-          >Hiển thị tại cửa hàng thử<select id="active">
-            <option value="1">Cho phép đặt nếu API còn hàng</option>
-            <option value="0">Tạm dừng đặt</option>
-          </select></label
-        ><button>Áp dụng cho mục đã chọn</button
-        ><button type="button" id="sync">Đồng bộ API thử</button>
-      </form>
-      <small
-        >Giá, khả dụng và trạng thái giao do API cung cấp. Một gói Server Boost
-        gồm 2 Boost.</small
-      >
-    </section>
-    <section id="codes">
-      <h2>Mã giảm giá</h2>
-      <form id="promo">
-        <label
-          >Mã<input
-            id="code"
-            pattern="[a-zA-Z0-9_\-]{3,20}"
-            maxlength="20"
-            required /></label
-        ><label
-          >Giảm (%)<input
-            id="pct"
-            type="number"
-            min="1"
-            max="90"
-            required /></label
-        ><label
-          >Số ngày<input
-            id="days"
-            type="number"
-            min="1"
-            max="365"
-            value="1"
-            required /></label
-        ><button>Lưu mã thử</button>
-      </form>
-    </section>
-    <section id="customers">
-      <h2>Khách hàng · mã ẩn danh</h2>
-      <div id="buyers"></div>
-    </section>
-    <section id="audit">
-      <h2>Đối soát & nhật ký</h2>
-      <div id="log"></div>
-    </section>
-  </main>
-  <script>
-    const $ = (id) => document.getElementById(id),
-      token = document.documentElement.dataset.shopLab;
-    delete document.documentElement.dataset.shopLab;
-    const esc = (s) =>
-      String(s)
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;")
-        .replaceAll("'", "&#39;");
-    const usd = (n) =>
-      n === null ? "Chưa đủ giá vốn" : (n / 100).toFixed(2) + " USD";
-    async function api(action, data = {}) {
-      const res = await fetch("/manage", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Puni-Lab": token },
-        body: JSON.stringify({ action, ...data }),
-      });
-      if (!res.ok) throw Error("rejected");
-      return res.json();
-    }
-    async function catalog() {
-      const rows = await api("catalog", { query: $("query").value });
-      $("products").innerHTML =
-        rows
-          .map(
-            (p) =>
-              `<label class="line"><input type="checkbox" value="${esc(p.sku)}"><span>${esc(p.name)}<small>${esc(p.sku)} · ${p.active ? "Đang mở" : "Đã dừng"}</small></span><b>${p.price === null ? "Liên hệ" : usd(p.price)}</b> · API thử · ${p.stock ? "Sẵn sàng" : "Chưa khả dụng"}</label>`,
-          )
-          .join("") || "Không có kết quả.";
-    }
-    const selected = () =>
-      Array.from(
-        document.querySelectorAll("#products input:checked"),
-        (x) => x.value,
-      );
-    const labels = {
-      reserved: "Đang giữ",
-      paid: "Đã thanh toán thử",
-      delivered: "Đã giao thử",
-      cancelled: "Đã hủy",
-      syncProvider: "Đồng bộ API",
-      visibility: "Điều chỉnh mở bán",
-      deliver: "Giao hàng",
-      reserve: "Giữ hàng",
-      discount: "Giảm giá",
-      cancel: "Hủy",
-      link: "Liên kết",
-      expired: "Hết hạn",
-    };
-    async function dashboard() {
-      const d = await api("dashboard");
-      $("stats").innerHTML = [
-        ["Doanh thu thử", usd(d.stats.revenue)],
-        ["Lãi gộp", usd(d.stats.profit)],
-        ["Gói API sẵn sàng", d.available],
-        ["Lệch giao hàng", d.anomalies],
-        ["Thông báo nội bộ", d.notices],
-      ]
-        .map(([k, v]) => `<div>${k}<b>${v}</b></div>`)
-        .join("");
-      $("orderList").innerHTML =
-        d.orders
-          .map(
-            (o) =>
-              `<article class="line"><span><b>${labels[o.status]} · ${usd(o.total)}</b><small>${esc(o.id)} · ${esc(o.keys.join(", "))}${o.boosts.map((x) => `<br>${esc(x.sku)} · ${x.qty} Boost · ${esc(x.label)} (${esc(x.guild)})`).join("")}</small></span>${(o.status ===
-              "reserved"
-                ? [
-                    ["simulate", "Thanh toán thử"],
-                    ["auto", "Tự giao thử"],
-                    ["cancel", "Hủy"],
-                  ]
-                : o.status === "paid"
-                  ? [["deliver", "Giao thử"]]
-                  : []
-              )
-                .map(
-                  ([key, title]) =>
-                    `<button data-op="${key}" data-id="${esc(o.id)}">${title}</button>`,
-                )
-                .join("")}</article>`,
-          )
-          .join("") || "Chưa có đơn thử.";
-      $("buyers").innerHTML =
-        d.customers
-          .map(
-            (c) =>
-              `<div class="line"><span>${esc(c.owner)}</span>${c.orders} đơn · ${usd(c.spent)}</div>`,
-          )
-          .join("") || "Chưa có khách thử.";
-      $("log").innerHTML =
-        d.auditLog
-          .map(
-            (a) =>
-              `<div class="line"><span>${esc(labels[a.operation] || a.operation)} · ${a.n}</span>${esc(a.role)} · ${esc(a.actor)} · ${new Date(a.at).toLocaleString("vi")}</div>`,
-          )
-          .join("") || "Chưa có thao tác.";
-    }
-    let busy = false;
-    async function perform(task) {
-      if (busy) return;
-      busy = true;
-      $("message").textContent = "Đang cập nhật…";
-      try {
-        if (task) await task();
-        await Promise.all([dashboard(), catalog()]);
-        $("message").textContent = task ? "Đã cập nhật dữ liệu thử." : "";
-      } catch {
-        $("message").textContent =
-          "Chưa cập nhật. Kiểm tra lựa chọn, dữ liệu hoặc tải lại trang.";
-      } finally {
-        busy = false;
+    <div class="desk wrap">
+      <nav data-title="Quản trị|Operations|Управление">
+        <a href="#overview"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span data-i="Tổng quan|Overview|Обзор"></span></a>
+        <a href="#orders"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v14H4zM8 10V7a4 4 0 0 1 8 0v3"/></svg><span data-i="Đơn hàng|Orders|Заказы"></span></a>
+        <a href="#inventory"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></svg><span data-i="Sản phẩm|Products|Товары"></span></a>
+        <a href="#codes"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 3 10 0 9 9-10 10-9-9ZM8 8h.1"/></svg><span data-i="Giảm giá|Discounts|Скидки"></span></a>
+        <a href="#customers"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21v-3a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v3M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM18 4a4 4 0 0 1 0 7m1 3q3 1 3 6"/></svg><span data-i="Khách hàng|Customers|Клиенты"></span></a>
+        <a href="#audit"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6l-3 3M3 4v5h5m4-2v6l4 2"/></svg><span data-i="Nhật ký|Activity|Журнал"></span></a>
+        <p class="memo"><strong data-i="Phiên thử trên máy|Local test session|Локальный тест"></strong>
+          <span data-i="API mô phỏng. Dữ liệu bị xóa khi tắt máy chủ thử.|Simulated API. All data clears when the test server stops.|Тестовый API. При остановке сервера данные удаляются."></span>
+        </p>
+      </nav>
+      <main id="overview" tabindex="-1">
+        <div class="heading">
+          <div>
+            <div class="row">
+              <h1 data-i="Tổng quan|Overview|Обзор"></h1>
+              <span class="lab flag" data-i="Bản thử|Test mode|Тест"></span>
+            </div>
+            <small id="stamp"></small>
+          </div>
+          <button id="reload" class="primary" data-title="Cập nhật|Refresh|Обновить">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></svg><span data-i="Cập nhật|Refresh|Обновить"></span>
+          </button>
+        </div>
+        <p id="message" role="status"></p>
+        <div id="stats" class="metrics"></div>
+        <section id="orders">
+          <div class="split">
+            <h2 data-i="Đơn hàng|Orders|Заказы"></h2>
+            <select id="orderState" data-title="Trạng thái đơn|Order status|Статус заказа">
+              <option value="" data-i="Tất cả|All|Все"></option>
+              <option value="reserved" data-i="Đang giữ|Reserved|Резерв"></option>
+              <option value="paid" data-i="Chờ giao|Awaiting delivery|К доставке"></option>
+              <option value="delivered" data-i="Đã giao|Delivered|Доставлены"></option>
+              <option value="cancelled" data-i="Đã hủy|Cancelled|Отменены"></option>
+            </select>
+          </div>
+          <div id="orderList"></div>
+        </section>
+        <section id="inventory">
+          <div class="split">
+            <h2 data-i="Sản phẩm &amp; biến thể|Products &amp; variants|Товары и варианты"></h2>
+            <button id="sync" data-i="Đồng bộ API thử|Sync test API|Сверить с API"></button>
+          </div>
+          <form id="search" role="search">
+            <input type="search" id="query" maxlength="80" data-title="Tên hoặc mã sản phẩm|Product name or ID|Название или код товара" />
+            <button class="primary" data-i="Tìm|Search|Поиск"></button>
+            <select id="stockView" data-title="Lọc kết quả theo kho|Filter results by stock|Фильтр остатков">
+              <option value="" data-i="Mọi trạng thái|All states|Все статусы"></option>
+              <option value="ready" data-i="Sẵn sàng|Available|Доступно"></option>
+              <option value="paused" data-i="Đã dừng|Paused|Приостановлено"></option>
+              <option value="waiting" data-i="Chưa khả dụng|Unavailable|Нет в наличии"></option>
+            </select>
+          </form>
+          <small role="status" id="hits"></small>
+          <div id="products" tabindex="0" role="region" data-title="Kết quả|Results|Результаты"></div>
+          <form id="visibility">
+            <label>
+              <span data-i="Trạng thái mở bán|Sales status|Статус продаж"></span>
+              <select id="active">
+                <option value="1" data-i="Mở bán khi có hàng|Enable when in stock|Продавать при наличии"></option>
+                <option value="0" data-i="Tạm dừng đặt|Pause orders|Приостановить заказы"></option>
+              </select>
+            </label>
+            <button id="apply" class="primary" disabled></button>
+          </form>
+          <p data-i="Giá và tồn kho theo API thử. Một gói Server Boost gồm 2 Boost.|Prices and stock from the test API. Each Server Boost pack contains 2 Boosts.|Цены и наличие из тестового API. В наборе 2 буста."></p>
+        </section>
+        <section id="codes">
+          <h2 data-i="Mã giảm giá|Discount codes|Промокоды"></h2>
+          <form id="promo">
+            <label><span data-i="Mã|Code|Код"></span><input id="code" pattern="[a-zA-Z0-9_\-]{3,20}" maxlength="20" autocomplete="off" required /></label>
+            <label><span data-i="Giảm (%)|Discount (%)|Скидка (%)"></span><input id="pct" type="number" min="1" max="90" required /></label>
+            <label><span data-i="Số ngày|Days|Дни"></span><input id="days" type="number" min="1" max="365" value="1" required /></label>
+            <button class="primary" data-i="Lưu mã thử|Save test code|Сохранить код"></button>
+          </form>
+          <p data-i="Dùng 3–20 chữ cái Latin, số, dấu - hoặc _. Lưu lại cùng mã sẽ thay thế mức giảm và thời hạn.|Use 3–20 Latin letters, numbers, - or _. Saving an existing code replaces its discount and expiry.|3–20 латинских букв, цифр, - или _. Повторное сохранение меняет скидку и срок."></p>
+        </section>
+        <section id="customers">
+          <h2 data-i="Khách hàng ẩn danh|Anonymous customers|Клиенты без личных данных"></h2>
+          <div id="buyers"></div>
+        </section>
+        <section id="audit">
+          <div class="split">
+            <h2 data-i="Nhật ký thao tác|Activity log|Журнал действий"></h2>
+            <select id="actor" data-title="Lọc theo vai trò|Filter by role|По роли">
+              <option value="" data-i="Mọi vai trò|All roles|Все роли"></option>
+              <option value="admin" data-i="Quản trị|Admin|Админ"></option>
+              <option value="staff" data-i="Nhân viên|Staff|Персонал"></option>
+              <option value="customer" data-i="Khách hàng|Customer|Клиент"></option>
+              <option value="system" data-i="Hệ thống|System|Система"></option>
+            </select>
+          </div>
+          <div id="log"></div>
+        </section>
+      </main>
+    </div>
+    <script>
+      const $ = (id) => document.getElementById(id),
+        token = document.documentElement.dataset.shopLab;
+      delete document.documentElement.dataset.shopLab;
+      const esc = (s) =>
+        String(s)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#39;");
+      const usd = (n) =>
+        n === null ? tr("Chưa đủ giá vốn|Cost unavailable|Себестоимость неизвестна") : (n / 100).toFixed(2) + " USD";
+      async function api(action, data = {}) {
+        const res = await fetch("/manage", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Puni-Lab": token },
+          body: JSON.stringify({ action, ...data }),
+        });
+        if (!res.ok) throw Error("rejected");
+        return res.json();
       }
-    }
-    $("reload").onclick = () => perform();
-    $("orderList").onclick = (e) => {
-      const b = e.target.closest("button");
-      if (!b) return;
-      const { op, id } = b.dataset;
-      perform(() =>
-        api(op === "auto" ? "simulate" : op, { id, auto: op === "auto" }),
-      );
-    };
-    $("search").onsubmit = (e) => {
-      e.preventDefault();
+
+      const languages = ["vi", "en", "ru"];
+      let lang = "vi";
+      try {
+        const saved = localStorage.getItem("puni-ops-lang");
+        if (languages.includes(saved)) lang = saved;
+        if (localStorage.getItem("puni-ops-theme") === "dark")
+          document.documentElement.dataset.theme = "dark";
+      } catch {}
+      const tr = (s) => s.split("|")[languages.indexOf(lang)] || s.split("|")[0];
+      function describeTheme() {
+        const dark = document.documentElement.dataset.theme === "dark";
+        $("theme").title = tr(dark ? "Chế độ sáng|Light mode|Светлая тема" : "Chế độ tối|Dark mode|Тёмная тема");
+        $("theme").setAttribute("aria-label", $("theme").title);
+      }
+      function translate() {
+        document.documentElement.lang = lang;
+        $("locale").value = lang;
+        for (const el of document.querySelectorAll("[data-i]"))
+          el.textContent = tr(el.dataset.i);
+        for (const el of document.querySelectorAll("[data-title]")) {
+          el.setAttribute("aria-label", tr(el.dataset.title));
+          if (el.tagName === "INPUT") el.placeholder = tr(el.dataset.title);
+        }
+        describeTheme();
+      }
+      $("theme").onclick = () => {
+        const root = document.documentElement;
+        root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+        describeTheme();
+        try { localStorage.setItem("puni-ops-theme", root.dataset.theme); } catch {}
+      };
+      $("locale").onchange = () => {
+        lang = $("locale").value;
+        try { localStorage.setItem("puni-ops-lang", lang); } catch {}
+        translate();
+        relabel();
+      };
+      translate();
+
+      const terms = {
+        reserved:"Đang giữ|Reserved|Резерв", paid:"Đã thanh toán thử|Test payment received|Тестовая оплата",
+        delivered:"Đã giao thử|Test delivery complete|Тестовая доставка выполнена", cancelled:"Đã hủy|Cancelled|Отменено",
+        syncProvider:"Đồng bộ API|API sync|Обновление API", visibility:"Điều chỉnh mở bán|Sales status|Статус продаж",
+        deliver:"Giao hàng|Delivery|Доставка", reserve:"Giữ hàng|Reservation|Резерв",
+        discount:"Giảm giá|Discount|Скидка", cancel:"Hủy|Cancel|Отмена",
+        link:"Liên kết|Link|Привязка", unlink:"Ngắt liên kết|Unlink|Отвязка", expired:"Hết hạn|Expired|Истекло",
+        "allow-gift-dm":"Bật nhận quà|Gifts enabled|Подарки разрешены",
+        "disable-gift-dm":"Tắt nhận quà|Gifts disabled|Подарки отключены",
+        "gift-sent":"Đã gửi quà|Gift sent|Подарок отправлен",
+        "gift-blocked":"DM bị chặn|DM blocked|ЛС заблокировано",
+        "gift-review":"Cần kiểm tra quà|Check gift|Проверить подарок",
+        "gift-unknown":"Chưa rõ kết quả gửi|Delivery unconfirmed|Отправка не подтверждена",
+        "retry-gift-dm":"Gửi lại quà|Retry gift DM|Повторить отправку",
+        ready:"Sẵn sàng|Available|Доступно", waiting:"Chưa khả dụng|Unavailable|Нет в наличии",
+        paused:"Đã dừng|Paused|Приостановлено"
+      };
+      const label = (s) => esc(Object.hasOwn(terms,s) ? tr(terms[s]) : s);
+      const empty = (key) => `<div class="empty"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18v14H3zM7 11h10M2 3h20v4H2z"/></svg><span>${tr(key)}</span></div>`;
+      let busy = false, current = null, products = [], stamp;
+      function orders(previous) {
+        const filter = $("orderState").value;
+        const list = current.orders.filter((o)=>!filter || o.status===filter);
+        $("orderList").innerHTML = list.map((o) => {
+          const ops = o.status === "reserved" ? [
+            ["simulate","Thanh toán thử|Test payment|Тест оплаты"],
+            ["auto","Tự giao thử|Auto deliver|Автодоставка"],
+            ["cancel",terms.cancel]
+          ] : o.status === "paid" ? [["deliver","Giao thử|Deliver|Доставить"]] : [];
+          const actions = ops.map(([op,title])=>`<button class="${op==="auto" || op==="deliver"?"primary":""}" data-op="${op}" data-id="${esc(o.id)}">${tr(title)}</button>`).join("");
+          return `<article class="line order${previous && previous.get(o.id) !== o.status ? " incoming" : ""}"><span class="identity"><b>${usd(o.total)}</b><span class="flag ${esc(o.status)}">${label(o.status)}</span>
+            <small>${esc(o.id)}<br>${esc(o.keys.join(", "))}${o.boosts.map((x) => `<br>${esc(x.sku)} · ${x.qty} Boost · ${esc(x.label)} (${esc(x.guild)})`).join("")}</small>
+            </span>${actions?`<div class="actions">${actions}</div>`:""}</article>`;
+        }).join("") || empty(filter
+          ? "Không có đơn phù hợp trong 100 đơn mới nhất.|No matching orders among the latest 100.|Нет совпадений среди последних 100 заказов."
+          : "Chưa có đơn. Đơn giữ hàng thử sẽ xuất hiện ở đây.|No orders yet. Test reservations will appear here.|Заказов пока нет. Здесь появятся тестовые резервы.");
+      }
+      function audit() {
+        const filter = $("actor").value;
+        const roles = Object.fromEntries(Array.from($("actor").options, o=>[o.value,o.text]));
+        $("log").innerHTML = current.auditLog.filter(a=>!filter || a.role===filter).map((a) =>
+          `<div class="line"><span class="identity"><strong>${label(a.operation)} · ${a.n}</strong><small>${esc(roles[a.role] || a.role)} · ${esc(a.actor)}</small></span><time>${new Date(a.at).toLocaleString(lang)}</time></div>`
+        ).join("") || empty("Không có thao tác phù hợp trong 20 mục gần nhất.|No matches in the latest 20 actions.|Нет совпадений среди последних 20 действий.");
+      }
+      function dashboard(previous) {
+        const d=current;
+        $("stamp").textContent = tr("Cập nhật|Updated|Обновлено") + " · " + stamp.toLocaleTimeString(lang);
+        $("stats").innerHTML = `
+          <div class="finance"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6v13h18M5 14l5-5 4 4 7-8M15 5h5v5"/></svg><span>${tr("Doanh thu thử|Test revenue|Тестовая выручка")}</span><b>${usd(d.stats.revenue)}</b></div>
+          <div class="finance"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v14H3zM3 6l14-4v4M21 11h-6v5h6"/></svg><span>${tr("Lãi gộp|Gross profit|Валовая прибыль")}</span><b>${usd(d.stats.profit)}</b></div>
+          <div class="totals">
+            <div><span>${tr("Gói sẵn sàng|Active offers|Доступные пакеты")}</span><b>${d.available}</b></div>
+            <div><span>${tr("Lệch giao hàng|Discrepancies|Расхождения")}</span><b class="${d.anomalies ? "cancelled":"ready"}">${d.anomalies}</b></div>
+            <div><span>${tr("Tin nội bộ|Staff notices|Уведомления")}</span><b>${d.notices}</b></div>
+          </div>`;
+        orders(previous);
+        audit();
+        $("buyers").innerHTML = d.customers.map((c)=>
+          `<div class="line"><code>${esc(c.owner)}</code><span>${tr("Đơn hàng|Orders|Заказы")} · ${c.orders}</span><b>${usd(c.spent)}</b></div>`
+        ).join("") || empty("Chưa có khách thử.|No test customers yet.|Пока нет тестовых клиентов.");
+      }
+      const selected = () => Array.from(document.querySelectorAll("#products input:checked"), (x)=>x.value);
+      function selection() {
+        const n=selected().length;
+        $("apply").disabled=busy||!n;
+        $("apply").textContent=tr("Áp dụng|Apply|Применить")+" ("+n+")";
+      }
+      function catalog(keep=[]) {
+        const state = (p) => !p.active ? "paused" : p.stock ? "ready" : "waiting";
+        const filter=$("stockView").value;
+        const rows = products.filter(p=>!filter || state(p)===filter);
+        $("hits").textContent=rows.length+" / "+products.length+" · "+tr("Tối đa 100 kết quả mỗi lần tìm|First 100 results per search|До 100 результатов за поиск");
+        $("products").innerHTML = rows.map((p) =>
+          `<label class="line"><input type="checkbox" value="${esc(p.sku)}" ${keep.includes(p.sku)?"checked":""}>
+            <span>${esc(p.name)}<small>${esc(p.sku)} · ${p.active ? tr("Đang mở|Enabled|Включено") : label("paused")}</small></span>
+            <b>${p.price===null ? tr("Liên hệ|Enquire|По запросу") : usd(p.price)}</b>
+            <span class="flag ${state(p)}">${label(state(p))}</span></label>`
+        ).join("") || empty("Chưa có kết quả. Kiểm tra tên, mã hoặc bộ lọc.|No results. Check the name, ID or filter.|Нет результатов. Проверьте название, код или фильтр.");
+        selection();
+      }
+      function relabel() {
+        if ($("message").dataset.status) $("message").textContent = tr($("message").dataset.status);
+        if(current) {
+          dashboard();
+          catalog(selected());
+        }
+      }
+      let finishTimer;
+      async function perform(task, trigger = $("reload")) {
+        if (busy) return;
+        busy = true;
+        clearTimeout(finishTimer);
+        document.querySelector("button.confirmed")?.classList.remove("confirmed");
+        trigger.setAttribute("aria-busy", "true");
+        const feedback=$("message");
+        function status(text) {
+          feedback.dataset.status = text;
+          feedback.textContent = tr(text);
+        }
+        feedback.className="working";
+        status("Đang cập nhật…|Refreshing…|Обновление…");
+        document.body.classList.add("busy");
+        document.querySelector("main").setAttribute("aria-busy","true");
+        let applied = false;
+        try {
+          if (task) {
+            await task();
+            applied=true;
+          }
+          const [data,rows]=await Promise.all([api("dashboard"),api("catalog",{query:$("query").value})]);
+          // Animate a genuine state transition only, never a filter or locale change.
+          const previous = current && new Map(current.orders.map(o => [o.id, o.status]));
+          current=data;
+          products=rows;
+          stamp=new Date();
+          dashboard(previous);
+          catalog();
+          feedback.className="";
+          if (previous) {
+            trigger.classList.add("confirmed");
+            if (task && feedback.getBoundingClientRect().bottom < 0)
+              feedback.classList.add("floating");
+            finishTimer = setTimeout(() => {
+              trigger.classList.remove("confirmed");
+              feedback.classList.remove("floating");
+            }, 2400);
+          }
+          status(task?"Đã cập nhật dữ liệu thử.|Test data updated.|Тестовые данные обновлены.":"");
+        } catch {
+          feedback.className="issue";
+          status(applied
+            ? "Đã ghi nhận. Hãy cập nhật để xem kết quả.|Saved. Refresh to view the result.|Сохранено. Обновите для просмотра."
+            : "Chưa xác nhận kết quả. Kiểm tra dữ liệu và cập nhật lại.|Result unconfirmed. Check the data and refresh.|Результат не подтверждён. Проверьте данные и обновите страницу.");
+          if (feedback.getBoundingClientRect().top<0) feedback.scrollIntoView({block:"center"});
+        } finally {
+          trigger.removeAttribute("aria-busy");
+          busy=false;
+          document.querySelector("main").setAttribute("aria-busy","false");
+          document.body.classList.remove("busy");
+          selection();
+        }
+      }
+      const nav = Array.from(document.querySelectorAll("nav a"));
+      function markSection(){
+        let active=nav[0];
+        for(const a of nav.slice(1))
+          if ($(a.hash.slice(1)).getBoundingClientRect().top<=70) active=a;
+        if (scrollY>0 && innerHeight+scrollY >= document.documentElement.scrollHeight-2) active=nav.at(-1);
+        for(const a of nav)
+          if (a===active) a.setAttribute("aria-current","location");
+          else a.removeAttribute("aria-current");
+      }
+      markSection();
+      window.addEventListener("scroll",markSection,{passive:true});
+      $("products").onchange=selection;
+      $("stockView").onchange=()=>catalog();
+      $("orderState").onchange=()=>current&&orders();
+      $("actor").onchange=()=>current&&audit();
+      $("reload").onclick = () => perform();
+      $("orderList").onclick = (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        const { op, id } = b.dataset;
+        perform(() =>
+          api(op === "auto" ? "simulate" : op, { id, auto: op === "auto" }), b,
+        );
+      };
+      $("search").onsubmit = (e) => {
+        e.preventDefault();
+        perform(null, e.submitter || $("search").querySelector("button"));
+      };
+      $("visibility").onsubmit = (e) => {
+        e.preventDefault();
+        perform(() =>
+          api("visibility", {
+            keys: selected(),
+            active: $("active").value === "1",
+          }), $("apply"),
+        );
+      };
+      $("sync").onclick = () => perform(() => api("syncProvider"), $("sync"));
+      $("promo").onsubmit = (e) => {
+        e.preventDefault();
+        perform(() =>
+          api("discount", {
+            code: $("code").value.toUpperCase(),
+            pct: +$("pct").value,
+            expires: Date.now() + 86400000 * +$("days").value,
+          }), e.submitter || $("promo").querySelector("button"),
+        );
+      };
       perform();
-    };
-    $("visibility").onsubmit = (e) => {
-      e.preventDefault();
-      perform(() =>
-        api("visibility", {
-          keys: selected(),
-          active: $("active").value === "1",
-        }),
-      );
-    };
-    $("sync").onclick = () => perform(() => api("syncProvider"));
-    $("promo").onsubmit = (e) => {
-      e.preventDefault();
-      perform(() =>
-        api("discount", {
-          code: $("code").value.toUpperCase(),
-          pct: +$("pct").value,
-          expires: Date.now() + 86400000 * +$("days").value,
-        }),
-      );
-    };
-    perform();
-  </script>
+    </script>
+  </body>
 </html>

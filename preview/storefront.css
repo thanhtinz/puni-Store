@@ -92,71 +92,7 @@ header .cartCount {
 .storeFront * {
   min-width: 0;
 }
-.storeHero {
-  grid-template-columns: 46% 54%;
-  background-color: #1b0954;
-  background-image: url("PUNI_SKY");
-  background-size: cover;
-  background-position: 63% 15%;
-  min-height: clamp(286px, 31vw, 397px);
-  border-radius: 26px;
-  margin: 0 0 20px;
-}
-.storeHero[hidden] {
-  display: none;
-}
-.storeHero:before {
-  background: linear-gradient(
-    90deg,
-    #14083477 0%,
-    #1408301a 40%,
-    transparent 54%
-  );
-}
-.storeHero:after {
-  content: none;
-}
-.storeHero .heroWords {
-  padding: clamp(26px, 3.3vw, 44px) 0 clamp(26px, 3.3vw, 44px)
-    clamp(29px, 4.4vw, 62px);
-}
-.storeHero h1 {
-  font-size: clamp(36px, 4.25vw, 59px);
-  font-weight: 790;
-  line-height: 1.09;
-  letter-spacing: -0.044em;
-  margin: 0 0 15px;
-}
-.storeHero h1 em {
-  color: #ffc8ed;
-  background: linear-gradient(100deg, #ffbdee, #c8bcff 60%, #96eaff);
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  padding-bottom: 0.1em;
-}
-@media (forced-colors: active) {
-  .storeHero h1 em {
-    -webkit-text-fill-color: currentColor;
-  }
-}
-.storeHero p {
-  max-width: min(385px, 91%);
-  margin: 0 0 25px;
-  color: #efeaff;
-  font-size: clamp(15px, 1.22vw, 17px);
-}
-.storeHero .heroActions .btn {
-  background: white;
-  color: #401790;
-  border-radius: 100px;
-  font-weight: 700;
-  min-height: 44px;
-  line-height: 1.2;
-  box-shadow: 0 5px 20px #34169833;
-}
-.storeHero .heroActions .btn:hover {
-  background: #f8e8ff;
-}
+.storeHero[hidden] { display: none; }
 [data-tone="boost"] {
   --ink: #c31476;
   --light: #ffebf8;
@@ -250,9 +186,6 @@ header .cartCount {
   background: white;
   border-color: #8456ec;
   box-shadow: 0 0 0 3px #7850f01a;
-}
-.storeDiscovery .searchBox input:focus-visible {
-  outline: 0;
 }
 .storeDiscovery .searchBox > svg {
   color: #6c6280;
@@ -886,7 +819,7 @@ header .cartCount {
   margin-top: 1px;
 }
 .serviceLink {
-  background: linear-gradient(110deg, #7740df, #5c2cc2);
+  background: var(--action);
   color: white;
   justify-content: center;
   font-weight: 700;
@@ -1023,39 +956,6 @@ header .cartCount {
   }
 }
 @media (max-width: 640px) {
-  .storeHero {
-    grid-template-columns: 53% 47%;
-    min-height: clamp(146px, 43.4vw, 264px);
-    border-radius: 20px;
-    margin-bottom: 12px;
-    background-position: 64% 30%;
-  }
-  .storeHero:before {
-    background: linear-gradient(
-      90deg,
-      #140936e6 5%,
-      #16093dc9 39%,
-      #1b074785 48%,
-      transparent 62%
-    );
-  }
-  .storeHero .heroWords {
-    padding: clamp(17px, 5.5vw, 30px) 0 clamp(18px, 6vw, 32px)
-      clamp(15px, 4.9vw, 28px);
-  }
-  .storeHero h1 {
-    font-size: clamp(20px, 6.45vw, 38px);
-    margin-bottom: clamp(16px, 4.7vw, 25px);
-  }
-  .storeHero .heroActions .btn {
-    font-size: 13px;
-    padding: 10px 14px;
-    min-height: 44px;
-    gap: 6px;
-  }
-  .storeHero .heroActions svg {
-    width: 16px;
-  }
   .storeDiscovery {
     margin: 14px 0 11px;
     gap: 7px;

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { usePanelFocus } from "./use-panel-focus";
 import { useRouter } from "next/navigation";
 import { isWebTabKey, type WebSurfaceKey } from "@/lib/web-tabs";
 
@@ -16,10 +17,9 @@ import { isWebTabKey, type WebSurfaceKey } from "@/lib/web-tabs";
  * riêng trong Activity như cũ).
  */
 
-const CORAL = "linear-gradient(135deg,#0CA691,#0B8BD4)";
-const INK = "#0B0B0C";
-const MUTED = "#8A8A91";
-const LINE = "#E8E8EA";
+const CORAL = "#6237df";
+const INK = "#211d36";
+const LINE = "#e3dfe9";
 
 function Svg({ d, size = 20 }: { d: string; size?: number }) {
   return (
@@ -76,6 +76,7 @@ export default function WebPanelChrome({
   const router = useRouter();
   const [tab, setTab] = useState(initialTab);
   const [menuOpen, setMenuOpen] = useState(false);
+  const dialog = usePanelFocus<HTMLElement>(menuOpen, () => setMenuOpen(false));
   const initial = (username.trim()[0] || "P").toUpperCase();
 
   /* PHA 4 (Tín lệnh 2026-12-02 20:05): mỗi mục là TRANG RIÊNG
@@ -95,36 +96,38 @@ export default function WebPanelChrome({
   };
 
   return (
-    <div style={{ background: "#F7F7F5", minHeight: "100dvh" }}>
+    <div className="puni-ops" style={{ minHeight: "100dvh" }}>
       <header
         className="sticky top-0 z-50"
-        style={{ background: "rgba(255,255,255,.88)", backdropFilter: "saturate(1.4) blur(14px)", borderBottom: "1px solid #F0F0F1" }}
+        style={{ borderBottom: "1px solid var(--ops-line)" }}
       >
-        <div className="mx-auto flex w-full max-w-[900px] items-center gap-3 px-4 sm:px-6" style={{ height: 68 }}>
-          <span className="flex items-center gap-[11px]">
-            <span className="grid place-items-center text-white" style={{ width: 36, height: 36, borderRadius: 11, background: CORAL, fontWeight: 900, fontSize: 19, boxShadow: "0 8px 18px -8px rgba(11,139,212,.6)" }}>
+        <div className="mx-auto flex w-full max-w-[1200px] items-center gap-3 px-4 sm:px-6" style={{ height: 68 }}>
+          <span className="flex min-w-0 items-center gap-3">
+            <span className="grid shrink-0 place-items-center text-white" style={{ width: 38, height: 38, borderRadius: 11, background: CORAL, fontWeight: 800, fontSize: 19 }}>
               {(botName.trim()[0] || "P").toUpperCase()}
             </span>
-            <span style={{ lineHeight: 1.05 }}>
-              <b style={{ fontSize: 18, fontWeight: 800, letterSpacing: "-.02em" }}>{botName}</b>
-              <small className="hidden sm:block" style={{ fontSize: 10.5, color: MUTED, fontWeight: 500, letterSpacing: ".04em" }}>
+            <span className="min-w-0" style={{ lineHeight: 1.25 }}>
+              <b className="block truncate" style={{ fontSize: 18, fontWeight: 800, letterSpacing: "-.02em" }}>{botName}</b>
+              <small className="hidden sm:block" style={{ fontSize: 11, color: "var(--ops-muted)", fontWeight: 500, letterSpacing: ".04em" }}>
                 {roleLabel.toUpperCase()}
               </small>
             </span>
           </span>
           <div className="flex items-center gap-2.5" style={{ marginLeft: "auto" }}>
-            <span className="flex items-center gap-2.5 bg-white" style={{ padding: "5px 12px 5px 5px", border: `1px solid ${LINE}`, borderRadius: 999 }}>
+            <span className="flex items-center gap-2.5" style={{ padding: 4 }}>
               <span className="grid place-items-center text-white" style={{ width: 32, height: 32, borderRadius: "50%", background: CORAL, fontWeight: 800, fontSize: 13 }}>{initial}</span>
               <span className="hidden text-left sm:block" style={{ lineHeight: 1.15 }}>
                 <b style={{ fontSize: 13.5, fontWeight: 700, display: "block", maxWidth: 140, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{username}</b>
-                <small style={{ fontSize: 11, color: "#9A6A06", fontWeight: 700 }}>{roleLabel}</small>
+                <small style={{ fontSize: 12, color: "var(--ops-muted)", fontWeight: 700 }}>{roleLabel}</small>
               </span>
             </span>
             <button
               type="button"
               onClick={() => setMenuOpen(true)}
               aria-label="Menu"
-              className="grid place-items-center bg-white transition hover:bg-[#FAFAF8]"
+              aria-expanded={menuOpen}
+              aria-controls="ops-menu"
+              className="ops-open grid place-items-center bg-white transition hover:bg-[#FAFAF8]"
               style={{ width: 42, height: 42, borderRadius: 13, boxShadow: `inset 0 0 0 1px ${LINE}`, color: INK, marginLeft: "auto" }}
             >
               <Svg d={PANEL_IC.burger} />
@@ -133,15 +136,24 @@ export default function WebPanelChrome({
         </div>
       </header>
 
-      <div className="mx-auto w-full max-w-[900px] px-4 py-5 sm:px-6">{children(wc)}</div>
+      <div className="ops-layout mx-auto w-full max-w-[1200px] px-4 py-5 sm:px-6">
+        <nav className="ops-nav" aria-label={roleLabel}>
+          {navItems.map((n) => (
+            <button key={n.key} type="button" aria-current={tab === n.key ? "page" : undefined} onClick={() => wc.onTab(n.key)}>
+              <Svg d={n.icon} size={19} /><span>{n.label}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="ops-content min-w-0">{children(wc)}</div>
+      </div>
 
       {menuOpen && (
         <button type="button" aria-label="Đóng" className="fixed inset-0 z-[80] h-full w-full cursor-default" style={{ background: "rgba(12,12,14,.44)", backdropFilter: "blur(3px)" }} onClick={() => setMenuOpen(false)} />
       )}
       {/* Drawer mở từ cạnh TRÁI — cùng luật với drawer /user. */}
-      <aside
+      <aside ref={dialog} id="ops-menu" role="dialog" tabIndex={-1} aria-label={roleLabel} aria-modal="true"
         className="fixed top-0 left-0 z-[90] flex flex-col bg-white shadow-2xl transition-transform duration-300"
-        style={{ height: "100dvh", width: "min(360px,94vw)", transform: menuOpen ? "none" : "translateX(-102%)" }}
+        style={{ height: "100dvh", visibility: menuOpen ? "visible" : "hidden", width: "min(360px,94vw)", transform: menuOpen ? "none" : "translateX(-102%)" }}
         aria-hidden={!menuOpen}
       >
         <div className="flex items-center justify-between gap-2.5 px-5 py-[18px]" style={{ borderBottom: "1px solid #F0F0F1" }}>
@@ -151,27 +163,28 @@ export default function WebPanelChrome({
           </button>
         </div>
         <div className="flex-1 overflow-y-auto p-3.5">
-          <div className="flex items-center gap-3 rounded-[18px] p-3" style={{ border: `1px solid ${LINE}`, background: "#FAFAF8", marginBottom: 12 }}>
+          <div className="flex items-center gap-3 rounded-[18px] p-3" style={{ border: `1px solid ${LINE}`, background: "#faf9f6", color: INK, marginBottom: 12 }}>
             <span className="grid shrink-0 place-items-center text-white" style={{ width: 46, height: 46, borderRadius: "50%", background: CORAL, fontWeight: 800, fontSize: 17 }}>{initial}</span>
             <span className="min-w-0">
               <b style={{ fontSize: 15.5, fontWeight: 800, display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{username}</b>
               <span className="inline-flex" style={{ background: "#FBF3DF", color: "#9A6A06", fontSize: 11, fontWeight: 800, padding: "4px 9px", borderRadius: 999, marginTop: 4 }}>{roleLabel}</span>
             </span>
           </div>
-          <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".13em", textTransform: "uppercase", color: MUTED, padding: "8px 12px 6px" }}>Menu {roleLabel.toLowerCase()}</p>
+          <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".025em", color: "var(--ops-muted)", padding: "8px 12px 6px" }}>Menu {roleLabel.toLowerCase()}</p>
           {navItems.map((n) => {
             const on = tab === n.key;
             return (
               <button
                 key={n.key}
                 type="button"
+                aria-current={on ? "page" : undefined}
                 onClick={() => wc.onTab(n.key)}
                 className="flex w-full items-center gap-3 text-left transition"
-                style={{ padding: "13px 12px", borderRadius: 14, fontSize: 15, fontWeight: 600, background: on ? "#E6F7F4" : "transparent", color: on ? "#078A77" : "#3D3D42" }}
+                style={{ padding: "13px 12px", borderRadius: 14, fontSize: 15, fontWeight: 600, background: on ? "#eee9ff" : "transparent", color: on ? "#5328c4" : "inherit" }}
               >
-                <span style={{ color: on ? "#0B8BD4" : MUTED }}><Svg d={n.icon} size={19} /></span>
+                <span style={{ color: on ? CORAL : "var(--ops-muted)" }}><Svg d={n.icon} size={19} /></span>
                 {n.label}
-                {on && <span style={{ marginLeft: "auto", color: "#0B8BD4" }}><Svg d={PANEL_IC.check} size={18} /></span>}
+                {on && <span style={{ marginLeft: "auto", color: CORAL }}><Svg d={PANEL_IC.check} size={18} /></span>}
               </button>
             );
           })}

@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { PayMark } from "@/components/payment-marks";
+import { cartFeedback } from "../pub/cart-feedback";
 import { useCart } from "../w/cart-store";
 import { PubCover, IGrid, ICrown, IDiscord } from "../pub/icons";
 import type { PubCoverKind } from "../pub/types";
@@ -364,11 +365,11 @@ function PaymentPanel({ api, pay, onClose }: { api: Api; pay: PayView; onClose: 
     const selected = cur.payMethod === m;
     const busy = selBusy === m;
     return (
-      <button type="button" disabled={!!selBusy} onClick={() => chooseMethod(m)} className="w-full text-left disabled:opacity-50"
+      <button type="button" aria-pressed={selected} aria-busy={busy} disabled={!!selBusy} onClick={() => chooseMethod(m)} className="puni-method w-full text-left disabled:opacity-50"
         style={{
           display: "flex", alignItems: "center", gap: 12, minHeight: 68, padding: "10px 14px 10px 10px", borderRadius: 16,
-          background: selected ? "rgba(37,99,235,.07)" : "#fff",
-          boxShadow: selected ? "inset 0 0 0 2px #0B8BD4" : `inset 0 0 0 1px ${LINE}`,
+          background: selected ? "var(--puni-choice, rgba(37,99,235,.07))" : "#fff",
+          boxShadow: selected ? "inset 0 0 0 2px var(--puni-action, #0B8BD4)" : `inset 0 0 0 1px ${LINE}`,
         }}>
         <span style={{ width: 68, height: 48, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 5, background: "#fff", border: `1px solid ${LINE}`, borderRadius: 12, padding: "0 6px", boxSizing: "border-box" }}>
           {visual}
@@ -380,7 +381,7 @@ function PaymentPanel({ api, pay, onClose }: { api: Api; pay: PayView; onClose: 
         {busy ? (
           <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-slate-200" style={{ borderTopColor: "#0B8BD4", flexShrink: 0 }} />
         ) : selected ? (
-          <span style={{ width: 22, height: 22, flexShrink: 0, borderRadius: 999, background: "#2563EB", color: "#fff", display: "grid", placeItems: "center" }}>
+          <span className="puni-method-check" style={{ width: 22, height: 22, flexShrink: 0, borderRadius: 999, background: "var(--puni-action, #2563EB)", color: "#fff", display: "grid", placeItems: "center" }}>
             <Svg d={IC.check} size={13} />
           </span>
         ) : null}
@@ -389,7 +390,7 @@ function PaymentPanel({ api, pay, onClose }: { api: Api; pay: PayView; onClose: 
   };
 
   return (
-    <section data-santa-platform="self" className="rounded-[22px] bg-white p-5" style={{ border: `1px solid ${LINE}`, boxShadow: "0 1px 2px rgba(16,16,20,.04),0 6px 20px -6px rgba(16,16,20,.07)" }}>
+    <section data-santa-platform="self" className="puni-checkout rounded-[22px] bg-white p-5" style={{ border: `1px solid ${LINE}`, boxShadow: "0 1px 2px rgba(16,16,20,.04),0 6px 20px -6px rgba(16,16,20,.07)" }}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <p style={{ fontSize: 16.5, fontWeight: 800 }}>{t("Đơn", "Order")} {cur.code}</p>
@@ -399,12 +400,12 @@ function PaymentPanel({ api, pay, onClose }: { api: Api; pay: PayView; onClose: 
           <Svg d={IC.x} size={17} />
         </button>
       </div>
-      <p className="mt-3 rounded-xl px-3.5 py-2.5" style={{ fontSize: 13.5, fontWeight: 600, lineHeight: 1.55, background: st.done ? "#EAF6EF" : "#FBF3DF", color: st.done ? "#12703C" : "#7A6414" }}>{st.text}</p>
+      <p role="status" className="mt-3 rounded-xl px-3.5 py-2.5" style={{ fontSize: 13.5, fontWeight: 600, lineHeight: 1.55, background: st.done ? "#EAF6EF" : "#FBF3DF", color: st.done ? "#12703C" : "#7A6414" }}>{st.text}</p>
 
       {showChooser && (
         <div className="mt-4">
           <p style={{ fontSize: 15, fontWeight: 800 }}>{t("Chọn phương thức thanh toán", "Choose a payment method")}</p>
-          {selErr && <p className="mt-2 rounded-xl px-3 py-2" style={{ background: "#FDECEA", color: "#B3261E", fontSize: 13, fontWeight: 600, lineHeight: 1.5 }}>{selErr}</p>}
+          {selErr && <p role="alert" className="mt-2 rounded-xl px-3 py-2" style={{ background: "#FDECEA", color: "#B3261E", fontSize: 13, fontWeight: 600, lineHeight: 1.5 }}>{selErr}</p>}
           {!cur.methods ? (
             <p className="mt-2.5 flex items-center gap-2" style={{ fontSize: 13, color: MUTED, fontWeight: 600 }}>
               <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-slate-200" style={{ borderTopColor: "#0B8BD4" }} />
@@ -440,7 +441,7 @@ function PaymentPanel({ api, pay, onClose }: { api: Api; pay: PayView; onClose: 
                       {cur.methods.networks.map((n) => {
                         const on = (bntNet || cur.boltcoin?.network || cur.methods!.networks[0]) === n;
                         return (
-                          <button key={n} type="button" disabled={!!selBusy} className="disabled:opacity-50"
+                          <button key={n} type="button" aria-pressed={on} disabled={!!selBusy} className="disabled:opacity-50"
                             onClick={() => {
                               setBntNet(n);
                               // Đơn ĐÃ ở cổng USDT: bấm chip là ĐỔI
@@ -487,7 +488,7 @@ function PaymentPanel({ api, pay, onClose }: { api: Api; pay: PayView; onClose: 
 
       {cur.status === "AWAITING_PAYMENT" && !showChooser && cur.boltcoin && (
         <div className="mt-4 space-y-3">
-          {selErr && <p className="rounded-xl px-3 py-2" style={{ background: "#FDECEA", color: "#B3261E", fontSize: 13, fontWeight: 600, lineHeight: 1.5 }}>{selErr}</p>}
+          {selErr && <p role="alert" className="rounded-xl px-3 py-2" style={{ background: "#FDECEA", color: "#B3261E", fontSize: 13, fontWeight: 600, lineHeight: 1.5 }}>{selErr}</p>}
           {/* ĐỔI MẠNG NGAY TRONG BLOCK: bấm mạng khác là gọi lại
               pay-method với mạng đó — địa chỉ/QR/số USDT dưới đây
               thay theo artefacts server trả về của ĐÚNG mạng đó
@@ -499,7 +500,7 @@ function PaymentPanel({ api, pay, onClose }: { api: Api; pay: PayView; onClose: 
               {cur.methods.networks.map((n) => {
                 const on = (cur.boltcoin?.network || "") === n;
                 return (
-                  <button key={n} type="button" disabled={!!selBusy || on} onClick={() => chooseMethod("BOLTCOIN", n)}
+                  <button key={n} type="button" aria-pressed={on} disabled={!!selBusy || on} onClick={() => chooseMethod("BOLTCOIN", n)}
                     className="disabled:opacity-60"
                     style={{ padding: "6px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, background: on ? "#EEF4FF" : "#fff", color: on ? "#1D4ED8" : INK, boxShadow: `inset 0 0 0 1px ${on ? "#2563EB" : LINE}` }}>{n}</button>
                 );
@@ -817,7 +818,7 @@ function ReviewForm({ api, form, productId, t, onSubmitted }: {
               <select
                 value={selPid}
                 onChange={(e) => setSelPid(e.target.value)}
-                className="w-full rounded-xl px-3 py-2.5 text-sm outline-none"
+                className="w-full rounded-xl px-3 py-2.5 text-sm"
                 style={{ border: `1px solid ${LINE}`, background: "#fff" }}
               >
                 {choices.map((c) => (
@@ -835,12 +836,13 @@ function ReviewForm({ api, form, productId, t, onSubmitted }: {
             <span className="ml-1.5" style={{ fontSize: 13, fontWeight: 600, color: MUTED }}>{rating ? starLabels[rating] : t("Chạm để chọn số sao", "Tap to rate")}</span>
           </div>
           <textarea
+            aria-label={t("Nhận xét về sản phẩm", "Product review")}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             rows={3}
             maxLength={1000}
             placeholder={t("Nhận xét của bạn về sản phẩm / trải nghiệm mua hàng…", "Your thoughts on the product / buying experience…")}
-            className="mt-2 w-full rounded-xl px-3 py-2.5 text-sm outline-none"
+            className="mt-2 w-full rounded-xl px-3 py-2.5 text-sm"
             style={{ border: `1px solid ${LINE}`, lineHeight: 1.55 }}
           />
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -1137,7 +1139,7 @@ export function useBuyActions(api: Api, target: BuyTarget, pay: PayCfg, onPay: (
   const [added, setAdded] = useState(false);
   const addedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (addedTimer.current) clearTimeout(addedTimer.current); }, []);
-  function addToCart() {
+  function addToCart(button: HTMLButtonElement) {
     if (target.type === "boost") {
       if (target.pkg.outOfStock) { setErr(t("Gói boost này đang tạm hết hàng — quay lại sau ít phút nhé.", "This boost package is temporarily out of stock — check back shortly.")); return; }
       cart.addItem({ kind: "boost", name: target.pkg.name, packageId: target.pkg.id, priceVnd: target.pkg.priceVnd, qty });
@@ -1151,6 +1153,7 @@ export function useBuyActions(api: Api, target: BuyTarget, pay: PayCfg, onPay: (
       }
     }
     setAdded(true);
+    cartFeedback(button);
     if (addedTimer.current) clearTimeout(addedTimer.current);
     addedTimer.current = setTimeout(() => setAdded(false), 1800);
   }
@@ -1225,6 +1228,7 @@ function BuyNowPanelInner({ api, target, pay, onPay, onClose, pageMode, noReview
   const { t, lang, variants, variantId, setVariantId, anyReady, invite, setInvite, inv, invRef, checkInvite, qty, setQtyRaw, busy, err, title, selVariant, price, maxQty, added, addToCart, submit, customFields, custom, setCustom, coupon, couponErr, applyCoupon, removeCoupon } = a;
   /* UI cục bộ của hàng MÃ GIẢM GIÁ (thu/mở + ô nhập) — trạng
    *  thái mã đã áp nằm ở hook dùng chung (a.coupon). */
+  const inviteId = useId();
   const [couponOpen, setCouponOpen] = useState(false);
   const [couponInput, setCouponInput] = useState("");
   const [couponBusy, setCouponBusy] = useState(false);
@@ -1237,13 +1241,15 @@ function BuyNowPanelInner({ api, target, pay, onPay, onClose, pageMode, noReview
 
   const inviteBlock = target.type === "boost" ? (
     <div className="mt-3">
-      <label style={{ fontSize: 12, fontWeight: 700, color: MUTED, display: "block", marginBottom: 6 }}>{t("Link invite server Discord (bắt buộc)", "Discord server invite link (required)")}</label>
+      <label htmlFor={inviteId} style={{ fontSize: 13, fontWeight: 700, color: MUTED, display: "block", marginBottom: 6 }}>{t("Link invite server Discord (bắt buộc)", "Discord server invite link (required)")}</label>
       <input
+        id={inviteId} aria-label={t("Link invite server Discord (bắt buộc)", "Discord server invite link (required)")}
+        aria-invalid={inv.st === "err" && inv.forVal === invite.trim()}
         value={invite}
         onChange={(e) => setInvite(e.target.value)}
         onBlur={() => { const v = invite.trim(); if (v && !(invRef.current.forVal === v && invRef.current.st === "ok")) checkInvite(v); }}
         placeholder="https://discord.gg/..."
-        className="w-full outline-none"
+        className="w-full"
         style={{ border: `1px solid ${inv.st === "err" && inv.forVal === invite.trim() ? "#E3A49D" : LINE}`, borderRadius: 12, padding: "11px 13px", fontSize: 14 }}
       />
       {/* THẺ REVIEW SERVER: hiện ngay khi tra xong để khách
@@ -1374,19 +1380,21 @@ function BuyNowPanelInner({ api, target, pay, onPay, onClose, pageMode, noReview
           ) : (
             <div className="flex gap-2">
               <input
+                aria-label={t("Mã giảm giá", "Discount code")}
+                aria-invalid={!!couponErr}
                 value={couponInput}
                 onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void onApplyCoupon(); } }}
                 placeholder={t("Nhập mã giảm giá", "Enter discount code")}
-                className="w-full outline-none"
+                className="w-full"
                 style={{ flex: "1 1 0", minWidth: 0, border: `1px solid ${LINE}`, borderRadius: 12, padding: "11px 13px", fontSize: 14, textTransform: "uppercase" }}
               />
-              <button type="button" onClick={() => void onApplyCoupon()} disabled={couponBusy || !couponInput.trim()} className="shrink-0 text-white disabled:opacity-50" style={{ border: "none", borderRadius: 12, padding: "0 18px", fontSize: 14, fontWeight: 700, background: pubMode ? KK_BTN_BG : CORAL, color: "#fff", cursor: "pointer", fontFamily: "inherit" }}>
+              <button type="button" onClick={() => void onApplyCoupon()} aria-busy={couponBusy} disabled={couponBusy || !couponInput.trim()} className="shrink-0 text-white disabled:opacity-50" style={{ border: "none", borderRadius: 12, padding: "0 18px", fontSize: 14, fontWeight: 700, background: pubMode ? KK_BTN_BG : CORAL, color: "#fff", cursor: "pointer", fontFamily: "inherit" }}>
                 {couponBusy ? t("Đang kiểm…", "Checking…") : t("Áp dụng", "Apply")}
               </button>
             </div>
           )}
-          {couponErr ? <p className="mt-2 rounded-xl px-3 py-2" style={{ background: "#FDECEA", color: "#B3261E", fontSize: 12.5, fontWeight: 600, lineHeight: 1.5 }}>{couponErr}</p> : null}
+          {couponErr ? <p role="alert" className="mt-2 rounded-xl px-3 py-2" style={{ background: "#FDECEA", color: "#B3261E", fontSize: 12.5, fontWeight: 600, lineHeight: 1.5 }}>{couponErr}</p> : null}
         </div>
       )}
     </div>
@@ -1572,10 +1580,10 @@ function BuyNowPanelInner({ api, target, pay, onPay, onClose, pageMode, noReview
        * thêm-vào-giỏ (icon giỏ có dấu +) ngay bên phải; thêm
        * xong nút vuông chuyển dấu tích xanh 1,8s như trước. */}
       <div className="mt-4 flex gap-2.5">
-        <button type="button" onClick={submit} disabled={busy || !anyReady} className="flex items-center justify-center gap-2 text-white disabled:opacity-50" style={{ flex: "1 1 0", minWidth: 0, background: pubMode ? KK_BTN_BG : CORAL, color: "#fff", border: "none", borderRadius: 14, padding: "13px 0", fontWeight: 800, fontSize: 15.5, cursor: "pointer", fontFamily: "inherit" }}>
+        <button type="button" onClick={submit} aria-busy={busy} disabled={busy || !anyReady} className="flex items-center justify-center gap-2 text-white disabled:opacity-50" style={{ flex: "1 1 0", minWidth: 0, background: pubMode ? KK_BTN_BG : CORAL, color: "#fff", border: "none", borderRadius: 14, padding: "13px 0", fontWeight: 800, fontSize: 15.5, cursor: "pointer", fontFamily: "inherit" }}>
           {busy ? t("Đang tạo đơn…", "Creating order…") : (<><Svg d={IC.zap} size={18} fill />{t("Đặt hàng ngay", "Order now")}</>)}
         </button>
-        <button type="button" onClick={addToCart} aria-label={added ? t("Đã thêm vào giỏ hàng", "Added to cart") : t("Thêm vào giỏ hàng", "Add to cart")} title={added ? t("Đã thêm vào giỏ hàng", "Added to cart") : t("Thêm vào giỏ hàng", "Add to cart")} className="grid shrink-0 place-items-center transition-colors" style={{ width: 52, borderRadius: 14, background: added ? "#E5F5EC" : "#fff", border: "none", boxShadow: `inset 0 0 0 1.5px ${added ? "#9FD4B4" : pubMode ? KK_BLUE_BRIGHT : LINE}`, color: added ? "#12703C" : pubMode ? KK_BLUE_BRIGHT : INK, cursor: "pointer" }}>
+        <button type="button" onClick={(e) => addToCart(e.currentTarget)} data-cart-added={added} aria-label={added ? t("Đã thêm vào giỏ hàng", "Added to cart") : t("Thêm vào giỏ hàng", "Add to cart")} title={added ? t("Đã thêm vào giỏ hàng", "Added to cart") : t("Thêm vào giỏ hàng", "Add to cart")} className="grid shrink-0 place-items-center transition-colors" style={{ width: 52, borderRadius: 14, background: added ? "#E5F5EC" : "#fff", border: "none", boxShadow: `inset 0 0 0 1.5px ${added ? "#9FD4B4" : pubMode ? KK_BLUE_BRIGHT : LINE}`, color: added ? "#12703C" : pubMode ? KK_BLUE_BRIGHT : INK, cursor: "pointer" }}>
           <Svg d={added ? IC.check : IC.cartPlus} size={21} />
         </button>
       </div>
@@ -1673,31 +1681,26 @@ function PubCardBody({ name, priceNode, subNode, stat, onClick }: {
   stat?: { avg: number | null; rated: number; sold: number } | null;
   onClick: () => void;
 }) {
-  const { t } = useCart();
+  const { t, lang } = useCart();
   return (
-    <div className="flex flex-1 cursor-pointer flex-col" style={{ padding: "10px 11px 12px" }} onClick={onClick}>
-      <h4 style={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.35, color: INK, minHeight: 36, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{name}</h4>
+    <div className="pap-body">
+      <h4><button type="button" onClick={onClick}>{name}</button></h4>
       {subNode ? (
-        <div style={{ marginTop: 5, fontSize: 12.5, fontWeight: 600, color: MUTED }}>{subNode}</div>
+        <div className="pap-amount"><span className="pap-label">{subNode}</span></div>
       ) : priceNode != null ? (
-        <div style={{ display: "flex", alignItems: "baseline", gap: 5, marginTop: 5 }}>
-          <span style={{ fontSize: 11.5, color: MUTED, fontWeight: 600 }}>{t("Giá từ", "From")}</span>
-          <b style={{ fontSize: 15, fontWeight: 800, color: INK }}>{priceNode}</b>
+        <div className="pap-amount">
+          <span className="pap-label">{lang === "ru" ? "От" : t("Giá từ", "From")}</span>
+          <b>{priceNode}</b>
         </div>
       ) : (
-        /* Chưa có gói: chỉ "Liên hệ", bỏ "Giá từ ·" (Tín lệnh
-         * 2026-12-05 11:01). */
-        <div style={{ display: "flex", alignItems: "baseline", gap: 5, marginTop: 5 }}>
-          <b style={{ fontSize: 13.5, fontWeight: 700, color: MUTED }}>{t("Liên hệ", "Contact")}</b>
-        </div>
+        <div className="pap-amount"><b>{PUB_DICT[lang].kkContact || t("Liên hệ", "Contact")}</b></div>
       )}
-      <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 6, fontSize: 9.5, color: MUTED, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden" }}>
+      <div className="pap-meta">
         <svg width="11" height="11" viewBox="0 0 24 24" fill="#F5A301" aria-hidden="true"><path d="M12 2.5l2.95 5.98 6.6.96-4.78 4.66 1.13 6.58L12 17.57l-5.9 3.1 1.13-6.57L2.45 9.44l6.6-.96z" /></svg>
         {stat?.avg != null
-          ? <span style={{ color: INK, fontWeight: 700 }}>{stat.avg.toFixed(1)}</span>
-          : <span>{t("Chưa có đánh giá", "No reviews yet")}</span>}
-        <span aria-hidden="true">|</span>
-        <span>{t("Đã bán", "Sold")} {fmtNum(stat?.sold ?? 0)}</span>
+          ? <span className="pap-rating">{stat.avg.toFixed(1)}</span>
+          : <span>{PUB_DICT[lang].kkNoRating || t("Chưa có đánh giá", "No reviews yet")}</span>}
+        {stat && <><span aria-hidden="true">·</span><span>{PUB_DICT[lang].kkSold || t("Đã bán", "Sold")} {fmtNum(stat.sold)}</span></>}
       </div>
     </div>
   );
@@ -1745,22 +1748,13 @@ function OutOfStockTag() {
  *  của bìa (góc trên đã có TẠM HẾT HÀNG trái + GHIM phải,
  *  không đè nhau). */
 function DeliveryTags({ manual = false }: { manual?: boolean }) {
-  const { t } = useCart();
-  /* GỘP 1 PILL DUY NHẤT (sửa 2026-12-05 — Tín bắt lỗi ảnh thật:
-   * bản 2 pill "Giao thủ công" + "Tối đa 24h" tổng ngang 182px >
-   * bề ngang bìa thẻ lưới mobile (172px @390 / 159px @360) nên
-   * pill thời gian bị flex-wrap đẩy xuống hàng 2, trong khi bản
-   * tự động ngắn hơn vừa 1 hàng -> mỗi thẻ một kiểu. Nay đúng
-   * khuôn pill đơn của .kk-dlv bên pub: [icon] Kiểu giao · Thời
-   * gian, white-space:nowrap, KHÔNG wrap trong mọi trường hợp;
-   * cỡ chữ/padding của pill thu theo bề ngang màn (xem .dlv-pill
-   * ở PAPER_CSS) để pill dài nhất (thủ công) vẫn vừa 1 hàng ở
-   * thẻ hẹp nhất 360px. */
+  const { lang } = useCart();
+  const key = manual ? "kkDlvManual" : "kkDlvAuto";
   return (
     <span className="absolute flex items-center" style={{ bottom: 8, left: 8, zIndex: 4, maxWidth: "calc(100% - 16px)" }} aria-hidden="true">
       <span className="dlv-pill">
         <Svg d={manual ? IC.box : IC.bolt} size={11} fill={!manual} />
-        {`${manual ? t("Giao thủ công", "Manual delivery") : t("Giao tự động", "Auto delivery")} · ${manual ? t("Tối đa 24h", "Up to 24h") : "2-5p"}`}
+        {PUB_DICT[lang][key] || PUB_DICT.en[key]}
       </span>
     </span>
   );
@@ -2104,7 +2098,7 @@ function DecorViews({ api, pay, colId, itemId, onOpenCol, onOpenItem, onBackToLi
       <h3 style={{ fontSize: 20, fontWeight: 900 }}>{t("Bộ sưu tập trang trí Discord", "Discord decor collections")}</h3>
       <label className={`group mt-4 flex items-center gap-2.5 bg-white ${SEARCH_FOCUS_CLASS}`} style={{ border: `1px solid ${LINE}`, borderRadius: 16, padding: "0 16px", height: 50, maxWidth: 420, boxShadow: SEARCH_SHADOW }}>
         <span className="text-[#8A8A91] transition-colors group-focus-within:text-[#0CA691]"><Svg d={IC.search} /></span>
-        <input value={colSearch} onChange={(e) => setColSearch(e.target.value)} placeholder={t("Tìm bộ sưu tập…", "Search collections…")} className="w-full bg-transparent outline-none" style={{ fontSize: 14.5, fontWeight: 500 }} />
+        <input value={colSearch} onChange={(e) => setColSearch(e.target.value)} aria-label={t("Tìm bộ sưu tập…", "Search collections…")} placeholder={t("Tìm bộ sưu tập…", "Search collections…")} className="w-full bg-transparent" style={{ fontSize: 14.5, fontWeight: 500 }} />
       </label>
       <div data-santa-platform="cards" className="pap-grid mt-4 grid grid-cols-2 gap-[12px_10px] sm:gap-[18px] lg:grid-cols-3 lg:gap-[24px_20px]">
         {pageItems.map((c) => (
@@ -2112,7 +2106,7 @@ function DecorViews({ api, pay, colId, itemId, onOpenCol, onOpenItem, onBackToLi
             <span className="pap-cover block w-full" style={{ aspectRatio: "16/8.6", background: c.bannerUrl ? "linear-gradient(120deg,#F04E8C,#FF8A00)" : "linear-gradient(120deg,#0CA691,#0B8BD4)" }}>
               {c.bannerUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={c.bannerUrl} alt={c.name} className="absolute inset-0 h-full w-full object-cover" />
+                <img src={c.bannerUrl} alt={c.name} loading="lazy" decoding="async" className="pap-banner absolute inset-0 h-full w-full object-cover" />
               ) : (
                 /* Bộ nguồn KHÔNG có bìa: khung trống trung tính —
                    gradient thương hiệu + chữ cái đầu tên bộ, TUYỆT
@@ -2509,7 +2503,7 @@ function TryOnView({ api, onBack, initialItemId, initialColId }: { api: Api; onB
       <div className="mt-4 flex items-center gap-2">
         <label className={`group flex min-w-0 flex-1 items-center gap-2.5 bg-white ${SEARCH_FOCUS_CLASS}`} style={{ border: `1px solid ${LINE}`, borderRadius: 14, padding: "0 14px", height: 44, boxShadow: SEARCH_SHADOW }}>
           <span className="shrink-0 text-[#B9B9BE] transition-colors group-focus-within:text-[#0CA691]"><Svg d={IC.search} size={18} /></span>
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Tìm món trang trí…", "Search decor items…")} className="w-full min-w-0 bg-transparent outline-none" style={{ fontSize: 14, fontWeight: 500 }} />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} aria-label={t("Tìm món trang trí…", "Search decor items…")} placeholder={t("Tìm món trang trí…", "Search decor items…")} className="w-full min-w-0 bg-transparent" style={{ fontSize: 14, fontWeight: 500 }} />
           {search && (
             <button type="button" onClick={() => setSearch("")} aria-label={t("Xoá tìm kiếm", "Clear search")} className="shrink-0" style={{ color: MUTED, padding: 2 }}>
               <Svg d={IC.x} size={15} />
@@ -2517,7 +2511,7 @@ function TryOnView({ api, onBack, initialItemId, initialColId }: { api: Api; onB
           )}
         </label>
         <span className="relative block shrink-0" style={{ flex: "0 1 168px", minWidth: 0, height: 44 }}>
-          <select value={colFilter} onChange={(e) => setColFilter(e.target.value)} className="h-full w-full appearance-none bg-white outline-none transition-[border-color,box-shadow] focus:border-[#0CA691] focus:shadow-[0_0_0_4px_rgba(12,166,145,0.13),0_10px_24px_-12px_rgba(16,16,20,0.16)]" style={{ border: `1px solid ${LINE}`, borderRadius: 14, padding: "0 32px 0 12px", fontSize: 13.5, fontWeight: 600, boxShadow: SEARCH_SHADOW }}>
+          <select aria-label={t("Lọc theo bộ sưu tập", "Filter by collection")} value={colFilter} onChange={(e) => setColFilter(e.target.value)} className="h-full w-full appearance-none bg-white transition-[border-color,box-shadow] focus:border-[#0CA691] focus:shadow-[0_0_0_4px_rgba(12,166,145,0.13),0_10px_24px_-12px_rgba(16,16,20,0.16)]" style={{ border: `1px solid ${LINE}`, borderRadius: 14, padding: "0 32px 0 12px", fontSize: 13.5, fontWeight: 600, boxShadow: SEARCH_SHADOW }}>
             <option value="">{t("Tất cả bộ sưu tập", "All collections")}</option>
             {(data.collections || []).map((c) => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
           </select>
@@ -2735,7 +2729,7 @@ type Pill = { key: string; label: string };
 
 function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTextChange, headerSearch, featuredPins, allMode }: { api: Api; initialPill?: string; initialCatSlug?: string; searchText?: string; onSearchTextChange?: (q: string) => void; headerSearch?: boolean; featuredPins?: { productIds: number[]; boost: boolean; decor: boolean } | null; allMode?: boolean }) {
   const cart = useCart();
-  const { t } = cart;
+  const { t, setCatalogRates } = cart;
   const router = useRouter();
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [loadErr, setLoadErr] = useState("");
@@ -2909,12 +2903,14 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
     let alive = true;
     api("/api/activity/user/shop/catalog")
       .then((d: any) => {
-        if (d?.fx) FXSTATE = { currency: d.fx.currency || "VND", rates: d.fx.rates || null, lang: d.fx.lang || "vi" };
-        if (alive) setCatalog(d);
+        if (!alive) return;
+        FXSTATE = { currency: d?.fx?.currency || "VND", rates: d?.fx?.rates || null, lang: d?.fx?.lang || "vi" };
+        setCatalogRates(FXSTATE.rates);
+        setCatalog(d);
       })
       .catch((e: any) => { if (alive) setLoadErr(String(e?.message || "Không tải được danh sách sản phẩm.")); });
     return () => { alive = false; };
-  }, [api]);
+  }, [api, setCatalogRates]);
 
   // Ghi dấu history của lưới cho nút Quay lại ở trang chi tiết
   // (xem readShopHistMark): mount ở lưới = ghi length hiện tại.
@@ -3027,9 +3023,10 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
   }
   if (!catalog) {
     return (
-      <section className="my-6 flex items-center gap-3 rounded-[22px] bg-white p-5" style={{ border: `1px solid ${LINE}` }}>
+      <section role="status" className="puni-loading my-6 flex items-center gap-3 rounded-[22px] bg-white p-5" style={{ border: `1px solid ${LINE}` }}>
         <span className="inline-block h-5 w-5 animate-spin rounded-full border-[3px] border-slate-200" style={{ borderTopColor: "#0B8BD4" }} />
         <p style={{ fontSize: 14, fontWeight: 600, color: MUTED }}>{t("Đang tải sản phẩm…", "Loading products…")}</p>
+        {headerSearch && <div aria-hidden="true" className="puni-bones"><i /><i /><i /><i /></div>}
       </section>
     );
   }
@@ -3118,7 +3115,7 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
             <div className="mt-4 flex items-center gap-2">
               <label className={`group flex min-w-0 flex-1 items-center gap-2.5 bg-white ${SEARCH_FOCUS_CLASS}`} style={{ border: `1px solid ${LINE}`, borderRadius: 14, padding: "0 14px", height: 44, boxShadow: SEARCH_SHADOW }}>
                 <span className="shrink-0 text-[#8A8A91] transition-colors group-focus-within:text-[#0CA691]"><Svg d={IC.search} size={18} /></span>
-                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Tìm sản phẩm…", "Search products…")} className="w-full min-w-0 bg-transparent outline-none" style={{ fontSize: 14, fontWeight: 500 }} />
+                <input value={search} onChange={(e) => setSearch(e.target.value)} aria-label={t("Tìm sản phẩm…", "Search products…")} placeholder={t("Tìm sản phẩm…", "Search products…")} className="w-full min-w-0 bg-transparent" style={{ fontSize: 14, fontWeight: 500 }} />
               </label>
             </div>
           )}
@@ -3152,24 +3149,24 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
               thật; thể loại = họ sản phẩm; giá = giá gói rẻ
               nhất). */}
           {allMode && (
-            <div style={{ marginTop: 14, background: "#fff", border: `1px solid ${LINE}`, borderRadius: 16, padding: 14, boxShadow: "0 1px 2px rgba(16,16,20,.04),0 6px 20px -6px rgba(16,16,20,.05)" }}>
+            <div className="puni-filters" style={{ marginTop: 14, background: "#fff", border: `1px solid ${LINE}`, borderRadius: 16, padding: 14, boxShadow: "0 1px 2px rgba(16,16,20,.04),0 6px 20px -6px rgba(16,16,20,.05)" }}>
               <label className="flex items-center gap-2.5 bg-white" style={{ border: "1px solid #E2E8F0", borderRadius: 12, padding: "0 14px", height: 44 }}>
                 <span className="shrink-0" style={{ color: "#8A8A91", display: "inline-flex" }}><Svg d={IC.search} size={18} /></span>
-                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Tìm sản phẩm…", "Search products…")} className="w-full min-w-0 bg-transparent outline-none" style={{ fontSize: 14, fontWeight: 500, fontFamily: "inherit" }} />
+                <input value={search} onChange={(e) => setSearch(e.target.value)} aria-label={t("Tìm sản phẩm…", "Search products…")} placeholder={t("Tìm sản phẩm…", "Search products…")} className="w-full min-w-0 bg-transparent" style={{ fontSize: 14, fontWeight: 500, fontFamily: "inherit" }} />
                 {search && (
                   <button type="button" onClick={() => setSearch("")} aria-label={t("Xoá tìm kiếm", "Clear search")} className="shrink-0" style={{ color: MUTED, background: "none", border: "none", cursor: "pointer", padding: 2, fontFamily: "inherit", fontSize: 13, fontWeight: 700 }}>✕</button>
                 )}
               </label>
               <div className="mt-3 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
                 <label className="block min-w-0">
-                  <span style={{ display: "block", fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: MUTED, marginBottom: 6 }}>{t("Danh mục", "Category")}</span>
-                  <select value={pill} onChange={(e) => setPill(e.target.value)} aria-label={t("Lọc theo danh mục", "Filter by category")} style={{ width: "100%", height: 42, border: `1px solid ${LINE}`, borderRadius: 12, padding: "0 10px", fontSize: 13.5, fontWeight: 600, color: INK, background: "#fff", fontFamily: "inherit", outline: "none", cursor: "pointer" }}>
+                  <span style={{ display: "block", fontSize: 13, fontWeight: 650, color: MUTED, marginBottom: 6 }}>{t("Danh mục", "Category")}</span>
+                  <select value={pill} onChange={(e) => setPill(e.target.value)} aria-label={t("Lọc theo danh mục", "Filter by category")} style={{ width: "100%", height: 42, border: `1px solid ${LINE}`, borderRadius: 12, padding: "0 10px", fontSize: 13.5, fontWeight: 600, color: INK, background: "#fff", fontFamily: "inherit", cursor: "pointer" }}>
                     {pills.map((pl) => (<option key={pl.key} value={pl.key}>{pl.label}</option>))}
                   </select>
                 </label>
                 <label className="block min-w-0">
-                  <span style={{ display: "block", fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: MUTED, marginBottom: 6 }}>{t("Thể loại", "Type")}</span>
-                  <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as "all" | "catalog" | "boost" | "decor")} aria-label={t("Lọc theo thể loại", "Filter by type")} style={{ width: "100%", height: 42, border: `1px solid ${LINE}`, borderRadius: 12, padding: "0 10px", fontSize: 13.5, fontWeight: 600, color: INK, background: "#fff", fontFamily: "inherit", outline: "none", cursor: "pointer" }}>
+                  <span style={{ display: "block", fontSize: 13, fontWeight: 650, color: MUTED, marginBottom: 6 }}>{t("Thể loại", "Type")}</span>
+                  <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as "all" | "catalog" | "boost" | "decor")} aria-label={t("Lọc theo thể loại", "Filter by type")} style={{ width: "100%", height: 42, border: `1px solid ${LINE}`, borderRadius: 12, padding: "0 10px", fontSize: 13.5, fontWeight: 600, color: INK, background: "#fff", fontFamily: "inherit", cursor: "pointer" }}>
                     <option value="all">{t("Tất cả thể loại", "All types")}</option>
                     <option value="catalog">{t("Sản phẩm", "Products")}</option>
                     <option value="boost">Boost Discord</option>
@@ -3177,16 +3174,16 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
                   </select>
                 </label>
                 <div className="col-span-2 min-w-0 lg:col-span-1">
-                  <span style={{ display: "block", fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: MUTED, marginBottom: 6 }}>{t("Mức giá (VNĐ)", "Price range (VND)")}</span>
+                  <span style={{ display: "block", fontSize: 13, fontWeight: 650, color: MUTED, marginBottom: 6 }}>{t("Mức giá (VNĐ)", "Price range (VND)")}</span>
                   <div className="flex items-center gap-1.5">
-                    <input value={priceMin} onChange={(e) => setPriceMin(e.target.value)} inputMode="numeric" placeholder={t("Từ", "From")} aria-label={t("Giá từ", "Price from")} className="min-w-0 flex-1" style={{ height: 42, border: `1px solid ${LINE}`, borderRadius: 12, padding: "0 10px", fontSize: 13.5, fontWeight: 600, color: INK, background: "#fff", fontFamily: "inherit", outline: "none", width: "100%" }} />
+                    <input value={priceMin} onChange={(e) => setPriceMin(e.target.value)} inputMode="numeric" placeholder={t("Từ", "From")} aria-label={t("Giá từ", "Price from")} className="min-w-0 flex-1" style={{ height: 42, border: `1px solid ${LINE}`, borderRadius: 12, padding: "0 10px", fontSize: 13.5, fontWeight: 600, color: INK, background: "#fff", fontFamily: "inherit", width: "100%" }} />
                     <span style={{ color: MUTED, fontWeight: 700 }}>–</span>
-                    <input value={priceMax} onChange={(e) => setPriceMax(e.target.value)} inputMode="numeric" placeholder={t("Đến", "To")} aria-label={t("Giá đến", "Price to")} className="min-w-0 flex-1" style={{ height: 42, border: `1px solid ${LINE}`, borderRadius: 12, padding: "0 10px", fontSize: 13.5, fontWeight: 600, color: INK, background: "#fff", fontFamily: "inherit", outline: "none", width: "100%" }} />
+                    <input value={priceMax} onChange={(e) => setPriceMax(e.target.value)} inputMode="numeric" placeholder={t("Đến", "To")} aria-label={t("Giá đến", "Price to")} className="min-w-0 flex-1" style={{ height: 42, border: `1px solid ${LINE}`, borderRadius: 12, padding: "0 10px", fontSize: 13.5, fontWeight: 600, color: INK, background: "#fff", fontFamily: "inherit", width: "100%" }} />
                   </div>
                 </div>
                 <label className="block min-w-0">
-                  <span style={{ display: "block", fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: MUTED, marginBottom: 6 }}>{t("Sắp xếp", "Sort")}</span>
-                  <select value={sort} onChange={(e) => setSort(e.target.value as "pop" | "asc" | "desc")} aria-label={t("Sắp xếp sản phẩm", "Sort products")} style={{ width: "100%", height: 42, border: `1px solid ${LINE}`, borderRadius: 12, padding: "0 10px", fontSize: 13.5, fontWeight: 600, color: INK, background: "#fff", fontFamily: "inherit", outline: "none", cursor: "pointer" }}>
+                  <span style={{ display: "block", fontSize: 13, fontWeight: 650, color: MUTED, marginBottom: 6 }}>{t("Sắp xếp", "Sort")}</span>
+                  <select value={sort} onChange={(e) => setSort(e.target.value as "pop" | "asc" | "desc")} aria-label={t("Sắp xếp sản phẩm", "Sort products")} style={{ width: "100%", height: 42, border: `1px solid ${LINE}`, borderRadius: 12, padding: "0 10px", fontSize: 13.5, fontWeight: 600, color: INK, background: "#fff", fontFamily: "inherit", cursor: "pointer" }}>
                     <option value="pop">{t("Mặc định", "Default")}</option>
                     <option value="asc">{t("Giá: thấp đến cao", "Price: low to high")}</option>
                     <option value="desc">{t("Giá: cao đến thấp", "Price: high to low")}</option>
@@ -3219,8 +3216,8 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
                   style={{
                     height: 42, padding: "0 17px", borderRadius: 999, border: "none", cursor: "pointer", fontFamily: "inherit",
                     fontSize: 14, fontWeight: 700, whiteSpace: "nowrap",
-                    background: on ? "linear-gradient(135deg,#0CA691,#0B8BD4)" : "#fff",
-                    color: on ? "#fff" : INK,
+                    background: on ? "var(--puni-action, #0B8BD4)" : "var(--shop-paper, #fff)",
+                    color: on ? "#fff" : "var(--shop-color, #131A22)",
                     boxShadow: on ? "0 8px 18px -8px rgba(11,139,212,.55)" : `inset 0 0 0 1px ${LINE}`,
                   }}
                 >
@@ -3234,10 +3231,10 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
               );
             })}
           </div>
-          <div className="flex items-end justify-between gap-3" style={{ marginTop: 10 }}>
-            <h3 className="min-w-0 truncate" style={{ fontSize: 15.5, fontWeight: 800, color: INK, letterSpacing: "-.01em" }}>{search.trim() ? t("Kết quả tìm kiếm", "Search results") : pill === "all" ? t("Sản phẩm", "Products") : (pills.find((pl) => pl.key === pill)?.label ?? t("Sản phẩm", "Products"))}</h3>
+          <div className="pap-tools flex items-center justify-between gap-3" style={{ marginTop: 10 }}>
+            <h3 className="min-w-0" style={{ fontSize: 16, fontWeight: 750, color: "var(--shop-color, #131A22)", letterSpacing: "-.015em" }}>{search.trim() ? t("Kết quả tìm kiếm", "Search results") : pill === "all" ? t("Sản phẩm", "Products") : (pills.find((pl) => pl.key === pill)?.label ?? t("Sản phẩm", "Products"))}</h3>
             <div className="flex flex-none items-end gap-3">
-              <span className="relative inline-flex items-center gap-1.5" style={{ fontSize: 11.5, color: MUTED, fontWeight: 600, paddingBottom: 1 }}>
+              <span className="pap-sort relative inline-flex items-center gap-1.5" style={{ fontSize: 13, color: "var(--shop-dim, #5B6B7A)", fontWeight: 600 }}>
                 {sort === "asc" ? t("Giá thấp nhất trước", "Lowest price first") : sort === "desc" ? t("Giá cao nhất trước", "Highest price first") : t("Mặc định", "Default")}
                 <span style={{ color: "#93A5B5", display: "inline-flex" }}><Svg d={IC.chevD} size={13} /></span>
                 <select value={sort} onChange={(e) => setSort(e.target.value as any)} aria-label={t("Sắp xếp sản phẩm", "Sort products")} className="absolute inset-0 h-full w-full cursor-pointer opacity-0">
@@ -3262,7 +3259,7 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
                     kẹp giấy của bản giấy v3); chân thẻ là số món
                     + nút ghost "Chi tiết" vào trang bộ sưu tập
                     (mua + thử trang trí làm bên trong). */}
-                <button type="button" onClick={() => router.push(DECOR_LIST_PATH)} className="pap-cover block w-full" style={{ aspectRatio: "16/8.6", background: "linear-gradient(120deg,#F04E8C,#FF8A00)" }}>
+                <button type="button" aria-label={t("Trang trí Discord", "Discord decor")} onClick={() => router.push(DECOR_LIST_PATH)} className="pap-cover block w-full" style={{ aspectRatio: "16/8.6", background: "linear-gradient(120deg,#F04E8C,#FF8A00)" }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src="/brand/decor-pin.jpg" alt="" className="absolute inset-0 h-full w-full object-cover" />
                   <span className="pin-tag absolute inline-flex items-center" style={{ top: 8, right: 8, background: "#fff", color: "#8A6D1F", fontSize: 10, fontWeight: 800, letterSpacing: ".07em", padding: "4px 8px 4px 6px", borderRadius: 999, boxShadow: "0 3px 8px rgba(19,26,34,.18)", gap: 4, zIndex: 4 }}>
@@ -3320,7 +3317,7 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
               const openBoost = () => router.push(BOOST_PATH);
               return (
                 <article className="pap-card flex flex-col">
-                  <button type="button" onClick={openBoost} className="pap-cover block w-full" style={{ aspectRatio: "16/8.6" }}>
+                  <button type="button" aria-label="Discord Boost" onClick={openBoost} className="pap-cover block w-full" style={{ aspectRatio: "16/8.6" }}>
                     <PubCover kind="boost" title="Boost Discord" uid="shop-boost-pin" boosts={minPkg.boosts} months={minPkg.months} />
                     {allOut && <OutOfStockTag />}
                     <span className="pin-tag absolute inline-flex items-center" style={{ top: 8, right: 8, background: "#fff", color: "#8A6D1F", fontSize: 10, fontWeight: 800, letterSpacing: ".07em", padding: "4px 8px 4px 6px", borderRadius: 999, boxShadow: "0 3px 8px rgba(19,26,34,.18)", gap: 4, zIndex: 4 }}>
@@ -3372,7 +3369,7 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
                   {/* Bìa là NÚT vào TRANG CHI TIẾT RIÊNG
                       /san-pham/<slug> (route thật) — kể cả khi
                       hết hàng khách vẫn vào xem được. */}
-                  <button type="button" onClick={() => router.push(p.slug ? productPath({ slug: p.slug, categoryId: p.categoryId }, catalog.categories) : `/user/shop/sp-${p.id}`)} className="pap-cover block w-full" style={{ aspectRatio: "16/8.6" }}>
+                  <button type="button" aria-label={p.name} onClick={() => router.push(p.slug ? productPath({ slug: p.slug, categoryId: p.categoryId }, catalog.categories) : `/user/shop/sp-${p.id}`)} className="pap-cover block w-full" style={{ aspectRatio: "16/8.6" }}>
                     {p.imageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={p.imageUrl} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
@@ -3440,10 +3437,10 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
                   <div data-santa-platform="cards" className={`pap-grid grid grid-cols-2 gap-[12px_10px] pb-4 pt-[12px] sm:gap-[18px] ${headerSearch ? "lg:grid-cols-4" : "lg:grid-cols-3"} lg:gap-[24px_20px]`}>
                     {decorHits.collections.map((c) => (
                       <article key={c.id} className="pap-card flex flex-col">
-                        <button type="button" onClick={() => router.push(decorCollectionPath(c.slug))} className="pap-cover block w-full" style={{ aspectRatio: "16/8.6", background: "linear-gradient(120deg,#F04E8C,#FF8A00)" }}>
+                        <button type="button" aria-label={c.name} onClick={() => router.push(decorCollectionPath(c.slug))} className="pap-cover block w-full" style={{ aspectRatio: "16/8.6", background: "linear-gradient(120deg,#F04E8C,#FF8A00)" }}>
                           {c.bannerUrl && (
                             // eslint-disable-next-line @next/next/no-img-element
-                            <img src={c.bannerUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                            <img src={c.bannerUrl} alt={c.name} loading="lazy" decoding="async" className="pap-banner absolute inset-0 h-full w-full object-cover" />
                           )}
                         </button>
                         {headerSearch ? (
@@ -3466,7 +3463,7 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
                   <div data-santa-platform="cards" className={`pap-grid grid grid-cols-2 gap-[12px_10px] pb-4 pt-[12px] sm:gap-[18px] ${headerSearch ? "lg:grid-cols-4" : "lg:grid-cols-3"} lg:gap-[24px_20px]`}>
                     {decorHits.items.map((p) => (
                       <article key={p.id} className="pap-card flex flex-col">
-                        <button type="button" onClick={() => router.push(decorItemPath(p.collectionSlug, p))} className="pap-cover block w-full" style={{ aspectRatio: "16/8.6", background: "#FFFFFF" }}>
+                        <button type="button" aria-label={p.name} onClick={() => router.push(decorItemPath(p.collectionSlug, p))} className="pap-cover block w-full" style={{ aspectRatio: "16/8.6", background: "#FFFFFF" }}>
                           {(p.animUrl || p.imageUrl) ? (
                             <DecorCoverPreview kind={p.kind} imageUrl={p.imageUrl} animUrl={p.animUrl} name={p.name} />
                           ) : <Cover name={p.name} catName="Trang trí Discord" h="100%" badge={false} />}
@@ -3535,7 +3532,7 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
  * hướng từ lưới là router.push sang route thật). */
 function ShopDetailPage({ api, detailKey }: { api: Api; detailKey: string }) {
   const cart = useCart();
-  const { t } = cart;
+  const { t, setCatalogRates } = cart;
   const router = useRouter();
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [loadErr, setLoadErr] = useState("");
@@ -3571,12 +3568,14 @@ function ShopDetailPage({ api, detailKey }: { api: Api; detailKey: string }) {
     let alive = true;
     api("/api/activity/user/shop/catalog")
       .then((d: any) => {
-        if (d?.fx) FXSTATE = { currency: d.fx.currency || "VND", rates: d.fx.rates || null, lang: d.fx.lang || "vi" };
-        if (alive) setCatalog(d);
+        if (!alive) return;
+        FXSTATE = { currency: d?.fx?.currency || "VND", rates: d?.fx?.rates || null, lang: d?.fx?.lang || "vi" };
+        setCatalogRates(FXSTATE.rates);
+        setCatalog(d);
       })
       .catch((e: any) => { if (alive) setLoadErr(String(e?.message || "Không tải được sản phẩm.")); });
     return () => { alive = false; };
-  }, [api]);
+  }, [api, setCatalogRates]);
 
   const boostId = detailKey.startsWith("boost-") ? Number(detailKey.slice("boost-".length)) : null;
   const productId = detailKey.startsWith("sp-") ? detailKey.slice("sp-".length) : null;
@@ -3730,7 +3729,7 @@ function ShopDetailPage({ api, detailKey }: { api: Api; detailKey: string }) {
               const pOut = p.variants.length > 0 && p.variants.every((v) => variantOut(v));
               return (
                 <article key={`rel-sp-${p.id}`} className="pap-card flex flex-col">
-                  <button type="button" onClick={() => router.push(p.slug ? productPath({ slug: p.slug, categoryId: p.categoryId }, catalog.categories) : `/user/shop/sp-${p.id}`)} className="pap-cover block w-full" style={{ aspectRatio: "16/8.6" }}>
+                  <button type="button" aria-label={p.name} onClick={() => router.push(p.slug ? productPath({ slug: p.slug, categoryId: p.categoryId }, catalog.categories) : `/user/shop/sp-${p.id}`)} className="pap-cover block w-full" style={{ aspectRatio: "16/8.6" }}>
                     {p.imageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={p.imageUrl} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
@@ -3776,7 +3775,7 @@ function ShopDetailPage({ api, detailKey }: { api: Api; detailKey: string }) {
  * chặn chọn cổng khi quá hạn — fail-closed 2 lớp). */
 function CheckoutPage({ api, code }: { api: Api; code: string }) {
   const cart = useCart();
-  const { t } = cart;
+  const { t, setCatalogRates } = cart;
   const router = useRouter();
   const clean = code.trim().toUpperCase();
   const [kind, setKind] = useState<PayView["kind"] | null>(clean.startsWith("BST") ? "boost" : null);
@@ -3801,10 +3800,17 @@ function CheckoutPage({ api, code }: { api: Api; code: string }) {
   // 1 lần để FXSTATE đúng ngôn ngữ/tiền tệ khách đã chọn; lỗi
   // thì giữ mặc định VNĐ — không chặn checkout).
   useEffect(() => {
+    let alive = true;
+    const update = (fx: Catalog["fx"] | null) => {
+      if (!alive) return;
+      FXSTATE = { currency: fx?.currency || "VND", rates: fx?.rates || null, lang: fx?.lang || "vi" };
+      setCatalogRates(FXSTATE.rates);
+    };
     api("/api/activity/user/shop/catalog")
-      .then((d: any) => { if (d?.fx) FXSTATE = { currency: d.fx.currency || "VND", rates: d.fx.rates || null, lang: d.fx.lang || "vi" }; })
-      .catch(() => { /* giữ FX mặc định */ });
-  }, [api]);
+      .then((d: Catalog) => update(d?.fx ?? null))
+      .catch(() => update(null));
+    return () => { alive = false; };
+  }, [api, setCatalogRates]);
 
   // Tải lần đầu + PHÂN GIẢI LOẠI ĐƠN theo mã: BST = boost;
   // PUNI = thử catalog trước, 404 (không phải đơn của khách ở

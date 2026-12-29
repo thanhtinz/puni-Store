@@ -38,6 +38,7 @@
 import { useContext, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatMoney } from "@/lib/money";
+import { cartFeedback } from "./cart-feedback";
 import { addToCart } from "@/components/cart";
 import { DetailLocaleCtx } from "./detail-client";
 import { KkDetailFrame, PlanInfoCard } from "./detail-hero";
@@ -226,7 +227,7 @@ export function PremiumWebBuyClient(props: {
 
   const cartGroup = props.cartProduct && v ? props.cartProduct.groups[v.id] : null;
   const cartable = !!props.cartProduct && !!v && !(cartGroup || "").startsWith("telegram_");
-  const addCurrentToCart = () => {
+  const addCurrentToCart = (button: HTMLButtonElement) => {
     if (!props.cartProduct || !v) return;
     /* Gói có trường bắt buộc chưa điền -> không cho vào giỏ,
        hiện cảnh báo ngay tại khối Thông tin Order (dữ liệu
@@ -267,6 +268,7 @@ export function PremiumWebBuyClient(props: {
       });
     }
     setAdded(true);
+    cartFeedback(button);
     toast.success(en ? "Added to cart" : "Đã thêm vào giỏ hàng");
     setTimeout(() => setAdded(false), 1500);
   };
@@ -350,7 +352,7 @@ export function PremiumWebBuyClient(props: {
           <input
             name="quantity" type="number" min={1} max={props.maxQty} value={qty}
             onChange={(e) => setQty(Math.min(props.maxQty, Math.max(1, parseInt(e.target.value) || 1)))}
-            className="outline-none"
+            aria-label={lang === "ru" ? "Количество" : en ? "Quantity" : "Số lượng"}
             style={{ flex: "1 1 0", minWidth: 0, fontSize: 16, fontWeight: 700, textAlign: "center", border: "none", borderLeft: `1px solid ${KK_LINE}`, borderRight: `1px solid ${KK_LINE}`, fontFamily: "inherit", color: KK_INK }}
           />
         }
@@ -369,13 +371,14 @@ export function PremiumWebBuyClient(props: {
           <div className="grid gap-2.5">
             {fieldDefs.map((f) => (
               <div key={f.label} className="block">
-                <CustomFieldLabel def={f} muted={KK_MUTED} en={en} />
+                <CustomFieldLabel def={f} muted={KK_MUTED} en={en} ru={lang === "ru"} />
                 <CustomFieldInput
                   def={f}
                   value={customValues[f.label] || ""}
                   onChange={(val) => { setCustomValues((cur) => ({ ...cur, [f.label]: val })); setCustomWarn(false); }}
                   line={KK_LINE}
                   en={en}
+                  ru={lang === "ru"}
                 />
               </div>
             ))}
@@ -432,9 +435,11 @@ export function PremiumWebBuyClient(props: {
                     value={couponInput}
                     onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setCouponChecked(false); }}
                     onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
-                    placeholder={en ? "Enter discount code" : "Nhập mã giảm giá"}
+                    aria-label={lang === "ru" ? "Промокод" : en ? "Discount code" : "Mã giảm giá"}
+                    aria-invalid={couponChecked && !!couponInput.trim()}
+                    placeholder={lang === "ru" ? "Введите промокод" : en ? "Enter discount code" : "Nhập mã giảm giá"}
                     autoComplete="off"
-                    className="w-full outline-none"
+                    className="w-full"
                     style={{ flex: "1 1 0", minWidth: 0, border: `1px solid ${KK_LINE}`, borderRadius: 12, padding: "11px 13px", fontSize: 14, textTransform: "uppercase", fontFamily: "inherit" }}
                   />
                   <button type="button" onClick={onApplyCoupon} disabled={!couponInput.trim()} className="shrink-0 text-white disabled:opacity-50" style={{ border: "none", borderRadius: 12, padding: "0 18px", fontSize: 14, fontWeight: 700, background: KK_BTN_BG, cursor: "pointer", fontFamily: "inherit" }}>
@@ -442,7 +447,7 @@ export function PremiumWebBuyClient(props: {
                   </button>
                 </div>
                 {couponChecked && couponInput.trim() ? (
-                  <p className="mt-2 rounded-xl px-3 py-2" style={{ background: "#FDECEA", color: "#B3261E", fontSize: 12.5, fontWeight: 600, lineHeight: 1.5 }}>
+                  <p role="alert" className="mt-2 rounded-xl px-3 py-2" style={{ background: "#FDECEA", color: "#B3261E", fontSize: 12.5, fontWeight: 600, lineHeight: 1.5 }}>
                     {en ? "This code is invalid or the order does not meet its conditions." : "Mã không hợp lệ hoặc đơn chưa đủ điều kiện áp mã."}
                   </p>
                 ) : null}
@@ -481,7 +486,7 @@ export function PremiumWebBuyClient(props: {
           thức nút + cùng icon zap. */}
       <div className="mt-4 flex gap-2.5">
         {props.loggedIn ? (
-          <button type="submit" disabled={webBusy} className="flex items-center justify-center gap-2 text-white disabled:opacity-60" style={{ flex: "1 1 0", minWidth: 0, background: KK_BTN_BG, color: "#fff", border: "none", borderRadius: 14, padding: "13px 0", fontWeight: 800, fontSize: 15.5, cursor: "pointer", fontFamily: "inherit" }}>
+          <button type="submit" aria-busy={webBusy} disabled={webBusy} className="flex items-center justify-center gap-2 text-white disabled:opacity-60" style={{ flex: "1 1 0", minWidth: 0, background: KK_BTN_BG, color: "#fff", border: "none", borderRadius: 14, padding: "13px 0", fontWeight: 800, fontSize: 15.5, cursor: "pointer", fontFamily: "inherit" }}>
             <KkSvg d={KK_IC.zap} size={18} fill />
             {webBusy ? (en ? "Creating order…" : "Đang tạo đơn…") : (en ? "Order now" : "Đặt hàng ngay")}
           </button>
@@ -492,7 +497,9 @@ export function PremiumWebBuyClient(props: {
           </a>
         )}
         {cartable ? (
-          <button type="button" onClick={addCurrentToCart} aria-label={en ? "Add to cart" : "Thêm vào giỏ hàng"} title={en ? "Add to cart" : "Thêm vào giỏ hàng"} className="grid shrink-0 place-items-center transition-colors" style={{ width: 52, borderRadius: 14, background: added ? "#E5F5EC" : "#fff", border: "none", boxShadow: `inset 0 0 0 1.5px ${added ? "#9FD4B4" : KK_BLUE_BRIGHT}`, color: added ? "#12703C" : KK_BLUE_BRIGHT, cursor: "pointer" }}>
+          <button type="button" onClick={(e) => addCurrentToCart(e.currentTarget)} data-cart-added={added}
+            aria-label={added ? (lang === "ru" ? "В корзине" : en ? "Added to cart" : "Đã thêm vào giỏ") : (lang === "ru" ? "В корзину" : en ? "Add to cart" : "Thêm vào giỏ hàng")}
+            title={lang === "ru" ? "В корзину" : en ? "Add to cart" : "Thêm vào giỏ hàng"} className="grid shrink-0 place-items-center transition-colors" style={{ width: 52, borderRadius: 14, background: added ? "#E5F5EC" : "#fff", border: "none", boxShadow: `inset 0 0 0 1.5px ${added ? "#9FD4B4" : KK_BLUE_BRIGHT}`, color: added ? "#12703C" : KK_BLUE_BRIGHT, cursor: "pointer" }}>
             {added ? <KkSvg d={KK_IC.check} size={21} /> : <KkSvg d={KK_IC.cartPlus} size={21} />}
           </button>
         ) : null}

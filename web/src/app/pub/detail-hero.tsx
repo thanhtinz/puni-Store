@@ -243,6 +243,7 @@ export function HeroSocialButtons({ entity, showWatch = true }: { entity: Social
         type="button"
         onClick={() => toggle("favorite")}
         disabled={busy}
+        className="puni-like"
         aria-pressed={fav}
         aria-label={fav ? (t.favRemoveLabel ?? (lang === "en" ? "Remove from favorites" : "Bỏ yêu thích")) : (t.favAddLabel ?? (lang === "en" ? "Add to favorites" : "Thêm vào yêu thích"))}
         title={fav ? (t.favRemoveLabel ?? (lang === "en" ? "Remove from favorites" : "Bỏ yêu thích")) : (t.favAddLabel ?? (lang === "en" ? "Add to favorites" : "Thêm vào yêu thích"))}

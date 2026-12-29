@@ -159,15 +159,12 @@ for (const patch of [
       await p.locator("main .shopLinks .serviceBrand.loaded").count(),
       2,
     );
-    const skySize = await p.evaluate(async () => {
-      const img = new Image();
-      img.src = getComputedStyle(
-        document.querySelector(".storeHero"),
-      ).backgroundImage.match(/url\("([^"]+)"\)/)[1];
+    const poster = await p.evaluate(async () => {
+      const img = document.querySelector(".storeHero .posterCat");
       await img.decode();
-      return [img.naturalWidth, img.naturalHeight];
+      return [img.naturalWidth, img.naturalHeight, img.clientWidth > 100];
     });
-    assert.deepEqual(skySize, [2062, 763]);
+    assert.deepEqual(poster, [490, 370, true]);
     await p.fill("#storeSearch", "nitro");
     assert.equal(await p.isVisible(".storeHero"), false);
     await p.tap(".storeDiscovery .clearStore");

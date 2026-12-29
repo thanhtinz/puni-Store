@@ -41,7 +41,7 @@ export function CollectionsPager({ cols, collectionLabel, itemsSellingTpl, explo
   const items = cols.slice((safePage - 1) * PER_PAGE, safePage * PER_PAGE);
   const go = (p: number) => {
     setPage(Math.min(Math.max(1, p), pageCount));
-    topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    topRef.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
   };
   const pageNums: (number | "…")[] = [];
   if (pageCount <= 7) { for (let i = 1; i <= pageCount; i++) pageNums.push(i); }
@@ -98,14 +98,14 @@ export function CollectionsPager({ cols, collectionLabel, itemsSellingTpl, explo
       </div>
       {pageCount > 1 ? (
         <>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-1.5">
+          <div className="puni-pager mt-6 flex flex-wrap items-center justify-center gap-1.5">
             <button type="button" disabled={safePage <= 1} onClick={() => go(safePage - 1)} className="disabled:opacity-45" style={{ ...pageBtnStyle(false), padding: "0 14px" }}>
               ← {en ? "Prev" : "Trước"}
             </button>
             {pageNums.map((n, i) => n === "…" ? (
               <span key={`e${i}`} className="grid place-items-center" style={{ minWidth: 28, height: 40, color: MUTED, fontWeight: 700 }}>…</span>
             ) : (
-              <button key={n} type="button" onClick={() => go(n)} style={pageBtnStyle(n === safePage)}>{n}</button>
+              <button key={n} type="button" aria-current={n === safePage ? "page" : undefined} onClick={() => go(n)} style={pageBtnStyle(n === safePage)}>{n}</button>
             ))}
             <button type="button" disabled={safePage >= pageCount} onClick={() => go(safePage + 1)} className="disabled:opacity-45" style={{ ...pageBtnStyle(false), padding: "0 14px" }}>
               {en ? "Next" : "Sau"} →

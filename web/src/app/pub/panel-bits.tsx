@@ -16,25 +16,15 @@
  *  khác nhau — chỉ VIEW dùng chung). */
 import { useEffect, useRef, type ReactNode } from "react";
 
-export const KK_INK = "#131A22";
-export const KK_MUTED = "#5B6B7A";
-export const KK_LINE = "#E7EDF2";
-export const KK_BLUE = "#2563EB";
-/** Nền NÚT CHÍNH của web khách (Tín chê 2026-12-04 19:32:
- *  xanh phẳng #2563EB "âm u" — chuyển gradient xanh DƯƠNG
- *  TƯƠI #3B82F6 -> #2563EB, chữ luôn TRẮNG; hover đậm hơn
- *  một nấc dùng KK_BTN_BG_HOVER). Mọi nút chính (Đặt hàng
- *  ngay / Đăng nhập / Áp dụng / Thanh toán / Chọn...) dùng
- *  đúng 2 hằng này — sửa một chỗ, tươi đồng loạt. */
-export const KK_BTN_BG = "linear-gradient(135deg,#3B82F6,#2563EB)";
-export const KK_BTN_BG_HOVER = "linear-gradient(135deg,#2E7CF6,#1D4ED8)";
-/** Xanh tươi cho nút PHỤ dạng viền (viền + icon/chữ trên nền
- *  trắng) — sáng hơn KK_BLUE một nấc cho cùng hệ tươi. */
-export const KK_BLUE_BRIGHT = "#2E7CF6";
-export const KK_NAVY_BTN = "#35507E";
-/** Nền nút Áp dụng mã giảm — gradient xanh ngọc -> xanh dương
- *  (đúng hằng CORAL của web-shop-v10). */
-export const KK_CORAL = "linear-gradient(135deg,#0CA691,#0B8BD4)";
+export const KK_INK = "#211d36";
+export const KK_MUTED = "#625d72";
+export const KK_LINE = "#e3dfe9";
+export const KK_BLUE = "#6237df";
+export const KK_BTN_BG = "#6237df";
+export const KK_BTN_BG_HOVER = "#4920b2";
+export const KK_BLUE_BRIGHT = "#6237df";
+export const KK_NAVY_BTN = "#332953";
+export const KK_CORAL = "#6237df";
 
 export function KkSvg({ d, size = 18, fill = false }: { d: string; size?: number; fill?: boolean }) {
   return (
@@ -160,7 +150,7 @@ export function KkPlanCell({ name, outLabel, priceNode, subNode, selected, disab
         display: "flex", alignItems: "center", gap: 10, width: "100%", minHeight: KK_PLAN_ROW_H,
         padding: "5px 12px", textAlign: "left",
         border: "none", borderBottom: "1px solid #E7EDF2",
-        background: selected ? "#EEF4FF" : "#fff",
+        background: selected ? "#f0ebff" : "#fff",
         boxShadow: selected ? `inset 0 0 0 1.5px ${KK_BLUE}` : "none",
         cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.55 : 1, fontFamily: "inherit",
       }}
@@ -172,7 +162,7 @@ export function KkPlanCell({ name, outLabel, priceNode, subNode, selected, disab
         </span>
         {subNode ? <span style={{ display: "block", fontSize: 11, color: KK_MUTED, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginTop: 1 }}>{subNode}</span> : null}
       </span>
-      <b style={{ fontSize: 14.5, fontWeight: 800, color: selected ? "#1D4ED8" : "#0F2A6B", whiteSpace: "nowrap" }}>{priceNode}</b>
+      <b style={{ fontSize: 14.5, fontWeight: 800, color: selected ? "#5024c5" : KK_INK, whiteSpace: "nowrap" }}>{priceNode}</b>
       {selected ? (
         <span aria-hidden="true" style={{ flex: "none", width: 18, height: 18, borderRadius: "50%", background: KK_BLUE, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center" }}>
           <KkSvg d={KK_IC.check} size={11} />
@@ -215,7 +205,7 @@ export function KkCouponHeader({ open, onToggle, label, discountNode }: {
   open: boolean; onToggle: () => void; label: ReactNode; discountNode?: ReactNode;
 }) {
   return (
-    <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-2.5 text-left" style={{ border: `1px solid ${KK_LINE}`, borderRadius: 12, padding: "12px 14px", background: "#F8FAFC", fontSize: 14, fontWeight: 700, color: KK_INK, cursor: "pointer", fontFamily: "inherit" }}>
+    <button type="button" onClick={onToggle} aria-expanded={open} className="puni-coupon flex w-full items-center gap-2.5 text-left" style={{ border: `1px solid ${KK_LINE}`, borderRadius: 12, padding: "12px 14px", background: "#F8FAFC", fontSize: 14, fontWeight: 700, color: KK_INK, cursor: "pointer", fontFamily: "inherit" }}>
       <span style={{ color: "#0B8BD4", display: "inline-flex" }}><KkSvg d={KK_IC.ticket} size={19} /></span>
       <span style={{ flex: "1 1 0", minWidth: 0 }}>{label}</span>
       {discountNode}
@@ -231,7 +221,7 @@ export function KkCouponAppliedRow({ text, removeLabel, onRemove }: {
   text: ReactNode; removeLabel: string; onRemove: () => void;
 }) {
   return (
-    <div className="flex items-center gap-2.5" style={{ border: "1px solid #CFEAE2", background: "#F4FBF9", borderRadius: 12, padding: "10px 12px" }}>
+    <div role="status" className="puni-applied flex items-center gap-2.5" style={{ border: "1px solid #CFEAE2", background: "#F4FBF9", borderRadius: 12, padding: "10px 12px" }}>
       <span style={{ color: "#12703C", display: "inline-flex" }}><KkSvg d={KK_IC.check} size={16} /></span>
       <span style={{ flex: "1 1 0", minWidth: 0, fontSize: 13.5, fontWeight: 700, color: "#12703C" }}>{text}</span>
       <button type="button" onClick={onRemove} style={{ border: "none", background: "transparent", color: "#B3261E", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", padding: 2 }}>
@@ -250,7 +240,7 @@ export function KkSummaryBox({ rows, totalLabel, totalNode }: {
   return (
     <div className="mt-4" style={{ background: "#F5F8FA", borderRadius: 16, padding: "14px 16px" }}>
       {rows.map((r, i) => (
-        <div key={i} className="flex items-baseline justify-between gap-3" style={i > 0 ? { marginTop: 6 } : undefined}>
+        <div key={i} data-discount={!!r.green} className="flex items-baseline justify-between gap-3" style={i > 0 ? { marginTop: 6 } : undefined}>
           <span style={{ fontSize: 14, color: r.green ? "#12703C" : KK_MUTED, fontWeight: 600 }}>{r.label}</span>
           <b style={{ fontSize: 14.5, ...(r.green ? { color: "#12703C" } : {}) }}>{r.value}</b>
         </div>

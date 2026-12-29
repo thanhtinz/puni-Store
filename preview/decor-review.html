@@ -1,5 +1,30 @@
 <!doctype html>
 <html lang="vi">
+<!--
+  CSS interactions adapted from Lucian UX/UI Prompt #178, #292, #416, #434 for Puni Store.
+  https://lucianlabs.dev/en/uxui-prompt/
+  MIT License
+
+  Copyright (c) 2026 Seokwoooo
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+-->
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -9,465 +34,327 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; img-src data: https://cdn.discordapp.com; style-src 'unsafe-inline'; script-src 'sha256-__HASH__'; base-uri 'none'; form-action 'none'"
     />
-    <title>Đối chiếu Decor · Puni Store</title>
+    <title data-i="Đối chiếu Decor · Puni Store|Decor review · Puni Store|Сверка декора · Puni Store">Đối chiếu Decor · Puni Store</title>
     <style>
-      * {
-        box-sizing: border-box;
-      }
+      * { box-sizing: border-box; }
       :root {
-        --ink: #211934;
-        --dim: #645e73;
-        --violet: #6335c5;
-        --line: #e4dfef;
-        --light: #ede7ff;
-        --paper: #f8f7fc;
+        color-scheme: light;
+        --page: #faf9f6;
+        --surface: #fff;
+        --ink: #211d36;
+        --muted: #655f74;
+        --rule: #e2dfea;
+        --field: #bdb7cb;
+        --accent: #6237df;
+        --tint: #eee9ff;
+        --peach: #ffe2c6;
+        --warm: #823008;
+        --good: #116555;
+        --mint: #ddf5eb;
+        --error: #a73536;
+        --danger: #ffeaec;
       }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --page: #181625;
+        --surface: #211f32;
+        --ink: #f6f4ff;
+        --muted: #c2bbd4;
+        --rule: #413c56;
+        --field: #736b89;
+        --accent: #c3adff;
+        --tint: #392f5c;
+        --peach: #503426;
+        --warm: #ffcc99;
+        --good: #8ce4c9;
+        --mint: #1a423d;
+        --error: #ffa5a5;
+        --danger: #522936;
+      }
+      [hidden] { display: none !important; }
       body {
         margin: 0;
-        background: var(--paper);
         color: var(--ink);
-        font:
-          15px/1.45 "Segoe UI",
-          Arial,
-          sans-serif;
-      }
-      .wrap {
-        max-width: 1200px;
-        width: 92%;
-        margin: auto;
-      }
-      header {
-        background: #fff;
-        border-bottom: 1px solid var(--line);
-      }
-      .row {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-      }
-      header .row {
-        height: 68px;
-      }
-      header img {
-        border-radius: 11px;
-      }
-      header b {
-        letter-spacing: -0.8px;
-        font-size: 22px;
-      }
-      header span {
-        border-left: 1px solid var(--line);
-        padding-left: 16px;
-        color: var(--dim);
-      }
-      header small {
-        margin-left: auto;
-        color: #266953;
-        font-weight: 650;
-        background: #e6f7ef;
-        padding: 6px 13px;
-        border-radius: 22px;
-      }
-      h1 {
-        font-size: clamp(26px, 3.2vw, 38px);
-        letter-spacing: -1.3px;
-        margin: 0;
-        line-height: 1.2;
-      }
-      .intro {
-        margin: 34px 0 24px;
-        justify-content: space-between;
-        flex-wrap: wrap;
-      }
-      p {
-        margin: 6px 0 0;
-        color: var(--dim);
-      }
-      .counts {
-        display: flex;
-        gap: 28px;
-      }
-      .counts div {
-        font-size: 14px;
-        color: var(--dim);
-      }
-      strong {
-        display: block;
-        font-size: 24px;
-        color: var(--ink);
-        line-height: 1.3;
+        background: var(--page);
+        font: 15px/1.48 "Segoe UI", system-ui, sans-serif;
         font-variant-numeric: tabular-nums;
-      }
-      strong:first-letter {
-        letter-spacing: -1px;
-      }
-      .tabs {
-        gap: 4px;
-        flex-wrap: wrap;
-        border-bottom: 1px solid var(--line);
-        margin-bottom: 18px;
-      }
-      button,
-      input,
-      select {
-        font: inherit;
-        color: inherit;
-        border: 1px solid var(--line);
-        background: white;
-        border-radius: 12px;
-        min-width: 0;
-        min-height: 44px;
-        padding: 8px 14px;
-      }
-      button,
-      select,
-      label,
-      input[type="checkbox"] {
-        cursor: pointer;
-      }
-      button {
-        font-weight: 600;
-      }
-      button:hover:enabled {
-        background: var(--light);
-        color: var(--violet);
-      }
-      button:disabled {
-        opacity: 0.62;
-        cursor: default;
-      }
-      :focus-visible {
-        outline: 3px solid #8962ef;
-        outline-offset: 2px;
-      }
-      .tabs button {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 12px 14px;
-        background: none;
-        border: 0;
-        border-bottom: 3px solid transparent;
-        border-radius: 0;
-        color: var(--dim);
-      }
-      .tabs button[aria-pressed="true"] {
-        border-color: var(--violet);
-        color: var(--violet);
-      }
-      .tabs span {
-        font-size: 13px;
-        background: #ebe9f2;
-        border-radius: 8px;
-        padding: 1px 7px;
-      }
-      .tabs [aria-pressed="true"] span {
-        background: var(--light);
-      }
-      .filters {
-        display: grid;
-        grid-template-columns: 2fr 1fr 1fr;
-        gap: 12px;
-      }
-      .filters > * {
-        width: 100%;
-        text-overflow: ellipsis;
-      }
-      #query {
-        padding-left: 40px;
-      }
-      .search {
-        position: relative;
-      }
-      .search svg {
-        position: absolute;
-        top: 13px;
-        left: 14px;
-        color: var(--dim);
-      }
-      .search input {
-        width: 100%;
-      }
-      .tools {
-        justify-content: space-between;
-        margin: 10px 0;
-        font-size: 14px;
-        color: var(--dim);
-      }
-      .link {
-        color: var(--violet);
-        background: none;
-        border: 0;
-        padding: 6px 4px;
-      }
-      [hidden] {
-        display: none !important;
-      }
-      main {
-        padding-bottom: 130px;
-      }
-      #grid {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 18px;
-      }
-      .item {
-        background: white;
-        min-width: 0;
-        border: 1px solid var(--line);
-        border-radius: 19px;
-        padding: 7px;
-        box-shadow: 0 3px 8px #21193404;
-        position: relative;
-        display: flex;
-        flex-direction: column;
-      }
-      .item:has(:checked) {
-        border-color: var(--violet);
-        box-shadow: 0 0 0 1px var(--violet);
-      }
-      label.item:hover {
-        box-shadow: 0 6px 20px #21193412;
-        border-color: #aa8bea;
-      }
-      .art {
-        position: relative;
-        height: 154px;
-        display: grid;
-        place-items: center;
-        overflow: hidden;
-        border-radius: 13px;
-        background: radial-gradient(ellipse at 50% 75%, #4d466d, #252438);
-        color: #fff;
-        font-size: 14px;
-        text-align: center;
-      }
-      .art img {
-        width: 100%;
-        height: 100%;
-        padding: 12px;
-        position: absolute;
-        inset: 0;
-        object-fit: contain;
-      }
-      .AVATAR_DECORATION .art:has(img):before {
-        content: "";
-        width: 79px;
-        aspect-ratio: 1;
-        border-radius: 50%;
-        background: #ffffff16;
-        border: 1px solid #ffffff15;
-      }
-      .item input {
-        position: absolute;
-        top: 16px;
-        right: 16px;
-        accent-color: var(--violet);
-        width: 22px;
-        height: 22px;
-        margin: 0;
-        min-height: 0;
-      }
-      .meta {
-        padding: 12px 8px 8px;
-        display: flex;
-        flex-direction: column;
-        flex: 1;
         overflow-wrap: anywhere;
       }
-      .kind {
-        font-size: 12px;
-        font-weight: 650;
-        color: var(--violet);
+      :where(h1, h2, p) { margin: 0; }
+      h1, h2, b, strong { font-weight: 700; }
+      h1 { font-size: clamp(26px, 3.1vw, 39px); line-height: 1.16; letter-spacing: -.045em; }
+      h2 { font-size: 21px; line-height: 1.28; letter-spacing: -.025em; }
+      p, small, .muted { color: var(--muted); }
+      small { font-size: 13px; }
+      svg { display: block; flex: none; width: 19px; height: 19px; }
+      a { color: var(--accent); text-decoration: none; }
+      button, input, select, .button {
+        background: var(--surface);
+        color: var(--ink);
+        border: 1px solid var(--field);
+        max-width: 100%;
+        min-width: 0;
+        min-height: 42px;
+        border-radius: 10px;
+        font: inherit;
+        padding: 8px 13px;
       }
-      h2 {
-        font-size: 17px;
-        line-height: 1.25;
-        letter-spacing: -0.35px;
-        margin: 4px 0;
-      }
-      .meta p {
+      input::placeholder { color: var(--muted); opacity: 1; }
+      input[type=checkbox] {
+        accent-color: #6237df;
+        width: 20px;
+        height: 20px;
+        min-height: 0;
         margin: 0;
-        font-size: 14px;
-        padding-bottom: 12px;
       }
-      code {
-        font:
-          13px/1.4 Consolas,
-          monospace;
-        color: var(--dim);
-        margin-top: auto;
+      button, .button {
+        display: inline-flex;
+        justify-content: center;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 14px;
+        line-height: 1.32;
+      }
+      :where(button:not(:disabled), .button, nav a):hover { color: var(--accent); background: var(--tint); }
+      button:not(:disabled):hover, .button:hover { color: var(--accent); border-color: var(--accent); background: var(--tint); }
+      .primary { background: #6237df; border-color: #6237df; color: white; }
+      .primary:not(:disabled):hover { background: #4722b3; border-color: #4722b3; color: white; }
+      button:disabled { cursor: default; background: var(--page); color: var(--muted); border-color: var(--rule); }
+      :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+      .wrap { max-width: 1376px; padding-inline: clamp(16px, 4vw, 56px); margin-inline: auto; }
+      header { background: var(--surface); border-bottom: 1px solid var(--rule); }
+      .row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+      header .row { min-height: 72px; gap: 12px; }
+      .brand {
+        display: flex;
+        gap: 7px;
+        align-items: center;
+        font-weight: 800;
+        font-size: 24px;
+        letter-spacing: -.055em;
+      }
+      .brand b { color: var(--accent); font-weight: inherit; }
+      .brand svg { width: 32px; height: 32px; }
+      .context {
+        padding-left: 15px;
+        border-left: 1px solid var(--rule);
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .push { margin-left: auto; }
+      header :is(button, select) { padding: 7px 10px; border-color: var(--rule); }
+      #theme { width: 42px; }
+      #theme svg:last-child, [data-theme="dark"] #theme svg:first-child { display: none; }
+      [data-theme="dark"] #theme svg:last-child { display: block; }
+      .flag { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+      .flag::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+      @media (max-width: 760px) {
+        .context { display: none; }
+        .wrap { padding-inline: 16px; }
+        header .row { min-height: 64px; gap: 7px; }
+        .brand { font-size: 20px; gap: 4px; }
+        .brand svg { width: 27px; height: 27px; }
+        header :is(button, select) { padding-inline: 8px; }
+        input, select { font-size: 16px; }
+        button, .button, input, select { min-height: 44px; }
+      }
+      .brand img { border-radius: 10px; }
+      .readonly {
+        padding: 5px 10px; color: var(--good); background: var(--mint); border-radius: 7px;
+      }
+      .intro { margin-block: 35px 26px; justify-content: space-between; gap: 20px; }
+      .intro > div:first-child { flex: 1 1 465px; }
+      #note { max-width: 640px; margin-top: 10px; font-size: 14px; }
+      .counts { display: flex; flex-wrap: wrap; gap: 22px; color: var(--muted); }
+      .counts div + div { border-left: 1px solid var(--rule); padding-left: 22px; }
+      .counts strong { display: block; color: var(--ink); font-size: 26px; letter-spacing: -.035em; line-height: 1.3; }
+      .tabs { border-bottom: 1px solid var(--rule); gap: 6px; }
+      .tabs button {
+        border: none; border-bottom: 3px solid transparent; border-radius: 0;
+        background: none; color: var(--muted); min-height: 46px; padding-inline: 10px;
+      }
+      .tabs button:hover { border-color: var(--rule); }
+      .tabs button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+      .tabs span { border-radius: 6px; padding: 3px 6px; font-weight: 700; font-size: 13px; background: var(--rule); }
+      .tabs [aria-pressed=true] span { background: var(--tint); }
+      .filters { display: grid; grid-template-columns: minmax(0,2fr) repeat(2,minmax(0,1fr)); gap: 12px; margin-top: 22px; }
+      .search { position: relative; min-width: 0; }
+      .search svg { position: absolute; top: 13px; left: 13px; color: var(--muted); }
+      .search input { padding-left: 40px; width: 100%; }
+      .tools { margin-block: 9px; justify-content: space-between; color: var(--muted); font-size: 14px; }
+      .link, .link:disabled { border: 1px solid transparent; background: none; }
+      .link:not(:disabled) { color: var(--accent); }
+      main { padding-bottom: calc(130px + env(safe-area-inset-bottom)); }
+      html { scroll-padding-bottom: 100px; }
+      #grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 20px; }
+      .item {
+        background: var(--surface); border: 1px solid var(--rule); border-radius: 15px;
+        padding: 8px; display: flex; flex-direction: column; position: relative;
+      }
+      label.item { cursor: pointer; }
+      .item:has(:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+      .item:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 4px; }
+      label.item:hover { border-color: var(--accent); }
+      .art {
+        background: #29263e; position: relative; aspect-ratio: 1.6; color: white;
+        display: grid; place-items: center; border-radius: 10px; text-align: center;
+        font-size: 13px; overflow: hidden;
+      }
+      .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 10px; }
+      .AVATAR_DECORATION .art:has(img)::before {
+        content: ""; width: 34%; aspect-ratio: 1; border-radius: 50%; background: #ffffff12;
+      }
+      .meta { display: flex; flex-direction: column; flex: 1; padding: 14px 9px 8px; gap: 3px; min-width: 0; }
+      .meta h2 { font-size: 17px; letter-spacing: -.018em; }
+      .meta p { font-size: 14px; margin-bottom: 8px; }
+      .meta code { font: 13px/1.4 Consolas,monospace; color: var(--muted); margin-top: auto; }
+      .kind { color: var(--accent); font-size: 13px; font-weight: 600; }
+      .item input[type=checkbox] {
+        position: absolute; top: 18px; right: 18px; width: 22px; height: 22px;
+        outline-color: #fff;
       }
       footer {
-        position: fixed;
-        bottom: 0;
-        width: 100%;
-        background: white;
-        box-shadow: 0 -3px 14px #21193409;
-        border-top: 1px solid var(--line);
-        padding: 14px 0 calc(14px + env(safe-area-inset-bottom));
+        background: var(--surface); border-top: 1px solid var(--rule); z-index: 1; width: 100%; position: fixed;
+        bottom: 0; padding-block: 14px calc(14px + env(safe-area-inset-bottom));
       }
-      footer .row {
-        justify-content: flex-end;
-      }
-      footer b {
-        margin-right: auto;
-      }
-      #save {
-        background: var(--violet);
-        border-color: var(--violet);
-        color: white;
-        padding: 10px 21px;
-      }
-      #save:hover:enabled {
-        background: #4620a4;
-      }
-      #empty {
-        text-align: center;
-        padding: 48px 0;
-      }
-      #more {
-        margin: 28px auto;
-        display: block;
-      }
-      @media (max-width: 1000px) {
-        #grid {
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-        }
+      footer .row { justify-content: end; }
+      #counter { margin-right: auto; }
+      #empty { padding: 30px 10px; text-align: center; }
+      #empty button { margin-top: 12px; }
+      #more { display: flex; margin: 24px auto 0; }
+      @media (max-width: 1020px) {
+        #grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
+        .intro > div:first-child { flex-basis: 375px; }
       }
       @media (max-width: 760px) {
-        #grid {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 12px;
-        }
-        .intro {
-          margin: 22px 0 14px;
-          gap: 16px;
-        }
-        .counts {
-          gap: 18px;
-        }
-        .counts div {
-          display: flex;
-          align-items: baseline;
-          gap: 6px;
-          font-size: 13px;
-        }
-        strong {
-          font-size: 19px;
-        }
-        .filters {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 8px;
-        }
-        .search {
-          grid-column: 1/-1;
-        }
-        .art {
-          height: 132px;
-        }
-        .meta {
-          padding: 10px 4px 6px;
-        }
-        h2 {
-          font-size: 16px;
-        }
-        .meta p {
-          font-size: 13px;
-        }
-        code {
-          font-size: 11px;
-        }
-        header span {
-          display: none;
-        }
-        header .row {
-          height: 58px;
-        }
-        header b {
-          font-size: 19px;
-        }
-        header small {
-          padding: 5px 10px;
-        }
-        footer .row {
-          gap: 8px;
-          font-size: 14px;
-        }
-        #save {
-          padding: 8px 11px;
-        }
-        button,
-        input,
-        select {
-          font-size: 14px;
-          padding: 8px;
-        }
-        .tabs button {
-          padding: 10px 7px;
-        }
-        .item input {
-          width: 19px;
-          height: 19px;
-          top: 12px;
-          right: 12px;
-        }
+        .intro { margin-block: 22px 16px; gap: 14px; }
+        .counts { gap: 15px; font-size: 13px; }
+        .counts div + div { padding-left: 15px; }
+        .counts strong { font-size: 20px; display: inline; margin-right: 6px; }
+        .filters { margin-top: 16px; gap: 8px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+        .filters .search { grid-column: 1/-1; }
+        .filters select { padding-inline: 8px; }
+        .tabs button { padding: 6px; font-size: 14px; }
+        #grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+        footer .row { font-size: 14px; gap: 6px; }
+        footer button { padding-inline: 8px; }
+      }
+      @media (max-width: 520px) {
+        header .readonly { font-size: 12px; padding-inline: 7px; }
+        .tools { margin-block: 5px; }
+        #grid { grid-template-columns: minmax(0,1fr); gap: 0; }
         .item {
-          padding: 5px;
+          display: grid; grid-template-columns: 28% minmax(0,1fr) auto; align-items: center; gap: 11px;
+          border: 0; border-top: 1px solid var(--rule); border-radius: 0;
+          background: transparent; padding: 12px 4px;
         }
-        .art img {
-          padding: 9px;
+        .item:has(:checked) { background: var(--tint); box-shadow: none; }
+        .item input[type=checkbox] { position: static; }
+        .meta { padding: 0; gap: 1px; }
+        .meta h2 { font-size: 16px; }
+        .meta p { font-size: 13px; margin: 0; }
+        .meta code { font-size: 12px; }
+        .art { aspect-ratio: 1; font-size: 12px; }
+        .art img { padding: 4px; }
+        .AVATAR_DECORATION .art:has(img)::before { width: 56%; }
+        footer { padding-block: 8px calc(8px + env(safe-area-inset-bottom)); }
+      }
+      @media (max-width: 369px) {
+        .brand span { display: none; }
+      }
+      @media (max-width: 390px) {
+        .counts { gap: 10px; }
+        .counts div + div { padding-left: 10px; }
+        .tabs button { max-width: calc(50% - 4px); }
+        footer .row { font-size: 13px; }
+        footer button { font-size: 13px; }
+        footer #counter { flex: 1 1 50px; }
+      }
+      @media (max-height: 380px) {
+        main { padding-bottom: 12px; }
+        footer { position: static; }
+      }
+      /* Lucian #434 input feedback. Focus stays visible without animation. */
+      :is(input:not([type=checkbox]), select):focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+      }
+      :is(input:user-invalid, input[aria-invalid=true], input.reverted) {
+        border-color: var(--error);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--error) 16%, transparent);
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        button, .button, input, select, nav a {
+          transition: color .16s, border-color .16s, background-color .16s,
+            box-shadow .18s, transform .2s cubic-bezier(.32,1.3,.5,1);
         }
-        .AVATAR_DECORATION .art:has(img):before {
-          width: 66px;
+        button:enabled:active { transform: scale(.975); }
+        input:user-invalid, input[aria-invalid=true], input.reverted {
+          animation: fieldNudge .24s ease-out;
         }
-        .tools {
-          margin: 5px 0;
-        }
-        .intro p {
-          font-size: 14px;
-        }
-        .row {
-          column-gap: 8px;
+        @keyframes fieldNudge {
+          25%, 75% { transform: translateX(-1.5px); }
+          50% { transform: translateX(2px); }
         }
       }
-      @media (max-width: 365px) {
-        #grid {
-          grid-template-columns: 1fr;
+      /* Lucian #416 segmented indicator, #292 filter reflow and #178 selection dock. */
+      #tabs { position: relative; }
+      #tabs.measured button[aria-pressed=true] { border-color: transparent; }
+      #tabs.measured::after {
+        content: ""; position: absolute; pointer-events: none; height: 3px;
+        background: var(--accent); border-radius: 3px;
+        left: 0; top: 0; width: 100px; transform-origin: left;
+        transform: translate(var(--start),var(--baseline)) scaleX(var(--tab-scale));
+      }
+      footer.in-use { border-color: var(--accent); }
+      footer.in-use #counter { color: var(--accent); }
+      .item:has(:checked) .kind { font-weight: 700; }
+      @media (prefers-reduced-motion: no-preference) {
+        #tabs.measured::after {
+          transition: transform .26s cubic-bezier(.25,1.06,.45,1);
         }
-        .counts {
-          flex-wrap: wrap;
-          gap: 8px;
+        .tabs span, .item, footer, #counter {
+          transition: border-color .2s, color .2s, background-color .2s, box-shadow .2s;
         }
-        footer .row {
-          flex-wrap: wrap;
+        #grid { overflow: clip; overflow-clip-margin: 7px; }
+        .item.reflow { animation: reflowItem .27s cubic-bezier(.3,1.06,.42,1); }
+        @keyframes reflowItem {
+          from { transform: translate(var(--shift-x), var(--shift-y)); opacity: .6; }
         }
+        footer.in-use #counter { animation: dockReady .28s cubic-bezier(.3,1.28,.48,1); }
+        @keyframes dockReady { from { opacity: .55; transform: translateY(5px); } }
       }
     </style>
   </head>
   <body>
     <header>
-      <div class="wrap row">
-        <img
-          src="data:image/svg+xml;base64,__CAT__"
-          width="38"
-          height="38"
-          alt=""
-        /><b>Puni Store</b><span>Quản trị</span><small>Chỉ đọc</small>
+      <div class="row wrap">
+        <div class="brand" aria-label="Puni Store"><img src="data:image/svg+xml;base64,__CAT__" width="36" height="36" alt="" /><span>puni<b>store</b></span></div>
+        <span class="context" data-i="Quản trị|Administration|Управление"></span>
+        <select id="locale" class="push" aria-label="Ngôn ngữ / Language / Язык">
+          <option value="vi">VI</option><option value="en">EN</option><option value="ru">RU</option>
+        </select>
+        <button id="theme" type="button">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z"/></svg>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0Z"/></svg>
+        </button>
+        <span class="readonly flag" data-i="Chỉ đọc|Read only|Чтение"></span>
       </div>
     </header>
     <main class="wrap">
       <div class="intro row">
         <div>
-          <h1>Đối chiếu Decor</h1>
+          <h1 data-i="Đối chiếu Decor|Decor review|Сверка декора"></h1>
           <p id="note"></p>
         </div>
         <div class="counts">
-          <div><strong id="total"></strong>Mẫu API</div>
-          <div><strong id="matched"></strong>Khớp với Puni</div>
+          <div><strong id="total"></strong><span id="sourceTotal"></span></div>
+          <div><strong id="matched"></strong><span data-i="Khớp với Puni|Matched to Puni|В Puni"></span></div>
         </div>
       </div>
-      <nav class="row tabs" aria-label="Trạng thái sản phẩm" id="tabs"></nav>
+      <nav class="row tabs" data-title="Trạng thái sản phẩm|Product status|Статус товара" id="tabs"></nav>
       <div class="filters">
         <div class="search">
           <svg
@@ -483,14 +370,15 @@
             <path d="m15 15 6 6" /></svg
           ><input
             id="query"
-            type="search"
             aria-label="Tìm tên, kiểu hoặc mã sản phẩm"
+            type="search"
+            data-title="Tìm tên, kiểu hoặc mã sản phẩm|Search name, type or ID|Название, тип или код"
             placeholder="Tìm tên, kiểu hoặc mã sản phẩm"
             maxlength="120"
           />
         </div>
-        <select id="group" aria-label="Bộ sưu tập"></select>
-        <select id="kind" aria-label="Loại Decor"></select>
+        <select id="group" data-title="Bộ sưu tập|Collection|Коллекция"></select>
+        <select id="kind" data-title="Loại Decor|Decor type|Вид декора"></select>
       </div>
       <div class="row tools">
         <span role="status" id="summary"></span
@@ -498,16 +386,16 @@
       </div>
       <div id="grid"></div>
       <div id="empty" hidden>
-        <h2>Không có mẫu phù hợp</h2>
-        <button id="reset" class="link">Xóa bộ lọc</button>
+        <h2 data-i="Không có mẫu phù hợp|No matching designs|Нет подходящих товаров"></h2>
+        <button id="reset" class="link" data-i="Xóa bộ lọc|Reset filters|Сбросить">Xóa bộ lọc</button>
       </div>
-      <button id="more" hidden>Xem thêm</button>
+      <button id="more" data-i="Xem thêm|Show more|Показать ещё" hidden>Xem thêm</button>
     </main>
     <footer>
       <div class="wrap row">
         <b aria-live="polite" id="counter"></b
-        ><button id="clear" class="link" disabled>Bỏ chọn</button
-        ><button id="save" disabled>Tải danh sách</button>
+        ><button id="clear" class="link" data-i="Bỏ chọn|Clear|Снять выбор" disabled>Bỏ chọn</button
+        ><button id="save" class="primary" data-i="Tải danh sách|Download list|Скачать" disabled>Tải danh sách</button>
       </div>
     </footer>
     <script id="payload" type="application/json">
@@ -515,35 +403,78 @@
     </script>
     <script>
       const $ = (id) => document.getElementById(id);
+      const languages = ["vi", "en", "ru"];
+      let lang = "vi";
+      try {
+        const saved = localStorage.getItem("puni-ops-lang");
+        if (languages.includes(saved)) lang = saved;
+        if (localStorage.getItem("puni-ops-theme") === "dark")
+          document.documentElement.dataset.theme = "dark";
+      } catch {}
+      const tr = (s) => s.split("|")[languages.indexOf(lang)] || s.split("|")[0];
+      function describeTheme() {
+        const dark = document.documentElement.dataset.theme === "dark";
+        $("theme").title = tr(dark ? "Chế độ sáng|Light mode|Светлая тема" : "Chế độ tối|Dark mode|Тёмная тема");
+        $("theme").setAttribute("aria-label", $("theme").title);
+      }
+      function translate() {
+        document.documentElement.lang = lang;
+        $("locale").value = lang;
+        for (const el of document.querySelectorAll("[data-i]"))
+          el.textContent = tr(el.dataset.i);
+        for (const el of document.querySelectorAll("[data-title]")) {
+          el.setAttribute("aria-label", tr(el.dataset.title));
+          if (el.tagName === "INPUT") el.placeholder = tr(el.dataset.title);
+        }
+        describeTheme();
+      }
+      $("theme").onclick = () => {
+        const root = document.documentElement;
+        root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+        describeTheme();
+        try { localStorage.setItem("puni-ops-theme", root.dataset.theme); } catch {}
+      };
+      $("locale").onchange = () => {
+        lang = $("locale").value;
+        try { localStorage.setItem("puni-ops-lang", lang); } catch {}
+        translate();
+        relabel();
+      };
+      translate();
       const { rows, total, matched, created, publicList } = JSON.parse(
         $("payload").textContent,
       );
-      const names = {
-        AVATAR_DECORATION: "Trang trí avatar",
-        PROFILE_EFFECT: "Hiệu ứng hồ sơ",
-        NAMEPLATE: "Bảng tên",
-        FRAME: "Khung hồ sơ",
-        BUNDLE: "Gói Decor",
-      };
-      const tabs = {
-        new: "Mẫu mới",
-        conflict: "Khác loại",
-        missing: "Thiếu trên API",
-        custom: "Riêng Puni",
-      };
+      const names = {}, tabs = {};
+      function language() {
+        Object.assign(names, {
+          AVATAR_DECORATION: tr("Trang trí avatar|Avatar decoration|Аватар"),
+          PROFILE_EFFECT: tr("Hiệu ứng hồ sơ|Profile effect|Эффект профиля"),
+          NAMEPLATE: tr("Bảng tên|Nameplate|Именная табличка"),
+          FRAME: tr("Khung hồ sơ|Frame|Рамка"),
+          BUNDLE: tr("Gói Decor|Bundle|Набор"),
+        });
+        Object.assign(tabs, {
+          new: tr("Mẫu mới|New|Новые"),
+          conflict: tr("Khác loại|Type conflicts|Другой тип"),
+          missing: tr("Thiếu trên API|Missing from API|Нет в API"),
+          custom: tr("Riêng Puni|Puni only|Только Puni"),
+        });
+      }
+      language();
       const selected = new Set();
       let current = "new",
         filtered = [],
         size = 36;
-      const num = (n) => n.toLocaleString("vi-VN");
-      $("total").textContent = num(total);
-      $("matched").textContent = num(matched);
-      $("note").textContent =
-        (publicList
-          ? "Mẫu từ trang công khai · Số liệu API từ lần kết nối trước."
-          : "Đã đọc danh mục API · " +
-            new Date(created).toLocaleString("vi-VN")) +
-        " Chọn mẫu để tải danh sách duyệt.";
+      const num = (n) => n.toLocaleString(lang);
+      function context() {
+        $("sourceTotal").textContent = tr(publicList ? "Mẫu đã lưu|Saved items|Сохранено" : "Mẫu API|API items|В API");
+        $("total").textContent = num(total);
+        $("matched").textContent = num(matched);
+        $("note").textContent = publicList
+          ? tr("Danh mục công khai và dữ liệu API đã lưu. Chọn mẫu mới để tải danh sách duyệt.|Public catalog and saved API snapshot. Select new items to export for review.|Публичный каталог и сохранённые данные API. Выберите новые товары для выгрузки.")
+          : tr("Danh mục API đã đọc lúc |API snapshot · |Снимок API · ") + new Date(created).toLocaleString(lang);
+      }
+      context();
       function node(tag, text, cls) {
         const e = document.createElement(tag);
         if (text) e.textContent = text;
@@ -551,12 +482,13 @@
         return e;
       }
       function update() {
-        $("counter").textContent = "Đã chọn " + num(selected.size);
+        document.querySelector("footer").classList.toggle("in-use", selected.size > 0);
+        $("counter").textContent = tr("Đã chọn |Selected · |Выбрано · ") + num(selected.size);
         $("save").disabled = $("clear").disabled = !selected.size;
         $("all").hidden = !filtered.length || current !== "new";
         $("all").textContent = filtered.every((x) => selected.has(x.sku))
-          ? "Bỏ chọn kết quả"
-          : "Chọn kết quả";
+          ? tr("Bỏ chọn kết quả|Deselect results|Снять выбор")
+          : tr("Chọn kết quả|Select results|Выбрать всё");
       }
       function card(x) {
         const fresh = x.state === "new",
@@ -567,7 +499,7 @@
           art.replaceChildren(
             node(
               "span",
-              x.state === "custom" ? "Gói riêng của Puni" : "Chưa xác minh ảnh",
+              x.state === "custom" ? tr("Gói riêng của Puni|Puni exclusive|Только в Puni") : tr("Chưa xác minh ảnh|Unverified image|Нет изображения"),
             ),
           );
         if (x.image) {
@@ -579,7 +511,7 @@
           art.append(image);
         } else fallback();
         const name =
-          (x.name || "Chưa có tên") + (x.variant ? " · " + x.variant : "");
+          (x.name || tr("Chưa có tên|Unnamed|Без имени")) + (x.variant ? " · " + x.variant : "");
         info.append(
           node(
             "span",
@@ -589,9 +521,10 @@
             "kind",
           ),
           node("h2", name),
-          node("p", x.group || "Chưa rõ bộ sưu tập"),
+          node("p", x.group || tr("Chưa rõ bộ sưu tập|Unknown collection|Нет коллекции")),
           node("code", x.sku),
         );
+        el.dataset.sku = x.sku;
         el.append(art, info);
         if (fresh) {
           const check = node("input");
@@ -607,11 +540,59 @@
         }
         return el;
       }
-      function draw() {
+      const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+      const tabsEl = $("tabs");
+      function placeIndicator() {
+        const active = tabsEl.querySelector("[aria-pressed=true]");
+        if (!active) return;
+        const left = active.offsetLeft;
+        tabsEl.style.setProperty("--start", left + "px");
+        tabsEl.style.setProperty("--tab-scale", String(active.offsetWidth / 100));
+        tabsEl.style.setProperty("--baseline", active.offsetTop + active.offsetHeight - 3 + "px");
+        tabsEl.classList.add("measured");
+      }
+      new ResizeObserver(placeIndicator).observe(tabsEl);
+      tabsEl.addEventListener("keydown", (event) => {
+        const buttons = Array.from(tabsEl.children);
+        const index = buttons.indexOf(event.target);
+        if (index < 0) return;
+        const next = {
+          ArrowRight: (index + 1) % buttons.length,
+          ArrowLeft: (index + buttons.length - 1) % buttons.length,
+          Home: 0,
+          End: buttons.length - 1
+        };
+        if (!Object.hasOwn(next,event.key)) return;
+        event.preventDefault();
+        const target = buttons[next[event.key]];
+        target.focus();
+        if (target !== event.target) choose(target.value);
+      });
+      // Only animate the first visible page when the result set changes.
+      function reflow(old) {
+        const visible = Array.from($("grid").children, el => ({
+          el, rect: el.getBoundingClientRect()
+        })).filter(({rect}) => rect.top < innerHeight && rect.bottom > 0);
+        for (const {el,rect} of visible) {
+          const start = old.get(el.dataset.sku);
+          const dx = start ? start.left - rect.left : 0;
+          const dy = start ? start.top - rect.top : 8;
+          if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+          el.style.setProperty("--shift-x", Math.min(36,Math.max(-36,dx))+"px");
+          el.style.setProperty("--shift-y", Math.min(28,Math.max(-28,dy))+"px");
+          el.classList.add("reflow");
+        }
+      }
+      function draw(animate = false) {
+        const old = new Map();
+        if (animate && motion.matches)
+          for (const el of Array.from($("grid").children).slice(0,36))
+            old.set(el.dataset.sku,el.getBoundingClientRect());
         $("grid").replaceChildren(...filtered.slice(0, size).map(card));
         $("empty").hidden = !!filtered.length;
-        $("summary").textContent = num(filtered.length) + " sản phẩm";
+        $("summary").textContent = num(filtered.length) + tr(" sản phẩm| results| шт.");
         $("more").hidden = size >= filtered.length;
+        if (old.size) reflow(old);
         update();
       }
       const normalize = (s) =>
@@ -634,42 +615,66 @@
             ),
         );
         size = 36;
-        draw();
+        draw(true);
       }
       function choose(state) {
         current = state;
         const base = rows.filter((x) => x.state === current);
         for (const b of $("tabs").children)
           b.setAttribute("aria-pressed", String(b.value === state));
+        placeIndicator();
         $("query").value = "";
         $("group").replaceChildren(
-          new Option("Tất cả bộ sưu tập", ""),
+          new Option(tr("Tất cả bộ sưu tập|All collections|Все коллекции"), ""),
           ...[...new Set(base.map((x) => x.group).filter(Boolean))]
             .sort()
             .map((s) => new Option(s, s)),
         );
         $("kind").replaceChildren(
-          new Option("Tất cả loại", ""),
+          new Option(tr("Tất cả loại|All types|Все типы"), ""),
           ...[...new Set(base.map((x) => x.type))].map(
             (t) => new Option(names[t], t),
           ),
         );
         filter();
       }
-      for (const [id, title] of Object.entries(tabs)) {
-        const count = rows.filter((x) => x.state === id).length;
-        if (!count && id !== "new") continue;
-        const b = node("button", title);
-        b.value = id;
-        b.append(node("span", num(count)));
-        b.onclick = () => choose(id);
-        $("tabs").append(b);
+      function makeTabs() {
+        $("tabs").replaceChildren();
+        for (const [id, title] of Object.entries(tabs)) {
+          const count = rows.filter((x) => x.state === id).length;
+          if (!count && id !== "new") continue;
+          const b = node("button", title);
+          b.value = id;
+          b.append(node("span", num(count)));
+          b.onclick = () => choose(id);
+          $("tabs").append(b);
+        }
+      }
+      makeTabs();
+      function relabel() {
+        const query = $("query").value;
+        const group = $("group").value;
+        const kind = $("kind").value;
+        language();
+        context();
+        makeTabs();
+        choose(current);
+        $("query").value=query;
+        $("group").value=group;
+        $("kind").value=kind;
+        filter();
       }
       $("query").oninput = $("kind").onchange = $("group").onchange = filter;
       $("reset").onclick = () => choose(current);
       $("more").onclick = () => {
+        const firstNew = size;
         size += 36;
         draw();
+        const added = $("grid").children[firstNew];
+        if (added) {
+          added.tabIndex = -1;
+          added.focus();
+        }
       };
       $("all").onclick = () => {
         const clear = filtered.every((x) => selected.has(x.sku));

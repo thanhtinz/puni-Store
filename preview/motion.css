@@ -1,0 +1,116 @@
+/* Motion based on Lucian UX/UI Prompt, MIT © 2026 Seokwoooo. See LICENSE-Lucian.txt.
+   Puni's local selectors only. Keep controls clickable and all text readable mid-transition. */
+:root {
+  --p-ease:cubic-bezier(.22,1,.36,1);
+  --p-spring:cubic-bezier(.3,1.4,.5,1);
+}
+#storeFeedback {
+  position:fixed;z-index:50;left:50%;translate:-50% 0;
+  max-width:calc(100vw - 24px);width:max-content;padding:11px 18px;
+  bottom:calc(26px + env(safe-area-inset-bottom));border-radius:14px;
+  font-size:14px;font-weight:650;line-height:1.4;
+  color:var(--paper);background:var(--ink);pointer-events:none;
+}
+#toCatalogTop[hidden]{display:none}
+#storeFeedback:empty{padding:0;width:1px;height:1px;clip-path:inset(50%)}
+#toCatalogTop {
+  z-index:8;position:fixed;right:max(14px,calc((100vw - 1370px)/2));
+  bottom:calc(18px + env(safe-area-inset-bottom));display:grid;place-items:center;
+  width:46px;height:46px;background:var(--paper);color:var(--accent);
+  border-radius:50%;box-shadow:0 3px 14px #180a361c;padding:0;border:1px solid var(--trim);
+}
+#toCatalogTop svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2}
+#toCatalogTop circle{stroke-dasharray:100;stroke-dashoffset:calc(100 - var(--read,0));stroke-width:2.5}
+@media(max-width:960px){
+  #storeFeedback{bottom:calc(98px + env(safe-area-inset-bottom))}
+  #toCatalogTop{bottom:calc(84px + env(safe-area-inset-bottom))}
+}
+/* #216 entrance, #270 parallax, #002 arrow. No blur, background video or scroll lock. */
+@media(prefers-reduced-motion:no-preference){
+  @keyframes puniRise {from{opacity:.25;translate:0 12px}}
+  @keyframes puniArt {from{opacity:.4;transform:translateY(14px) rotate(3deg) scale(.96)}}
+  .heroArrived .heroWords h1{animation:puniRise .42s var(--p-ease) backwards}
+  .heroArrived .heroWords p{animation:puniRise .45s var(--p-ease) 45ms backwards}
+  .heroArrived .heroActions{animation:puniRise .46s var(--p-ease) 85ms backwards}
+  .heroArrived .posterCat,.storePosters:has(.heroArrived) .sampleFan {animation:puniArt .64s var(--p-ease) backwards}
+  .storePosters .posterCat {translate:var(--drift,0px) 0;transition:translate .5s cubic-bezier(.2,.8,.3,1)}
+  .sampleFan span,.shopLinks a>:first-child,.surpriseLink .parcel,
+  .heroActions .btn svg,.surpriseGo svg,.shopAll svg,.seeGroups svg,
+  #headerAccount :is(img,svg),.collectionRail img {transition:translate .4s var(--p-spring),rotate .45s var(--p-spring)}
+  /* #412, #429, #305, #408 and #448. Animate transient panels on open only. */
+  @keyframes puniSheet {from {transform:translateY(32px);opacity:.35}}
+  @keyframes puniDrawer {from{transform:translateX(-72px);opacity:.4}}
+  @keyframes puniShade {from{opacity:0}}
+  @keyframes puniDrop {from{opacity:0;transform:translateY(-7px) scale(.975)}}
+  @keyframes puniWorld {from{transform:rotate(-45deg) scale(.76)}}
+  #drawer[open]{animation:puniDrawer .36s var(--p-ease)}
+  #drawer[open] [data-nav]{animation:puniRise .29s var(--p-ease) backwards}
+  #drawer[open] [data-nav]:nth-child(n+3){animation-delay:.035s}
+  #drawer[open] [data-nav]:nth-child(n+6){animation-delay:.07s}
+  dialog[open]::backdrop{animation:puniShade .18s ease-out}
+  #filterSheet[open],#groupPicker[open]{animation:puniSheet .31s var(--p-ease)}
+  #quickView[open],header details[open] .panel,#matches:not([hidden]){
+    animation:puniDrop .27s var(--p-spring);transform-origin:top center;
+  }
+  header details[open] .panel{transform-origin:top right}
+  header details[open] summary svg,header summary.languageChanged svg{animation:puniWorld .52s var(--p-spring)}
+  #matches button {transition:background-color .15s,color .15s}
+  #matches button svg{transition:translate .28s var(--p-spring)}
+  #matches button[aria-selected=true] svg{translate:3px 0}
+  /* #039, #292, #441 and #092 */
+  @keyframes puniChip{from{scale:.82;opacity:.45}}
+  @keyframes puniPrice{30%{transform:scale(.96,1.035) translateY(-3px)}60%{transform:scale(1.02,.98)}}
+  .storeTags button,.filters button{animation:puniChip .28s var(--p-spring)}
+  .servicePriceLine h2.priceChanged{animation:puniPrice .48s var(--p-spring);transform-origin:left}
+  .kindTabs button,.viewModes button,.shopChoices label,.packageChoices label,#dock a{
+    transition:background-color .23s,color .18s,border-color .2s;
+  }
+  .shopChoices label:has(input:checked) svg,.packageChoices label:has(input:checked) svg,
+  .kindTabs button[aria-pressed=true] svg,#dock a[aria-current] svg{animation:puniChip .36s var(--p-spring)}
+  :is(.storeEmpty,.noMatches)>svg{animation:puniDrop .34s var(--p-spring)}
+  .storeEmpty button,.noMatches button,.peek,.storeSave,.saveFrame,#love,.loadStore,.watchProduct{transition:scale .33s var(--p-spring),background-color .2s,color .2s}
+  :is(.peek,.storeSave,.saveFrame,#love,.loadStore,.watchProduct,.shopLinks a,.heroActions a):active{scale:.95}
+  /* #022 pop and expanding ring. #435 short confirmation, #293 comparison. */
+  @keyframes u022-beat{0%{transform:scale(1)}18%{transform:scale(.72)}48%{transform:scale(1.24)}70%{transform:scale(.94)}100%{transform:scale(1)}}
+  @keyframes u022-ring{from{scale:.34;opacity:.95;border-width:6px}to{scale:1.15;opacity:0;border-width:0}}
+  .heartBurst svg{animation:u022-beat .62s var(--p-ease)}
+  .heartBurst:before{content:"";position:absolute;inset:0;border-radius:50%;border:0 solid #f14e82;pointer-events:none;animation:u022-ring .5s var(--p-ease) .07s}
+  #love{position:relative}
+  #storeFeedback:not(:empty),.compareCost{animation:puniSheet .36s cubic-bezier(.3,1.3,.5,1)}
+  /* #079 only shimmer while the original product art is pending. */
+  @keyframes puniShine{from{background-position:130% 50%}to{background-position:-30% 50%}}
+  body .decorMedia:has(.frameImg:not(.artReady)):before{
+    background-image:linear-gradient(100deg,transparent 35%,#ffffff45,transparent 65%);
+    background-size:300% 100%;animation:puniShine 1.5s linear 2;
+  }
+  .decorMedia:has(.artReady):before{animation:none}
+  /* #288. Let native details handle Enter/Space and list height. */
+  @keyframes puniExpand {from{opacity:.4;clip-path:inset(0 0 85%);translate:0 -5px}}
+  #pickCollections[open] .pickChips,.orderId[open] code {
+    animation:puniExpand .32s cubic-bezier(.3,.8,.25,1);
+  }
+  /* #450 */
+  @keyframes puniFly{45%{transform:translateY(-14px);opacity:0}46%{transform:translateY(14px);opacity:0}}
+  #toCatalogTop{animation:puniChip .24s var(--p-spring)}
+  #toCatalogTop.isFlying path{animation:puniFly .42s cubic-bezier(.5,0,.3,1)}
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+  /* #373 underline; preserve the actual text color at every stage. */
+  header .wideNav a{position:relative}
+  header .wideNav a:after{content:"";position:absolute;bottom:1px;left:0;right:0;height:2px;
+    transform:scaleX(0);transform-origin:right;background:currentColor;transition:transform .32s cubic-bezier(.6,0,.2,1)}
+  header .wideNav a:is(:hover,:focus-visible):after{transform:scaleX(1);transform-origin:left}
+  .heroActions .btn:hover svg,.surpriseLink:hover .surpriseGo svg,.shopAll:hover svg,.seeGroups:hover svg{translate:4px 0}
+  .surpriseLink:hover .sampleFan span:first-child{translate:-8px -3px;rotate:-6deg}
+  .surpriseLink:hover .sampleFan span:nth-child(2){translate:8px -3px;rotate:6deg}
+  .surpriseLink:hover .sampleFan span:last-child,.surpriseLink:hover .parcel{translate:0 -8px;rotate:3deg}
+  .shopLinks a:hover>:first-child,#headerAccount:hover :is(img,svg){translate:0 -2px;rotate:-6deg}
+  .collectionRail a:hover img{translate:0 -2px}
+  :is(.peek,.saveFrame,#love):hover svg{translate:0 -1px}
+  .storeCard .serviceBrand,.storeCard .frameImg,.grid .frameImg{transition:scale .48s var(--p-spring)}
+  :is(.storeCard,.grid article)>a:hover :is(.serviceBrand,.frameImg){scale:1.045}
+}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto!important}
+  *,*::before,*::after{transition-duration:0s!important;animation:none!important}
+}

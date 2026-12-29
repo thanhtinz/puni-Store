@@ -15,10 +15,12 @@
  *  đơn) — luồng tiền không đổi một ly. */
 import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { usePanelFocus } from "./use-panel-focus";
 import { ToastHost, toast as puniToast } from "@/components/toast";
 import { CustomFieldInput, CustomFieldLabel } from "@/components/custom-field-input";
 import type { CustomFieldDef } from "@/lib/custom-fields";
-import type { Lang } from "@/app/pub/i18n";
+import { pubLocale, type Lang } from "@/app/pub/i18n";
+import { cartPrices, type CartRates } from "./cart-money";
 import type { CurrencyCode } from "@/lib/money";
 
 export type Api = (path: string, opts?: RequestInit) => Promise<any>;
@@ -55,7 +57,8 @@ type CartCtx = {
   openCart: () => void;
   lang: Lang;
   currency: CurrencyCode;
-  t: (vi: string, en: string) => string;
+  setCatalogRates: (rates: CartRates) => void;
+  t: (vi: string, en: string, ru?: string) => string;
 };
 
 const Ctx = createContext<CartCtx | null>(null);
@@ -66,10 +69,9 @@ export function useCart(): CartCtx {
   return c;
 }
 
-const CORAL = "linear-gradient(135deg,#0CA691,#0B8BD4)";
-const MUTED = "#8A8A91";
-const LINE = "#E8E8EA";
-const vnd = (n: number) => `${new Intl.NumberFormat("vi-VN").format(Math.round(Number(n) || 0))}đ`;
+const CORAL = "#6237df";
+const MUTED = "var(--bag-muted)";
+const LINE = "var(--bag-line)";
 
 function Svg({ d, size = 20, fill = false }: { d: string; size?: number; fill?: boolean }) {
   return (
@@ -123,7 +125,8 @@ export function makeCookieApi(opts: { onUnauthorized: () => void; unauthMessage:
   };
 }
 
-export function CartProvider({ api, lang, currency, onGoOrders, children }: {
+export function CartProvider({ api, lang, currency, rates, onGoOrders, children }: {
+  rates?: CartRates;
   api: Api;
   lang: Lang;
   currency: CurrencyCode;
@@ -134,9 +137,10 @@ export function CartProvider({ api, lang, currency, onGoOrders, children }: {
   children: React.ReactNode;
 }) {
   const router = useRouter();
-  const t = useCallback((vi: string, en: string) => (lang === "en" ? en : vi), [lang]);
+  const t = useCallback((vi: string, en: string, ru?: string) => (lang === "ru" ? (ru ?? en) : lang === "en" ? en : vi), [lang]);
   const [items, setItems] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
+  const [catalogRates, setCatalogRates] = useState<CartRates>(null);
 
   const addItem = useCallback((it: Omit<CartItem, "key"> & { key?: string }) => {
     const key = it.key || `${it.kind}:${it.variantId ?? it.packageId ?? it.name}`;
@@ -151,7 +155,7 @@ export function CartProvider({ api, lang, currency, onGoOrders, children }: {
       if (ex) return cur.map((c) => (c.key === key ? { ...c, qty: c.kind === "boost" ? 1 : Math.min(10, (c.qty ?? 1) + addQty), custom: it.custom ?? c.custom, customFields: it.customFields ?? c.customFields } : c));
       return [...cur, { ...it, qty: addQty, key }];
     });
-    puniToast.success(t("Đã thêm vào giỏ hàng", "Added to cart"));
+    puniToast.success(t("Đã thêm vào giỏ hàng", "Added to cart", "Добавлено в корзину"));
   }, [t]);
   const removeItem = useCallback((key: string) => setItems((cur) => cur.filter((c) => c.key !== key)), []);
   const setItemCustom = useCallback((key: string, label: string, value: string) => {
@@ -161,7 +165,7 @@ export function CartProvider({ api, lang, currency, onGoOrders, children }: {
   const total = useMemo(() => items.reduce((s, i) => s + (Number(i.priceVnd) || 0) * (i.qty ?? 1), 0), [items]);
 
   const cartCtx: CartCtx = useMemo(
-    () => ({ items, count: items.length, total, addItem, removeItem, setItemCustom, clearCart, openCart: () => setCartOpen(true), lang, currency, t }),
+    () => ({ items, count: items.length, total, addItem, removeItem, setItemCustom, clearCart, openCart: () => setCartOpen(true), lang, currency, setCatalogRates, t }),
     [items, total, addItem, removeItem, setItemCustom, clearCart, lang, currency, t],
   );
 
@@ -175,9 +179,9 @@ export function CartProvider({ api, lang, currency, onGoOrders, children }: {
     <Ctx.Provider value={cartCtx}>
       {children}
       {cartOpen && (
-        <button type="button" aria-label={t("Đóng", "Close")} className="fixed inset-0 z-[80] h-full w-full cursor-default" style={{ background: "rgba(12,12,14,.44)", backdropFilter: "blur(3px)" }} onClick={() => setCartOpen(false)} />
+        <button type="button" aria-label={t("Đóng", "Close", "Закрыть")} className="fixed inset-0 z-[80] h-full w-full cursor-default" style={{ background: "rgba(12,12,14,.44)", backdropFilter: "blur(3px)" }} onClick={() => setCartOpen(false)} />
       )}
-      <CartDrawer api={api} open={cartOpen} onClose={() => setCartOpen(false)} onGoOrders={goOrders} />
+      <CartDrawer api={api} rates={rates === undefined ? catalogRates : rates} open={cartOpen} onClose={() => setCartOpen(false)} onGoOrders={goOrders} />
       {/* Toast dùng chung toàn web khách (hệ thống ở
           components/toast) — thay pill tạm trước đây. */}
       <ToastHost />
@@ -192,9 +196,11 @@ export function CartProvider({ api, lang, currency, onGoOrders, children }: {
  * thẳng /checkout/<mã>; nhiều đơn -> /orders (mỗi đơn chờ
  * thanh toán hiện nổi bật ở đó). */
 
-function CartDrawer({ api, open, onClose, onGoOrders }: { api: Api; open: boolean; onClose: () => void; onGoOrders: () => void }) {
+function CartDrawer({ api, rates, open, onClose, onGoOrders }: { api: Api; rates: CartRates; open: boolean; onClose: () => void; onGoOrders: () => void }) {
   const cart = useCart();
   const { t } = cart;
+  const prices = cartPrices(cart.currency, rates, pubLocale(cart.lang));
+  const panel = usePanelFocus<HTMLElement>(open, onClose);
   const router = useRouter();
   const [invite, setInvite] = useState("");
   const [busy, setBusy] = useState(false);
@@ -210,14 +216,14 @@ function CartDrawer({ api, open, onClose, onGoOrders }: { api: Api; open: boolea
     onClose();
     // Toast xác nhận sống qua điều hướng (trang checkout/đơn
     // hàng có host riêng đọc bản flash).
-    if (created.length > 0) puniToast.flash("success", t("Đặt hàng thành công", "Order placed successfully"));
+    if (created.length > 0) puniToast.flash("success", t("Đặt hàng thành công", "Order placed successfully", "Заказ оформлен"));
     if (created.length === 1 && created[0].code) router.push(`/checkout/${created[0].code}`);
     else onGoOrders();
   }, [onClose, onGoOrders, router, t]);
 
   async function checkout() {
     if (busy || cart.items.length === 0) return;
-    if (hasBoost && !invite.trim()) { setResult({ created: [], failed: { name: t("Gói Boost", "Boost package"), error: t("Giỏ có gói Boost — hãy nhập link invite server trước khi thanh toán.", "Cart contains a Boost package — enter the server invite link first.") } }); return; }
+    if (hasBoost && !invite.trim()) { setResult({ created: [], failed: { name: t("Gói Boost", "Boost package", "Набор бустов"), error: t("Giỏ có gói Boost — hãy nhập link invite server trước khi thanh toán.", "Cart contains a Boost package — enter the server invite link first.", "Для покупки бустов укажите ссылку-приглашение на сервер Discord.") } }); return; }
     // Trường tuỳ chỉnh BẮT BUỘC còn thiếu ở bất kỳ dòng catalog
     // nào -> chặn TRƯỚC khi tạo bất kỳ đơn nào (ô điền nằm ngay
     // dưới món trong drawer; server cũng kiểm lại khi tạo đơn).
@@ -225,7 +231,7 @@ function CartDrawer({ api, open, onClose, onGoOrders }: { api: Api; open: boolea
       if (it.kind !== "catalog" || !it.customFields?.length) continue;
       const missing = it.customFields.filter((f) => f.required && !(it.custom?.[f.label] || "").trim());
       if (missing.length > 0) {
-        setResult({ created: [], failed: { name: it.name, error: t(`Thiếu thông tin bắt buộc: ${missing.map((f) => f.label).join(", ")} — điền vào ô dưới món này rồi thanh toán lại nhé.`, `Missing required info: ${missing.map((f) => f.label).join(", ")} — fill in the fields under this item and check out again.`) } });
+        setResult({ created: [], failed: { name: it.name, error: t(`Thiếu thông tin bắt buộc: ${missing.map((f) => f.label).join(", ")} — điền vào ô dưới món này rồi thanh toán lại nhé.`, `Missing required info: ${missing.map((f) => f.label).join(", ")} — fill in the fields under this item and check out again.`, `Заполните обязательные поля под товаром (${missing.map((f) => f.label).join(", ")}) и повторите оформление.`) } });
         return;
       }
     }
@@ -250,7 +256,7 @@ function CartDrawer({ api, open, onClose, onGoOrders }: { api: Api; open: boolea
         }
         cart.removeItem(it.key);
       } catch (e: any) {
-        failed = { name: it.name, error: String(e?.message || t("Không tạo được đơn.", "Could not create the order.")) };
+        failed = { name: it.name, error: String(e?.message || t("Không tạo được đơn.", "Could not create the order.", "Не удалось создать заказ.")) };
         break; // dừng ở món lỗi — các món sau chưa tạo đơn
       }
     }
@@ -262,32 +268,32 @@ function CartDrawer({ api, open, onClose, onGoOrders }: { api: Api; open: boolea
     setResult({ created, failed });
   }
 
-  const kindLabel = (k: CartItem["kind"]) => (k === "boost" ? "Boost" : k === "decor" ? t("Trang trí Discord", "Discord decor") : t("Gói sản phẩm", "Product package"));
+  const kindLabel = (k: CartItem["kind"]) => (k === "boost" ? "Boost" : k === "decor" ? t("Trang trí Discord", "Discord decor", "Украшения Discord") : t("Gói sản phẩm", "Product package", "Набор товаров"));
 
   return (
-    <aside
-      className="fixed top-0 right-0 z-[90] flex flex-col bg-white shadow-2xl transition-transform duration-300"
-      style={{ height: "100dvh", width: "min(380px,94vw)", transform: open ? "none" : "translateX(102%)" }}
+    <aside ref={panel} role="dialog" tabIndex={-1} aria-label={t("Giỏ hàng", "Cart", "Корзина")} aria-modal="true"
+      className="puni-bag fixed top-0 right-0 z-[90] flex flex-col bg-white shadow-2xl transition-transform duration-300"
+      style={{ height: "100dvh", visibility: open ? "visible" : "hidden", width: "min(448px,100vw)", transform: open ? "none" : "translateX(102%)" }}
       aria-hidden={!open}
     >
-      <div className="flex items-center justify-between gap-2.5 px-5 py-[18px]" style={{ borderBottom: "1px solid #F0F0F1" }}>
-        <b style={{ fontSize: 16.5, fontWeight: 800 }}>
-          {t("Giỏ hàng", "Cart")} <span style={{ color: MUTED }}>({cart.count})</span>
+      <div className="flex items-center justify-between gap-2.5 px-5 py-[18px]" style={{ borderBottom: `1px solid ${LINE}` }}>
+        <b style={{ fontSize: 21, fontWeight: 800, letterSpacing: "-.035em" }}>
+          {t("Giỏ hàng", "Cart", "Корзина")} <span style={{ color: MUTED }}>({cart.count})</span>
         </b>
-        <button type="button" onClick={onClose} aria-label={t("Đóng", "Close")} className="grid place-items-center bg-white" style={{ width: 42, height: 42, borderRadius: 13, boxShadow: `inset 0 0 0 1px ${LINE}` }}>
+        <button type="button" onClick={onClose} aria-label={t("Đóng", "Close", "Закрыть")} className="grid place-items-center bg-white" style={{ width: 42, height: 42, borderRadius: 13, boxShadow: `inset 0 0 0 1px ${LINE}` }}>
           <Svg d={IC.x} />
         </button>
       </div>
-      <div className="flex-1 overflow-y-auto px-5" style={{ paddingTop: 6 }}>
+      <div className="bag-lines flex-1 overflow-y-auto px-5" style={{ paddingTop: 6 }}>
         {cart.items.length === 0 && !result && (
           <p className="text-center" style={{ padding: "44px 16px", color: MUTED, fontWeight: 600, fontSize: 14.5, lineHeight: 1.6 }}>
-            {t("Giỏ đang trống — xem mục Sản phẩm để chọn món nhé.", "Your cart is empty — browse the Shop to pick something.")}
+            {t("Giỏ đang trống — xem mục Sản phẩm để chọn món nhé.", "Your cart is empty — browse the Shop to pick something.", "Корзина пуста. Выберите товары в каталоге.")}
           </p>
         )}
         {cart.items.map((it) => (
-          <div key={it.key} style={{ padding: "15px 2px", borderBottom: "1px solid #F0F0F1" }}>
+          <div key={it.key} style={{ padding: "17px 0", borderBottom: `1px solid ${LINE}` }}>
           <div className="flex items-center gap-3">
-            <span className="grid shrink-0 place-items-center text-white" style={{ width: 52, height: 52, borderRadius: 14, background: it.kind === "boost" ? "linear-gradient(135deg,#1D6FF2,#00B7EB)" : it.kind === "decor" ? "linear-gradient(135deg,#F04E8C,#FF8A00)" : CORAL }}>
+            <span className="grid shrink-0 place-items-center text-white" style={{ width: 52, height: 52, borderRadius: 14, background: it.kind === "boost" ? "#344174" : it.kind === "decor" ? "#a63c61" : CORAL }}>
               <Svg d={it.kind === "boost" ? "M13.5 3.5L6 13.6h4.6l-1.2 6.9L17 10.4h-4.6z" : IC.box} size={22} />
             </span>
             <span className="min-w-0 flex-1">
@@ -295,9 +301,9 @@ function CartDrawer({ api, open, onClose, onGoOrders }: { api: Api; open: boolea
               <small style={{ fontSize: 12.5, color: MUTED, fontWeight: 600 }}>{kindLabel(it.kind)}{(it.qty ?? 1) > 1 ? ` · ×${it.qty}` : ""}</small>
             </span>
             <span className="shrink-0 text-right">
-              <b style={{ fontSize: 14.5, fontWeight: 800, display: "block" }}>{vnd(it.priceVnd * (it.qty ?? 1))}</b>
-              <button type="button" onClick={() => { cart.removeItem(it.key); puniToast.info(t("Đã xoá khỏi giỏ hàng", "Removed from cart")); }} className="inline-flex items-center gap-1" style={{ fontSize: 12, color: MUTED, fontWeight: 600, marginTop: 6 }}>
-                <Svg d={IC.trash} size={13} />{t("Xoá", "Remove")}
+              <b style={{ fontSize: 14.5, fontWeight: 800, display: "block" }}>{prices.display(it.priceVnd * (it.qty ?? 1))}</b>
+              <button type="button" onClick={() => { cart.removeItem(it.key); puniToast.info(t("Đã xoá khỏi giỏ hàng", "Removed from cart", "Товар удалён из корзины")); }} className="inline-flex min-h-9 items-center gap-1" style={{ fontSize: 13, color: MUTED, fontWeight: 600 }}>
+                <Svg d={IC.trash} size={13} />{t("Xoá", "Remove", "Удалить")}
               </button>
             </span>
           </div>
@@ -305,13 +311,13 @@ function CartDrawer({ api, open, onClose, onGoOrders }: { api: Api; open: boolea
             <div className="mt-3 grid gap-2">
               {it.customFields.map((f) => (
                 <div key={f.label} className="block">
-                  <CustomFieldLabel def={f} muted={MUTED} en={cart.lang === "en"} fontSize={12} />
+                  <CustomFieldLabel def={f} muted={MUTED} en={cart.lang === "en"} ru={cart.lang === "ru"} fontSize={12} />
                   <CustomFieldInput
                     def={f}
                     value={it.custom?.[f.label] || ""}
                     onChange={(val) => cart.setItemCustom(it.key, f.label, val)}
                     line={LINE}
-                    en={cart.lang === "en"}
+                    en={cart.lang === "en"} ru={cart.lang === "ru"}
                   />
                 </div>
               ))}
@@ -321,11 +327,11 @@ function CartDrawer({ api, open, onClose, onGoOrders }: { api: Api; open: boolea
         ))}
 
         {result && (
-          <div className="my-4 rounded-2xl p-4" style={{ background: "#FAFAF8", border: `1px solid ${LINE}` }}>
+          <div role="status" className="my-4 rounded-2xl p-4" style={{ background: "var(--bag-panel)", border: `1px solid ${LINE}` }}>
             {result.created.length > 0 && (
               <>
                 <p className="flex items-center gap-2" style={{ fontSize: 14, fontWeight: 800, color: "#178A4C" }}>
-                  <Svg d={IC.check} size={16} />{t("Đã tạo đơn thành công:", "Orders created:")}
+                  <Svg d={IC.check} size={16} />{t("Đã tạo đơn thành công:", "Orders created:", "Заказы созданы")}
                 </p>
                 <ul className="mt-2 space-y-1">
                   {result.created.map((c, i) => (
@@ -333,17 +339,17 @@ function CartDrawer({ api, open, onClose, onGoOrders }: { api: Api; open: boolea
                   ))}
                 </ul>
                 <p style={{ fontSize: 12.5, color: MUTED, lineHeight: 1.55, marginTop: 8 }}>
-                  {t("Mỗi đơn có trang thanh toán riêng — chọn phương thức và trả ở trang thanh toán của từng đơn.", "Each order has its own checkout page — pick a method and pay on each order's checkout page.")}
+                  {t("Mỗi đơn có trang thanh toán riêng — chọn phương thức và trả ở trang thanh toán của từng đơn.", "Each order has its own checkout page — pick a method and pay on each order's checkout page.", "Откройте страницу каждого заказа, выберите способ оплаты и оплатите его отдельно.")}
                 </p>
                 <button type="button" onClick={() => goAfterCreate(result.created)} className="mt-3 w-full text-white" style={{ background: "linear-gradient(135deg,#3B82F6,#2563EB)", color: "#fff", borderRadius: 999, padding: "12px 0", fontWeight: 700, fontSize: 14 }}>
-                  {result.created.length === 1 ? t("Đi tới thanh toán", "Go to checkout") : t("Đi tới Đơn hàng", "Go to Orders")}
+                  {result.created.length === 1 ? t("Đi tới thanh toán", "Go to checkout", "Перейти к оплате") : t("Đi tới Đơn hàng", "Go to Orders", "К заказам")}
                 </button>
               </>
             )}
             {result.failed && (
               <p style={{ fontSize: 13.5, fontWeight: 600, color: "#B3261E", lineHeight: 1.55, marginTop: result.created.length ? 12 : 0 }}>
-                {t("Món", "Item")} “{result.failed.name}” {t("chưa tạo được đơn:", "could not be ordered:")} {result.failed.error}
-                {result.created.length > 0 ? t(" Các món sau đó chưa được tạo — xử lý món này rồi thanh toán tiếp phần còn lại trong giỏ.", " Later items were not ordered — resolve this one, then check out the rest of the cart.") : ""}
+                {t("Món", "Item", "Товар")} “{result.failed.name}” {t("chưa tạo được đơn:", "could not be ordered:", "не удалось заказать.")} {result.failed.error}
+                {result.created.length > 0 ? t(" Các món sau đó chưa được tạo — xử lý món này rồi thanh toán tiếp phần còn lại trong giỏ.", " Later items were not ordered — resolve this one, then check out the rest of the cart.", " Остальные товары остались в корзине. Исправьте ошибку и оформите их ещё раз.") : ""}
               </p>
             )}
           </div>
@@ -351,39 +357,42 @@ function CartDrawer({ api, open, onClose, onGoOrders }: { api: Api; open: boolea
       </div>
 
       {cart.items.length > 0 && (
-        <div style={{ borderTop: "1px solid #F0F0F1", padding: "18px 20px 22px" }}>
+        <div className="bag-summary">
           <div className="flex items-baseline justify-between" style={{ marginBottom: 6 }}>
-            <small style={{ fontSize: 13, color: MUTED, fontWeight: 600 }}>{t("Tổng cộng", "Total")}</small>
-            <b style={{ fontSize: 21, fontWeight: 900, letterSpacing: "-.02em" }}>{vnd(cart.total)}</b>
+            <small style={{ fontSize: 13, color: MUTED, fontWeight: 600 }}>{t("Tổng cộng", "Total", "Итого")}</small>
+            <b style={{ fontSize: 21, fontWeight: 780, letterSpacing: "-.02em" }}>{prices.display(cart.total)}</b>
           </div>
+          {prices.converted && <small className="bag-base">{t("Tổng gốc", "Base total", "Исходная сумма")} · {prices.base(cart.total)}</small>}
           {hasBoost && (
             <div className="mt-3">
-              <label style={{ fontSize: 12, fontWeight: 700, color: MUTED, display: "block", marginBottom: 6 }}>{t("Link invite server Discord (bắt buộc cho Boost)", "Discord server invite link (required for Boost)")}</label>
+              <label htmlFor="bag-invite" style={{ fontSize: 13, fontWeight: 700, color: MUTED, display: "block", marginBottom: 6 }}>{t("Link invite server Discord (bắt buộc cho Boost)", "Discord server invite link (required for Boost)", "Ссылка-приглашение на сервер Discord (обязательна для бустов)")}</label>
               <input
+                id="bag-invite" aria-invalid={!inviteOk && !!invite}
                 value={invite}
                 onChange={(e) => setInvite(e.target.value)}
                 placeholder="https://discord.gg/..."
-                className="w-full outline-none"
-                style={{ border: `1px solid ${LINE}`, borderRadius: 12, padding: "11px 13px", fontSize: 14 }}
+                className="w-full"
+                style={{ border: `1px solid ${LINE}`, borderRadius: 10, padding: "11px 13px", fontSize: 16 }}
               />
-              {!inviteOk && invite.length > 0 && <p style={{ fontSize: 12, color: "#B3261E", fontWeight: 600, marginTop: 5 }}>{t("Link invite chưa hợp lệ.", "Invite link looks invalid.")}</p>}
+              {!inviteOk && invite.length > 0 && <p style={{ fontSize: 12, color: "#B3261E", fontWeight: 600, marginTop: 5 }}>{t("Link invite chưa hợp lệ.", "Invite link looks invalid.", "Проверьте ссылку-приглашение.")}</p>}
             </div>
           )}
-          <div className="flex gap-2.5" style={{ fontSize: 12.5, color: "#3D3D42", lineHeight: 1.55, background: "#FAFAF8", border: "1px solid #F0F0F1", borderRadius: 13, padding: "11px 13px", margin: "12px 0 16px" }}>
+          <div className="flex gap-2.5" style={{ fontSize: 13, color: MUTED, lineHeight: 1.5, margin: "12px 0 16px" }}>
             <span style={{ color: "#1D6FF2", flex: "none", marginTop: 1 }}><Svg d={IC.shield} size={16} /></span>
-            <span>{t("Thanh toán trực tiếp cho từng đơn — không qua ví, không số dư. Hệ thống tạo lần lượt từng đơn trong giỏ, tạo xong bạn chọn phương thức và thanh toán ở trang thanh toán của đơn.", "Pay directly per order — no wallet, no balance. Orders are created one by one from your cart; afterwards you pick a method and pay on each order's checkout page.")}</span>
+            <span>{t("Thanh toán trực tiếp cho từng đơn — không qua ví, không số dư. Hệ thống tạo lần lượt từng đơn trong giỏ, tạo xong bạn chọn phương thức và thanh toán ở trang thanh toán của đơn.", "Pay directly per order — no wallet, no balance. Orders are created one by one from your cart; afterwards you pick a method and pay on each order's checkout page.", "Каждый заказ оплачивается отдельно. После оформления выберите способ оплаты на странице заказа. Пополнять баланс не нужно.")}</span>
           </div>
           <button
             type="button"
             onClick={checkout}
+            aria-busy={busy}
             disabled={busy || (hasBoost && !invite.trim())}
             className="w-full text-white disabled:opacity-50"
-            style={{ background: "linear-gradient(135deg,#3B82F6,#2563EB)", color: "#fff", borderRadius: 999, padding: "15px 0", fontWeight: 700, fontSize: 15.5, boxShadow: "0 10px 24px -10px rgba(59,130,246,.55)" }}
+            style={{ background: CORAL, color: "#fff", borderRadius: 12, padding: "15px 0", fontWeight: 700, fontSize: 16 }}
           >
-            {busy ? t("Đang tạo đơn…", "Creating orders…") : t("Thanh toán", "Check out")}
+            {busy ? t("Đang tạo đơn…", "Creating orders…", "Оформляем заказы…") : t("Thanh toán", "Check out", "Оформить заказ")}
           </button>
-          <button type="button" onClick={onClose} className="w-full" style={{ marginTop: 8, padding: "9px 0", fontSize: 13.5, fontWeight: 700, color: "#3D3D42" }}>
-            {t("Tiếp tục xem sản phẩm", "Continue shopping")}
+          <button type="button" onClick={onClose} className="w-full" style={{ marginTop: 8, padding: "9px 0", fontSize: 14, fontWeight: 700, color: "inherit" }}>
+            {t("Tiếp tục xem sản phẩm", "Continue shopping", "Продолжить покупки")}
           </button>
         </div>
       )}

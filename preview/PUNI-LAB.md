@@ -2,9 +2,15 @@
 
 Mở **Puni-Boost.html** để vào thẳng Server Boost hoặc **Puni.html** để đi từ trang chủ. Chọn kỳ hạn, gõ số chẵn từ 2 đến 200 hoặc dùng nút − và +. Dán link mời dạng discord.gg hoặc discord.com/invite, rồi bấm **Kiểm tra máy chủ**. Đối chiếu tên, ID, số lượng, kỳ hạn và tổng tiền trước khi xác nhận. Đổi thông tin sẽ yêu cầu kiểm tra lại. Khi mở tệp, có thể lưu bản nháp, xem giao diện và thử giỏ. Nút thanh toán thật luôn khóa.
 
+## Thử chuyển động
+
+Mở trang chủ, trỏ vào banner hoặc các thẻ ngẫu nhiên, bấm nút sáng tối, gõ Frost rồi chọn gợi ý. Thử lưu một món bằng nút tim, phóng to ảnh ở trang chi tiết và thêm vào giỏ. Ở bước kiểm tra đơn, chuyển giữa hai người nhận và thử màu thiệp. Trong Lab, thử tăng số lượng Boost hoặc áp mã giảm giá. Khi bật chế độ giảm chuyển động trên máy, mọi thao tác vẫn hoạt động tức thì.
+
+Giao diện dùng các mẫu chuyển động của [Lucian UX/UI Prompt](https://lucianlabs.dev/en/uxui-prompt/) theo [giấy phép MIT](LICENSE-Lucian.txt). Không cần cài bộ hiệu ứng.
+
 ## Tài khoản và giao diện
 
-Trên thanh đầu trang, bấm biểu tượng mặt trăng hoặc mặt trời để chuyển sáng và tối. Lựa chọn được ghi nhớ trên thiết bị. Nút tài khoản ở bên phải giỏ hàng. Nếu đã đăng nhập và trang có ảnh Discord hợp lệ, nút này hiển thị avatar.
+Trên thanh đầu trang, bấm công tắc ngày và đêm để chuyển sáng và tối. Lựa chọn được ghi nhớ trên thiết bị. Nút tài khoản ở bên phải giỏ hàng. Nếu đã đăng nhập và trang có ảnh Discord hợp lệ, nút này hiển thị avatar.
 
 ## Tặng qua tin nhắn riêng Discord
 
@@ -133,4 +139,4 @@ Bước tra cứu dùng [Get Invite của Discord](https://docs.discord.com/deve
 
 Trong preview với Node.js 24 và Playwright có Edge, chạy `node boost-test.cjs Puni.html`, `node journey-test.cjs Puni.html`, `node lab-http-test.cjs Puni.html` và `node lab-test.cjs`. Trong bản nguồn cài phụ thuộc của repo để chạy `node lab-discord.cjs`. Các lệnh này kiểm tra duyệt đích, tính giá, tranh chấp, thử lại, đối soát, phân quyền và trả lời riêng. Các bài thử Boost dùng phản hồi Discord mô phỏng. Việc tra cứu máy chủ công khai được kiểm tra riêng.
 
-Không triển khai các trang thử hoặc máy chủ cục bộ lên VPS. Cần xác minh mã và cấu hình của V2, ghép nhà cung cấp đang dùng cho từng loại dịch vụ, kiểm thử giá và tình trạng giao lại với API thử của họ, xử lý sự kiện thanh toán đúng chuẩn của cổng hiện hành, liên kết tài khoản thực và xác minh quyền của nhân viên. Giữ khóa phía máy chủ. Sao lưu dữ liệu, thử khôi phục, triển khai có khả năng quay lại phiên bản cũ và kiểm tra trang thật sau phát hành. Đợt này chỉ đổi thư mục preview, có thể hoàn tác các commit liên quan theo thứ tự mới đến cũ.
+Không triển khai các trang thử hoặc máy chủ cục bộ lên VPS. Cần xác minh mã và cấu hình của V2, ghép nhà cung cấp đang dùng cho từng loại dịch vụ, kiểm thử giá và tình trạng giao lại với API thử của họ, xử lý sự kiện thanh toán đúng chuẩn của cổng hiện hành, liên kết tài khoản thực và xác minh quyền của nhân viên. Giữ khóa phía máy chủ. Sao lưu dữ liệu, thử khôi phục, triển khai có khả năng quay lại phiên bản cũ và kiểm tra trang thật sau phát hành. Gói này dựng từ thư mục `preview`. Mã giao diện Next.js trong `web` phải kiểm thử và phát hành riêng.

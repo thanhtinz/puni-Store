@@ -1,0 +1,651 @@
+/* Purchase flow. Leave the shared storefront and its navigation untouched. */
+body:has(.cartHead, .journey) {
+  --purchase-tint: color-mix(in srgb, var(--accent) 5%, var(--paper));
+  --purchase-line: color-mix(in srgb, var(--ink) 15%, var(--paper));
+  --purchase-gap: clamp(16px, 2vw, 26px);
+  --purchase-corner: 16px;
+  --purchase-success: #167151;
+  background: var(--canvas, #faf9f6);
+  color: var(--ink);
+}
+html[data-theme="dark"] body:has(.cartHead, .journey) {
+  background: var(--canvas, #181625);
+  --purchase-success: #86e9bd;
+}
+main :is(.cartLayout, .journey, .cartHead, .purchaseBar, .emptyBag, .savedCart) :is(a, button, input, summary, textarea):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+main .journey {padding: 0 0 32px;}
+main .purchaseBar, .purchaseBar .bagTrail, .buySteps, .buySteps li, .receiptCaption, .recordHead, .orderTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+main .purchaseBar {
+  justify-content: space-between;
+  gap: 14px;
+  padding: 15px 0;
+}
+main .purchaseBar .bagTrail,main .purchaseBar :is(a, .shopAll) {
+  padding: 0;
+  margin: 0;
+  color: var(--quiet);
+  font-size: 14px;
+  font-weight: 600;
+}
+main .purchaseBar a {display: inline-flex; align-items: center; gap: 7px; min-height: 42px;}
+main .purchaseBar a:hover {color: var(--accent);}
+main .purchaseBar a svg {width: 17px; height: 17px;}
+.buySteps, .statusLabels {padding: 0; margin: 0; list-style: none;}
+.buySteps {gap: 14px; font-size: 14px; line-height: 1.25; font-weight: 550; color: var(--quiet);}
+.buySteps li {gap: 8px;}
+.buySteps li + li::before {content: ""; width: clamp(20px, 3.2vw, 56px); height: 1px; background: var(--purchase-line); margin-right: 6px;}
+.buySteps li :is(span,svg) {flex: none;}
+.buySteps li span {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  background: var(--paper);
+  border: 1px solid var(--purchase-line);
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+}
+.buySteps li[aria-current] {color: var(--ink);font-weight: 700;}
+.buySteps li[aria-current] span {background: #6237df; color: white; border-color: transparent;}
+.buySteps li.stepDone span {color: var(--purchase-success);border-color: currentColor;}
+.buySteps li.stepDone svg {width: 15px; height: 15px;}
+main .cartHead, main .reviewView h1 {margin: 6px 0 24px;}
+main .journey h1, main .cartHead h1 {
+  color: var(--ink);
+  font-size: clamp(30px, 3.15vw, 46px);
+  line-height: 1.15;
+  letter-spacing: -.045em;
+  font-weight: 760;
+}
+main .cartHead h1 span, main .journey .lineCount {
+  display: inline-block;
+  vertical-align: middle;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 650;
+  min-width: 26px;
+  padding: 2px 7px;
+  border: 1px solid var(--trim);
+  background: var(--paper);
+  color: var(--quiet);
+  border-radius: 7px;
+  text-align: center;
+  letter-spacing: 0;
+}
+main .cartLayout, main .journeyGrid {gap: clamp(16px, 2.4vw, 36px);}
+main .cartBoard, main .receipt, main .journey .paper, main .emptyBag {
+  border: 1px solid var(--trim);
+  border-radius: var(--purchase-corner);
+  background: var(--paper);
+  box-shadow: none;
+  color: var(--ink);
+}
+main .cartLayout .bagTools {
+  background: var(--purchase-tint);
+  border-radius: calc(var(--purchase-corner) - 1px) calc(var(--purchase-corner) - 1px) 0 0;
+  border-bottom: 1px solid var(--trim);
+  min-height: 52px;
+}
+main .cartLayout .bagBatch button {background: transparent; border-radius: 8px;}
+main .bagTools .bagAll b, main .bagTools #bagPicked {background: none; color: var(--accent); font-variant-numeric: tabular-nums;}
+main .cartBoard .cartRow {border-color: var(--trim);}
+main .cartBoard .cartRow:has(input:not(:checked)) {background: color-mix(in srgb, var(--ink) 3%, var(--paper));}
+main .cartBoard :is(.itemText > a, .itemText > strong) {color: var(--ink); letter-spacing: -.02em;}
+main .cartBoard :is(.itemText small, .lineInfo, .cartActions button) {color: var(--quiet);}
+main .cartBoard .cartRow .rowCost strong, main .pricePair b {font-variant-numeric: tabular-nums;}
+main .cartBoard .cartRow:has(input:checked) .rowCost strong {color: var(--ink);}
+main .cartRow .thumbLink, main .cartRow .fit {border-radius: 12px;}
+main .cartLayout :is(.bagBatch button, .cartActions button, #currencyShortcut):enabled:hover {color: var(--accent);background: var(--light);}
+main .cartLayout .cartRow .cartActions button[data-remove]:hover {color: #af233e; background: #ffedf0;}
+main .cartLayout .cartActions button {border-radius: 7px; min-height: 40px;}
+main .emptyBag {padding: clamp(30px, 5vw, 70px) 22px;}
+main .emptyBag .symbol {border-radius: 16px; color: var(--accent);background: var(--light);}
+main .emptyBag h2 {color: var(--ink);}
+main .emptyBag p {color: var(--quiet);}
+main .cartLayout .receipt, main .journey .finalBill {
+  overflow: hidden;
+  border-color: var(--purchase-line);
+}
+main .journey .paper {padding: var(--purchase-gap);}
+main .receipt .totalArt, main .journey .billHero {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  padding: var(--purchase-gap);
+  border-bottom: 1px dashed var(--purchase-line);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 0;
+}
+main .journey .billHero {
+  margin: calc(-1 * var(--purchase-gap)) calc(-1 * var(--purchase-gap)) 12px;
+}
+main .receipt .receiptCaption, main .journey .receiptCaption {
+  font-size: 17px;
+  font-weight: 680;
+  letter-spacing: -.02em;
+  color: var(--ink);
+  margin-bottom: 10px;
+}
+main .receiptCaption svg {color: var(--accent);}
+main .cartLayout .receipt h2, main .journey .billHero strong {
+  font-size: clamp(27px, 2.45vw, 36px);
+  line-height: 1.2;
+  font-weight: 760;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.036em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+main .cartLayout .receipt h2 span, main .journey .billHero h2, main .journey .billHero small {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--quiet);
+  letter-spacing: 0;
+  margin: 0;
+}
+main .cartLayout .receipt h2 span {margin-bottom: 5px;}
+main .receiptBody {padding: 12px var(--purchase-gap) var(--purchase-gap);}
+main :is(.receipt, .finalBill) .pricePair, main .receipt :is(p,small), main .journey .finalBill :is(p,small) {
+  color: var(--quiet);
+  border-color: var(--trim);
+  line-height: 1.45;
+}
+main :is(.receipt, .finalBill) .pricePair {min-height: 36px;}
+main :is(.receipt, .finalBill) .pricePair b {color: var(--ink);}
+main .cartLayout .pricePair button {color: var(--accent); background: var(--purchase-tint);min-height: 40px;}
+main .cartLayout .receipt #stockMessage {font-size: 13px;padding-top: 13px;}
+main .journey #promoFeedback:empty,main .journey #accountStatus:empty {display:none;}
+main :is(.receipt,.journey,.emptyBag) :is(.soft,.violet,.cartButton,.giftAction,.watchProduct) {
+  border-radius: 10px;
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+main .receipt .reviewLink, main .emptyActions .cartButton, main .journey .finalBill .violet {
+  background: var(--action, #6237df);
+  color: white;
+  box-shadow: none;
+  min-height: 48px;
+}
+main .receipt .reviewLink:hover,main .emptyActions .cartButton:hover,main .journey .finalBill .violet:enabled:hover {background: #5023c0; color:white;}
+main .receipt .giftAction {background: var(--paper); color: var(--accent); border-color: var(--purchase-line);}
+main .receipt .giftAction:hover {background: var(--light); border-color: var(--accent);}
+main :is(.receipt,.journey) #checkout:disabled {
+  margin-top: 8px;
+  border: 1px solid var(--trim);
+  background: transparent;
+  color: var(--quiet);
+  opacity: 1;
+  min-height: 44px;
+  font-size: 14px;
+  cursor: not-allowed;
+}
+main .journey .finalBill .paymentBoundary {border-top: 1px dashed var(--purchase-line);padding-top: 14px;margin-top: 14px;}
+main .journey .finalBill .paymentBoundary small {font-size: 13px;}
+main .journey .finalBill .couponSavings :is(span,b) {display: inline-flex;align-items: center;color: var(--purchase-success);font-weight: 650;}
+main .journey .couponSavings #clearPromo {display: inline-grid;place-items: center;background: transparent;border: 0;color: var(--quiet);padding: 0;width: 36px;height: 36px;}
+main .journey #coupon {margin: 14px 0; padding-top: 14px; border-top: 1px solid var(--trim);}
+main .journey #coupon div {gap: 8px;}
+main .journey #promo {font-family: inherit; border-color: var(--purchase-line);border-radius: 9px;}
+main .journey #promoFeedback:not(:empty) {font-size: 13px; padding-top: 6px;}
+main .journey #reviewStatus {font-size: 14px; margin: 14px 0 6px;}
+main .journey #promo[aria-invalid="true"] {border-color: #cd505f;}
+main .journey .paper + .paper {margin-top: 16px;}
+main .journey .paper h2:not(.billHero h2) {font-size: clamp(19px,1.65vw,23px);letter-spacing: -.026em;color: var(--ink);margin-bottom:14px;}
+main .journey :is(.watchList, .botDemo,.giftInbox,.deliverySection) h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+main .journey .paper h2 > svg {color: var(--accent);}
+main .journey .orderLine {line-height: 1.35;}
+main .journey .orderLine b {color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere;}
+main .journey .orderLine:hover strong {color: var(--accent);}
+main .journey .orderLine:last-child {padding-bottom: 0;}
+main .selectedLines .orderLine small {margin: 3px 0;}
+main .journey .deliverySection p {color: var(--ink); margin: 6px 0;}
+main .journey .deliverySection small {margin-top: 9px;}
+main .journey :is(.accountTools,.reviewLines,.record,.recordHead,.orderHistory,.giftFields) {min-width: 0;}
+main .journey .giftModes {border-radius: 12px;gap: 4px;background: var(--purchase-tint);border:1px solid var(--trim);}
+main .journey .giftModes button {border-radius: 9px;}
+main .journey .giftModes button[aria-pressed="true"] {box-shadow:none; background: var(--paper);border-color: var(--accent);}
+main .journey .giftFields .giftHelp {font-size: 13px;line-height: 1.45;}
+main .journey #recipientResult {color: var(--quiet);}
+main .journey .giftAddress #giftDiscordId {font-variant-numeric: tabular-nums;}
+main .journey .giftFields :is(#giftDiscordId,#giftTo,#giftNote) {border-radius:10px; border-color: var(--purchase-line);}
+main .journey .giftFields #giftDiscordId[aria-invalid="true"] {border-color: #cd505f;}
+main .journey .giftFields fieldset span {border-radius: 8px;min-height:40px;}
+main .journey .giftPaper {
+  border-radius: 12px;
+  background: var(--shade);
+}
+main .journey .giftPaper::before {
+  inset: 0 0 0 auto;
+  width: 32%;
+  background: var(--hue);
+  border-left: 2px dashed #ffffff73;
+  mask-image: none;
+}
+main .journey .giftPaper > div {flex: 1;max-width: 65%;}
+main .journey .giftPaper > span {display: grid;place-items:center;transform: rotate(6deg);width: 25%;}
+main .journey :is(#cardPreview, .receivedGift, .giftRecord) .giftPaper > span > svg {width: 100%;max-width:102px;}
+
+/* One compact identity row, then purchase history and account preferences. */
+main .journey .profileBand {
+  padding: 26px 0;
+  color: var(--ink);
+  background: none;
+  border-radius: 0;
+  gap: 15px;
+}
+main .journey .identity {
+  width: 68px;
+  height: 68px;
+  background: #ffb693;
+  color: #211d36;
+  border: 0;
+}
+main .journey .identity svg {width: 32px; height:32px;}
+main .journey .profileBand span {font-size: 14px; color: var(--quiet);}
+main .journey .profileBand h1 {margin-bottom: 5px; font-size: clamp(28px, 3vw, 40px);}
+main .journey .profileLinks {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 0 auto;
+}
+main .journey .profileLinks a {
+  border-radius: 10px;
+  min-height: 44px;
+  background: var(--paper);
+  color: var(--ink);
+}
+main .journey .profileLinks a:hover {background: var(--light); color: var(--accent);}
+main .journey .profileLinks a svg {color: var(--accent);}
+main .journey .orderTitle {justify-content: space-between;flex-wrap: wrap;margin-bottom: 16px;}
+main .journey .orderHistory .orderTitle h2 {margin: 0;}
+main .journey .orderTitle #reloadAccount {min-height: 40px;padding: 8px 12px;}
+main .journey .orderFilter {display:flex; flex-wrap:wrap;gap: 4px 14px;margin-bottom: 12px;}
+main .journey .orderFilter button {
+  font: inherit;
+  font-size:14px;
+  padding: 0 2px;
+  min-height: 40px;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--quiet);
+}
+main .journey .orderFilter button:is(:hover,[aria-pressed="true"]) {border-color:var(--accent); color:var(--accent);}
+main .journey .noOrders {padding: 40px 0; text-align: center; border-top:1px solid var(--trim);}
+main .journey .noOrders > svg {width: 44px;height: 44px;color:var(--accent);}
+main .journey .noOrders a {min-height: 44px;}
+main .journey .record {
+  padding: 20px 0;
+  border-top: 1px solid var(--trim);
+}
+main .journey .record:last-child {padding-bottom: 0;}
+main .journey .record[hidden] {display: none;}
+main .journey .recordHead {align-items: start; justify-content: space-between; flex-wrap:wrap; font-size: 17px;}
+main .journey .recordHead small {font-size: 13px; font-variant-numeric: tabular-nums;}
+main .journey .orderAmount {text-align: right; font-variant-numeric: tabular-nums;}
+main .journey .record[data-stage="delivered"] .recordHead strong,
+main .journey .discordConnection[data-linked="true"] {color: var(--purchase-success);}
+main .journey .record .progressTrack {margin: 13px 0 6px; gap: 8px;}
+main .journey .record .progressTrack i {height: 4px;}
+main .journey .progressTrack[data-state="delivered"] i {background: var(--purchase-success);}
+main .journey .statusLabels {display: grid; grid-template-columns: repeat(3,minmax(0,1fr));gap: 8px; font-size: 13px;color:var(--quiet);}
+main .journey .statusLabels [aria-current] {color: var(--ink); font-weight: 650;}
+main .journey .orderId {position: static;}
+main .journey .orderId summary {display: inline-flex; align-items: center; min-height:40px; border: 0; border-radius: 0; color: var(--accent); background: none; text-decoration: underline; text-underline-offset: 3px;}
+main .journey .recordLines {font-size: 15px;line-height: 1.6;color: var(--quiet); margin: 10px 0 14px;}
+main .journey .recordLines .orderLine {color: var(--ink);}
+main .journey .record .giftRecord > strong {color:var(--quiet); font-weight:550; font-size:14px;}
+main .journey .record [data-forget] {color: var(--quiet);}
+main .journey .watchList p,main .journey .botDemo p {margin: 8px 0 12px;}
+main .journey .watchList .watched:last-child,main .journey .watchList p:last-child {padding-bottom:0;margin-bottom:0;}
+main .journey .watchList .watchProduct {margin-top: 6px;}
+main .journey .botDemo {margin: 0;}
+main .journey .botDemo output {overflow-wrap: anywhere; white-space: pre-wrap; color:var(--ink);}
+main .journey .botDemo output:empty {display:none;}
+main .journey .botDemo .discordConnection {font-size: 14px;}
+main .journey .dmChoice {padding-block:14px;border-block:1px solid var(--trim);font-size: 15px;}
+main .journey .emptyDM {margin: 14px 0 0;}
+main .journey #dmFeedback:not(:empty) {margin-top:10px;}
+@media(min-width: 901px) {
+  main .cartLayout, main .journeyGrid {
+    grid-template-columns: minmax(0, 1.65fr) minmax(320px, 1fr);
+  }
+  main .journeyGrid .finalBill {position: sticky; top: 96px;}
+  main .watchList .orderLine {grid-template-columns: 56px minmax(0,1fr);}
+  main .watchList .orderThumb, main .watchList .fit {width:56px;height:56px;grid-row:1 / 3;}
+  main .watchList .orderLine b {grid-column:2;}
+  main .watchList .orderLine {row-gap:4px;}
+}
+@media(max-width: 900px) {
+  main .cartLayout, main .journeyGrid {grid-template-columns: minmax(0,1fr);}
+  main .cartLayout .bagSummary {position: static;}
+  main .journey .profileBand {padding: 20px 0;}
+}
+@media(max-width: 760px) {
+  main .purchaseBar {align-items: flex-start; flex-direction:column;gap:6px;padding: 4px 0 10px;}
+  .buySteps {width:100%;justify-content: space-between;gap: 6px;font-size: 13px;}
+  .buySteps li {gap: 5px;}
+  .buySteps li + li {flex: 1;}
+  .buySteps li + li::before {width:auto;flex: 1;min-width: 8px; margin-right: 0;}
+  .buySteps li span {width: 21px;height:21px;font-size: 11px;}
+  main .cartHead, main .reviewView h1 {margin: 10px 0 16px;}
+  main .journey .identity {width: 54px; height: 54px;}
+  main .journey .profileBand {gap:10px;}
+  main .journey .profileBand > div:nth-child(2) {flex: 1;min-width: 0;overflow-wrap: anywhere;}
+  main .journey .profileLinks {width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:4px;}
+  main .journey .profileLinks a {font-size:13px;padding:8px;gap:5px;}
+  main .receipt .receiptCaption, main .journey .receiptCaption {font-size: 16px;margin-bottom: 5px;}
+  main .cartLayout .receipt .totalArt, main .journey .billHero {row-gap: 3px;}
+  main .journey .paper h2:not(.billHero h2) {margin-bottom:12px;}
+  main .cartLayout .receipt .totalArt {
+    grid-template-columns: minmax(0,1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding-block: 14px;
+  }
+  main .cartLayout .receipt .receiptCaption {font-size: 14px; margin: 0;}
+  main .cartLayout .receipt .totalArt h2 {font-size: 22px; max-width: 48vw; text-align: end;}
+  main .cartLayout .receipt h2 span {font-size: 12px;margin-bottom:1px;}
+  main .cartLayout .receipt .reviewLink {margin-top:10px;}
+  main .cartLayout .receipt .receiptBody {padding-top:8px;}
+  main .journey .orderHistory .orderTitle h2 {margin:0;}
+  main .journey .statusLabels {font-size:12px;}
+  main .journey .orderLine {padding: 13px 0;}
+  main .cartBoard .cartRow .itemText small {font-size:12px;}
+  main .cartBoard .cartRow .itemText .lineInfo {font-size:12px;}
+  main .cartBoard .cartRow :is(.rowCost,.itemText) .availability {font-size:12px;}
+  main .cartBoard .cartRow .itemText > a {font-size:16px;}
+}
+@media(max-width: 365px) {
+  .buySteps {font-size:12px;}
+  main .cartLayout .receipt .receiptCaption svg {display:none;}
+  main .cartLayout .receipt .totalArt h2 {font-size: 20px;}
+  .buySteps li + li::before {min-width: 4px;}
+  main .journey .giftModes button {padding: 7px 3px;font-size: 12px;}
+  main .journey .giftFields fieldset span {padding: 7px;}
+  main .journey .profileLinks a {overflow-wrap:anywhere;}
+  main .journey .profileLinks a svg {width:16px;height:16px;}
+  main .cartHead {flex-wrap:wrap;}
+  main .cartHead h1 {font-size: 27px;}
+  main .journey #coupon button {padding: 9px 10px;}
+}
+@media (max-height: 760px) {
+  main .journeyGrid .finalBill, main .cartLayout .bagSummary {position: static;}
+}
+@media (prefers-reduced-motion: reduce) {
+  .journey, .cartBoard {animation: none;}
+}
+
+/* Motion adapted for Puni from Lucian UX/UI Prompt #014, #018, #020,
+   #342, #438, #443–445. MIT (c) 2026 Seokwoooo. See LICENSE-Lucian.txt.
+   https://lucianlabs.dev/en/uxui-prompt/ */
+main :is(.journey, .cartLayout, .purchaseBar, .boostFields) {
+  --buy-spring: cubic-bezier(.3, 1.42, .5, 1);
+  --buy-ease: cubic-bezier(.24, .72, .36, 1);
+  --buy-halo: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+/* #014. Mirror the visible selected / total count below the batch controls.
+   The grid wrapper retains its original sticky behaviour on narrow screens. */
+main .cartLayout .bagTools {
+  background-color: var(--purchase-tint);
+  background-image: linear-gradient(var(--accent),var(--accent));
+  background-position: left bottom;
+  background-repeat: no-repeat;
+  background-size: calc(100% * var(--picked-share, 0)) 2px;
+}
+
+/* #444. The filled rail only leads up to steps the buyer actually reached. */
+.buySteps li[aria-current] span {position: relative;}
+.buySteps li[aria-current] span::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--buy-halo);
+}
+.buySteps li.stepDone + li::before {
+  height: 2px;
+  border-radius: 3px;
+  background: linear-gradient(var(--purchase-success), var(--purchase-success))
+    left center / 100% 100% no-repeat var(--purchase-line);
+}
+main .buySteps li.stepDone span {
+  background: var(--purchase-success);
+  color: var(--paper);
+  border-color: transparent;
+}
+main .buySteps li.stepDone svg {stroke-width: 2.6;}
+
+/* #443. One sliding ring for the existing recipient choice. */
+main .journey .giftModes {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  isolation: isolate;
+  --ring-shift: 0%;
+}
+main .journey .giftModes:has(#forFriend[aria-pressed="true"]) {
+  --ring-shift: calc(100% + 4px);
+}
+.giftModes::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  width: calc(50% - 6px);
+  z-index: -1;
+  border-radius: 9px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 4px var(--buy-halo);
+  transform: translateX(var(--ring-shift));
+}
+main .journey .giftModes button:is([aria-pressed],:hover) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+main .journey .giftModes button[aria-pressed="true"] {color:var(--accent);}
+main .journey .giftModes button:hover {color:var(--ink);}
+main .journey .giftModes button:focus-visible {outline-offset: 4px;}
+main .journey .giftModes button:disabled {cursor:wait;}
+
+/* #445. Only server-confirmed discounts get a stamp and a crossed base price. */
+main .journey .couponSavings {
+  border-block: 1px dashed var(--purchase-line);
+  padding: 6px 0;
+  margin-block: 6px;
+  gap: 4px;
+}
+main .journey .couponSavings > span {min-width:0;overflow-wrap:anywhere;}
+main .couponSeal {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-right: 9px;
+  border-radius: 7px;
+  transform: rotate(-10deg);
+  border: 2px solid currentColor;
+  box-shadow: inset 0 0 0 2px var(--paper), inset 0 0 0 3px color-mix(in srgb,currentColor 34%,transparent);
+}
+main .journey .couponSeal svg {width: 15px; height: 15px; stroke-width: 2.5;}
+main .journey .finalBill:has(.couponSavings) .originalCharge b {
+  color: var(--quiet);
+  position:relative;
+}
+.finalBill:has(.couponSavings) .originalCharge b::after {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  height: 1.5px;
+  background: currentColor;
+  transform-origin: left;
+}
+main .journey #promo:focus {box-shadow: 0 0 0 5px var(--buy-halo);}
+main .journey #promo[aria-invalid=true] {box-shadow:0 0 0 4px #cd505f24;}
+main .journey #coupon:has(#promo[aria-invalid=true]) #promoFeedback {color:#a42145;}
+html[data-theme=dark] main .journey #coupon:has(#promo[aria-invalid=true]) #promoFeedback {color:#ffb9c9;}
+
+/* #438. Keep the button's width and accessible label while waiting on the lab. */
+main .journey :is(#coupon[aria-busy=true] button, button[aria-busy=true]) {
+  position: relative;
+  color: transparent;
+  background: var(--light);
+  cursor: progress;
+  opacity: 1;
+}
+main .journey :is(#coupon[aria-busy=true] button, button[aria-busy=true])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  border-right-color: transparent;
+}
+main .journey #recipientResult[data-ready=true]::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 5px;
+  margin-inline: 2px 7px;
+  transform: translateY(-3px) rotate(-45deg);
+  border-left: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .buySteps[data-advanced=true] .stepDone + li::before {
+    animation: purchaseRail .32s var(--buy-ease) .08s backwards;
+  }
+  .buySteps[data-advanced=true] .stepDone svg {
+    animation: purchaseTick .4s var(--buy-spring) backwards;
+  }
+  .buySteps li[aria-current] span::after {
+    animation: purchasePulse 1.8s ease-in-out 2;
+  }
+  .journey .progressTrack i {
+    transform-origin: left;
+    animation: purchaseMeter .3s var(--buy-ease) backwards;
+  }
+  .journey .progressTrack i:nth-child(2) {animation-delay:.08s;}
+  .journey .progressTrack i:nth-child(3) {animation-delay:.16s;}
+  .journey .giftModes[data-slide=right]::before {animation: giftRight .42s var(--buy-spring);}
+  .journey .giftModes[data-slide=left]::before {animation: giftLeft .42s var(--buy-spring);}
+  .journey .giftModes[data-slide] button[aria-pressed=true] svg {
+    animation: purchaseTick .43s var(--buy-spring) .08s backwards;
+  }
+  .journey .giftModes[data-slide=right] + .giftFields {
+    animation: purchaseReveal .25s var(--buy-ease);
+  }
+  .journey .giftFields fieldset input:checked + span::before {
+    animation: purchaseTick .35s var(--buy-spring);
+  }
+  /* #020, #342. Ink rises under the existing lettering. The bow and lid
+     lift on a deliberate colour change, never while typing a message. */
+  .journey #cardPreview[data-fill] .giftPaper::after {
+    content: "";
+    z-index:-1;
+    position:absolute;
+    inset:0;
+    background:linear-gradient(to right,var(--last-shade) 68%,var(--last-hue) 68%);
+    animation: giftInk .42s var(--buy-ease) both;
+  }
+  .journey #cardPreview[data-fill] .giftPaper > span svg > g > :is(rect,path:nth-child(3)),
+  .journey .receivedGift .giftPaper > span svg > g > :is(rect,path:nth-child(3)) {
+    transform-box: view-box;
+    transform-origin: 50% 42%;
+    animation: giftBow .4s var(--buy-spring);
+  }
+  .journey #cardPreview[data-fill] .giftPaper > span svg > path {
+    transform-origin: center;
+    animation: giftStars .4s var(--buy-ease);
+  }
+  .journey .finalBill[data-promo=applied] .couponSeal {
+    animation: couponStamp .38s cubic-bezier(.5,1.55,.6,1) backwards;
+  }
+  .journey .finalBill[data-promo=applied] .originalCharge b::after {
+    animation: purchaseMeter .32s var(--buy-ease) .08s backwards;
+  }
+  .journey .finalBill[data-promo] .billHero strong,
+  .journey .finalBill[data-promo] #promoFeedback,
+  .journey #recipientResult[data-ready=true] {
+    animation: purchaseReveal .34s var(--buy-spring);
+  }
+  .journey #coupon:has(#promo[aria-invalid=true]) > div {
+    animation: purchaseError .34s var(--buy-ease);
+  }
+  .journey :is(#coupon[aria-busy=true] button,button[aria-busy=true])::after {
+    animation: purchaseSpinner .7s linear infinite;
+  }
+  .journey #recipientResult[data-ready=true]::before {
+    animation: purchaseMeter .3s var(--buy-spring);
+  }
+  /* #014 and #018. A tap confirms selection and rolls the resulting value. */
+  main .cartLayout .bagTools {transition: background-size .29s var(--buy-ease);}
+  main :is(.bagAll, .bagCheck, .dmChoice) input {
+    transition: transform .28s var(--buy-spring);
+  }
+  main :is(.bagAll, .bagCheck, .dmChoice) input:active {transform:scale(.82);}
+  main .cartRow:has(input:checked) .rowCost strong {
+    animation: purchaseReveal .22s var(--buy-ease);
+  }
+  main :is(#boostQuantity,.servicePriceLine h2,.receipt h2,#bagPicked)[data-roll] {
+    --roll-start: 6px;
+    animation: purchaseRoll .26s var(--buy-spring, ease-out);
+  }
+  main :is(#boostQuantity,.servicePriceLine h2,.receipt h2,#bagPicked)[data-roll=down] {
+    --roll-start: -6px;
+  }
+  main .qtyStepper:has(input[aria-invalid=true]) {animation:purchaseError .28s var(--buy-ease);}
+  main :is(.giftModes,.qtyStepper,.journey,.cartLayout) :is(button, .reviewLink) {
+    transition: transform .35s var(--buy-spring), color .18s, background-color .18s;
+  }
+  main :is(.giftModes,.qtyStepper,.journey,.cartLayout) :is(button:enabled, .reviewLink):active {
+    transform: scale(.97);
+    transition-duration: .09s;
+  }
+}
+@keyframes purchaseRail {from {background-size:0% 100%;}}
+@keyframes purchaseTick {from {opacity:.25; transform:scale(.45) rotate(-28deg);}}
+@keyframes purchasePulse {50% {transform:scale(1.14);opacity:.4;}}
+@keyframes purchaseMeter {from {scale:0 1;}}
+@keyframes giftRight {from {transform:translateX(0);}}
+@keyframes giftLeft {from {transform:translateX(calc(100% + 4px));}}
+@keyframes giftInk {from {clip-path:inset(0);}to {clip-path:inset(0 0 100%);}}
+@keyframes giftBow {45% {transform:translateY(-5px) rotate(6deg);}}
+@keyframes giftStars {45% {transform:scale(1.09) rotate(7deg);opacity:.7;}}
+@keyframes couponStamp {from {opacity:0; transform:scale(1.65) rotate(-20deg);}}
+@keyframes purchaseReveal {from {opacity:.4; transform:translateY(5px);}}
+@keyframes purchaseError {22%,66% {transform:translateX(-3px);}44%,82% {transform:translateX(3px);}}
+@keyframes purchaseSpinner {to {transform:rotate(360deg);}}
+@keyframes purchaseRoll {from {opacity:.4; transform:translateY(var(--roll-start));}}
+@media (forced-colors:active) {
+  main .journey .giftModes button[aria-pressed=true] {outline: 2px solid Highlight;}
+  main .journey :is(#coupon[aria-busy=true] button, button[aria-busy=true]) {color:ButtonText;}
+  main .journey :is(#coupon[aria-busy=true] button, button[aria-busy=true])::after {display:none;}
+}

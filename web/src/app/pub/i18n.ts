@@ -269,7 +269,7 @@ const PUB_DICT_BASE: Record<"vi" | "en", PubDict> = {
     kkNoteWarranty: "Bảo hành qua ticket: mọi phát sinh trong thời gian dùng gói đều được hỗ trợ qua ticket Bảo hành trong server Discord của shop.", kkNoteTrack: "Theo dõi đơn hàng: trạng thái đơn cập nhật theo thời gian thực tại mục Đơn hàng trong tài khoản của bạn.",
     kkToc: "Mục lục", kkTocSub: "Nội dung trang này", kkPriceTableT: "Bảng giá {name}", kkPriceTableSub: "Giá gói được đặt cạnh thời hạn để bạn chọn nhanh — bấm nút Chọn để chọn gói đó ở khung mua phía trên.", kkPick: "Chọn",
     kkScopeT: "Phạm vi dịch vụ:", kkScopeBody: "Puni Store cung cấp gói dịch vụ số và hỗ trợ bảo hành trong suốt thời gian sử dụng gói. Khoản bạn thanh toán là phí gói dịch vụ trọn gói gồm cấp quyền sử dụng, hướng dẫn và bảo hành. {name} là thương hiệu của chủ sở hữu tương ứng; Puni Store không phải nhà phát hành của {name}.",
-    kkSoldWord: "Đã bán", kkNoRating: "Chưa có đánh giá", kkDlvAuto: "Giao tự động · 2-5p", kkDlvManual: "Giao thủ công · Tối đa 24h", kkLevel3: "Lên Level 3", kkProfileMockTag: "Hồ sơ sau khi áp trang trí từ Puni Store",
+    kkSoldWord: "Đã bán", kkNoRating: "Chưa có đánh giá", kkDlvAuto: "Giao 2–5 phút", kkDlvManual: "Giao trong 24 giờ", kkLevel3: "Lên Level 3", kkProfileMockTag: "Hồ sơ sau khi áp trang trí từ Puni Store",
     outOfStock: "Hết hàng", qtyLabel: "Số lượng", qtyLeftTpl: "còn {n}", qtyDecrease: "Giảm số lượng", qtyIncrease: "Tăng số lượng", totalLabel: "Tổng tiền", buyNow: "Mua ngay",
     boostBoxDesc: "Gói gồm {boosts} boost · hạn {months} tháng. Khi đặt hàng bạn sẽ nhập link invite của server cần boost.",
     buyNoteIn: "Bấm Mua ngay để vào cửa hàng và tạo đơn — thanh toán trực tiếp từng đơn qua QR thanh toán hoặc USDT.",
@@ -291,7 +291,7 @@ const PUB_DICT_BASE: Record<"vi" | "en", PubDict> = {
     reviewSendFail: "Chưa gửi được đánh giá — thử lại sau nhé.", reviewImgFail: "Tải ảnh thất bại — thử lại nhé.",
     reviewLockedNote: "Chỉ khách đã mua sản phẩm mới được đánh giá.",
     backHome: "Trang chủ", hubMetaLine: "{cols} bộ sưu tập · {items} món — chọn một bộ để xem các món đang bán.", itemsSelling: "{n} món đang bán", collectionLabel: "Bộ sưu tập", exploreShort: "Khám phá",
-    boostDesc: "Boost được áp thẳng vào server Discord của bạn qua link invite bạn cung cấp khi đặt hàng. Mỗi token tương ứng 2 boost; gói được giao sau khi thanh toán được xác nhận.",
+    boostDesc: "Boost được bán theo cặp. Sau khi xác nhận thanh toán, Puni sẽ tăng boost cho máy chủ Discord qua liên kết mời bạn cung cấp khi đặt hàng.",
     variantsSelling: "{n} gói đang bán", boostTermLine: "{boosts} boost · hạn {months} tháng", inCollection: "Thuộc bộ sưu tập", perkFast: "Giao hàng nhanh sau khi thanh toán được xác nhận", perkDirect: "Thanh toán trực tiếp từng đơn — QR thanh toán hoặc USDT, không ví, không số dư", perkSupport: "Hỗ trợ 24/7 trong server Discord của shop",
     backAllCollections: "Tất cả bộ sưu tập", colMetaLine: "{n} món đang bán — bấm vào món để xem chi tiết và giá từng gói.", viewDetails: "Xem chi tiết", coverProSub: "Pro · Full tính năng",
     loginChoose: "Chọn cách đăng nhập để vào tài khoản của bạn.",
@@ -417,7 +417,7 @@ const PUB_DICT_BASE: Record<"vi" | "en", PubDict> = {
     kkNoteWarranty: "Warranty via ticket: anything that comes up while your plan is active is handled through a Warranty ticket in the shop's Discord server.", kkNoteTrack: "Order tracking: your order status updates in real time under Orders in your account.",
     kkToc: "Contents", kkTocSub: "On this page", kkPriceTableT: "{name} price list", kkPriceTableSub: "Plan prices sit next to their terms so you can choose quickly — tap Pick to select that plan in the buy box above.", kkPick: "Pick",
     kkScopeT: "Service scope:", kkScopeBody: "Puni Store provides digital service plans with warranty support for the whole plan term. What you pay is an all-in service fee covering access, guidance and warranty. {name} is a trademark of its respective owner; Puni Store is not the publisher of {name}.",
-    kkSoldWord: "Sold", kkNoRating: "No reviews yet", kkDlvAuto: "Auto delivery · 2–5 min", kkDlvManual: "Manual delivery · Up to 24h", kkLevel3: "Reach Level 3", kkProfileMockTag: "Profile after applying decor from Puni Store",
+    kkSoldWord: "Sold", kkNoRating: "No reviews yet", kkDlvAuto: "2–5 min", kkDlvManual: "Within 24h", kkLevel3: "Reach Level 3", kkProfileMockTag: "Profile after applying decor from Puni Store",
     outOfStock: "Out of stock", qtyLabel: "Quantity", qtyLeftTpl: "{n} left", qtyDecrease: "Decrease quantity", qtyIncrease: "Increase quantity", totalLabel: "Total", buyNow: "Buy now",
     boostBoxDesc: "Includes {boosts} boosts · {months}-month term. When ordering, you'll enter the invite link of the server to boost.",
     buyNoteIn: "Tap Buy now to enter the shop and create your order — pay per order directly via QR payment or USDT.",
@@ -439,7 +439,7 @@ const PUB_DICT_BASE: Record<"vi" | "en", PubDict> = {
     reviewSendFail: "Couldn't submit your review — please try again later.", reviewImgFail: "Image upload failed — please retry.",
     reviewLockedNote: "Only customers who have bought this product can leave a review.",
     backHome: "Home", hubMetaLine: "{cols} collections · {items} items — pick a collection to see what's on sale.", itemsSelling: "{n} items on sale", collectionLabel: "Collection", exploreShort: "Explore",
-    boostDesc: "Boosts are applied directly to your Discord server via the invite link you provide when ordering. Each token equals 2 boosts; the package is delivered after your payment is confirmed.",
+    boostDesc: "Boosts are sold in pairs. Once payment is confirmed, we apply them to your Discord server using the invite link you provided at checkout.",
     variantsSelling: "{n} plans on sale", boostTermLine: "{boosts} boosts · {months}-month term", inCollection: "From the collection", perkFast: "Fast delivery after payment is confirmed", perkDirect: "Direct per-order payment — QR payment or USDT, no wallet, no balance", perkSupport: "24/7 support in the shop's Discord server",
     backAllCollections: "All collections", colMetaLine: "{n} items on sale — tap an item to see details and per-plan prices.", viewDetails: "View details", coverProSub: "Pro · Full features",
     loginChoose: "Choose a sign-in method to access your account.",
@@ -460,4 +460,15 @@ const PUB_DICT_BASE: Record<"vi" | "en", PubDict> = {
   },
 };
 
-export const PUB_DICT: Record<Lang, PubDict> = { ...PUB_DICT_BASE, ...PUB_DICT_EXTRA };
+export const PUB_DICT: Record<Lang, PubDict> = {
+  ...PUB_DICT_BASE, ...PUB_DICT_EXTRA,
+  ru: {
+    ...PUB_DICT_EXTRA.ru,
+    kkDlvAuto: "2–5 мин", kkDlvManual: "До 24 ч",
+    kkTabHome: "Главная", kkTabCats: "Каталог", kkTabOrders: "Заказы",
+    kkTabCart: "Корзина", kkLogin: "Войти", kkFlash: "Акции",
+    kkSecFeatured: "Рекомендуем", kkSecViewed: "Недавно просмотренные",
+    kkNoRating: "Нет отзывов", kkSold: "Продано", kkContact: "Связаться",
+    searchGo: "Найти", searchPh: "Поиск товаров",
+  },
+};

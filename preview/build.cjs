@@ -59,9 +59,8 @@ for (const x of data) {
 const mascot =
   "data:image/svg+xml;base64," +
   fs.readFileSync("puni-cat.svg").toString("base64");
-const sky =
-  "data:image/webp;base64," +
-  fs.readFileSync("puni-sky.webp").toString("base64");
+const headphones = "data:image/svg+xml;base64," +
+  fs.readFileSync("puni-headphones.svg").toString("base64");
 const output = process.argv[2] || "Puni.html";
 for (const [src, dest] of [
   ["index.html", output],
@@ -97,6 +96,7 @@ for (const [src, dest] of [
         "\n" +
         fs.readFileSync("surprise.js", "utf8") +
         "\n" +
+        fs.readFileSync("motion.js", "utf8") + "\n" +
         fs.readFileSync("shopping.js", "utf8") +
         "\n" +
         fs.readFileSync("decor-check.js", "utf8") +
@@ -120,9 +120,14 @@ for (const [src, dest] of [
         "\n" +
         fs.readFileSync("responsive.css", "utf8") +
         "\n" +
-        fs.readFileSync("gift.css", "utf8"),
+        fs.readFileSync("gift.css", "utf8") + "\n" +
+        fs.readFileSync("studio.css", "utf8") + "\n" +
+        fs.readFileSync("purchase.css", "utf8") + "\n" +
+        fs.readFileSync("controls.css","utf8") + "\n" +
+        fs.readFileSync("motion.css","utf8"),
     )
-    .replace("PUNI_SKY", sky)
+    .replace("/*THEME_ART*/",()=>fs.readFileSync("day-switch.html","utf8"))
+    .replace("PUNI_HEADPHONES", headphones)
     .replace("SERVICE_DATA", () =>
       JSON.stringify(services).replaceAll("<", "\\u003c"),
     )

@@ -106,13 +106,12 @@ export function PubRelatedRow({ title, items }: { title: string; items: PubRelat
             <div className="kk-cbody">
               <div className="kk-name">{it.title}</div>
               <div className="kk-price">
-                {it.priceVnd != null ? <><span className="from">{kk("kkFrom")}</span><b>{fmt(it.priceVnd)}</b></> : <b style={{ fontSize: 13.5, color: "#64748B" }}>{kk("kkContact")}</b>}
+                {it.priceVnd != null ? <><span className="from">{kk("kkFrom")}</span><b>{fmt(it.priceVnd)}</b></> : <b style={{ fontSize: 13.5, color: "var(--shop-dim)" }}>{kk("kkContact")}</b>}
               </div>
               <div className="kk-rate">
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="#F5A301" aria-hidden="true"><path d="M12 2.5l2.95 5.98 6.6.96-4.78 4.66 1.13 6.58L12 17.57l-5.9 3.1 1.13-6.57L2.45 9.44l6.6-.96z" /></svg>
-                {it.stat?.avg != null ? <b style={{ color: "#1C2B4A" }}>{it.stat.avg.toFixed(1)}</b> : <span>{kk("kkNoRating")}</span>}
-                <span aria-hidden="true">|</span>
-                <span>{kk("kkSoldWord")} {it.stat?.sold ?? 0}</span>
+                {it.stat?.avg != null ? <b>{it.stat.avg.toFixed(1)}</b> : <span>{kk("kkNoRating")}</span>}
+                {it.stat?.sold != null && <><span aria-hidden="true">·</span><span>{kk("kkSoldWord")} {it.stat.sold}</span></>}
               </div>
             </div>
           </a>

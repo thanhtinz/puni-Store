@@ -181,7 +181,7 @@ function StoreChromeInner({
         accountNav={accountNavFor(lang)}
         searchNav
       />
-      <main>
+      <main className="store-account">
         <div className="wrap" style={{ paddingTop: 18, paddingBottom: 8 }}>
           {children(wc)}
         </div>

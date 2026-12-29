@@ -5,3 +5,6 @@ dist/
 *.log
 prisma/*.db
 .DS_Store
+
+# Local review screenshots, release archives and isolated lab output
+/outputs/

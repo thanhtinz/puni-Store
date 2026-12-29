@@ -101,9 +101,10 @@ async function run() {
     await view.click("#themeBtn");
     await view.waitForSelector("html[data-theme=dark]");
     assert.equal(
-      await view.getAttribute("#themeBtn", "aria-label"),
+      await view.getAttribute("#themeBtn", "title"),
       "Chế độ sáng",
     );
+    assert.equal(await view.getAttribute("#themeBtn","aria-checked"),"true");
     await view.reload({ waitUntil: "domcontentloaded" });
     await view.waitForSelector("html[data-theme=dark] #themeBtn");
     await shot(view, "header-dark");

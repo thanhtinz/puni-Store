@@ -35,12 +35,12 @@ import SupportContentTab from "./support-content-admin";
  * Tiền lưu dạng VNĐ nguyên — hiển thị qua vnd() (GĐ3).
  */
 
-const BRAND = "rgb(56,102,204)";
+const BRAND = "var(--puni-action, rgb(56,102,204))";
 
 /* ===== Design tokens bản sáng đã duyệt ===== */
-const INK = "#16233B";
+const INK = "var(--puni-text, #16233B)";
 const SLATE_TXT = "#5B6B84";
-const MUTED = "#8A97AC";
+const MUTED = "var(--puni-muted, #8A97AC)";
 const LINE = "#E7ECF3";
 /** Font số liệu Baloo 2 (biến do page.tsx nạp). */
 const NUM = { fontFamily: "var(--font-baloo), 'Baloo 2', sans-serif" } as const;

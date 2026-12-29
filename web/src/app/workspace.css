@@ -1,0 +1,321 @@
+/* Cart is a sibling of .pub10 and the web staff panel has its own root.
+   Keep layout and colour rules confined to those surfaces. */
+.puni-ops, .puni-bag {
+  --ops-bg: #faf9f6;
+  --ops-paper: #fff;
+  --ops-ink: #211d36;
+  --ops-muted: #625d72;
+  --ops-line: #e3dfe9;
+  --ops-link: #5628c7;
+  --ops-selected: #eee9ff;
+  --bag-muted: var(--ops-muted);
+  --bag-line: var(--ops-line);
+  --bag-panel: var(--ops-bg);
+  color: var(--ops-ink);
+}
+.dark :is(.puni-ops, .puni-bag) {
+  --ops-bg: #181625;
+  --ops-paper: #252136;
+  --ops-ink: #f7f4ff;
+  --ops-muted: #c6beda;
+  --ops-line: #443d57;
+  --ops-link: #d0beff;
+  --ops-selected: #3e355a;
+}
+:is(.puni-ops,.puni-bag) :is(a,button,input,select,textarea,summary):focus-visible {
+  outline: 3px solid var(--ops-link);
+  outline-offset: 2px;
+}
+.puni-bag[role="dialog"] {
+  background: var(--ops-paper);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  box-shadow: -8px 0 46px #19152e29;
+}
+.puni-bag input, .puni-bag select, .puni-bag textarea {
+  background: var(--ops-bg);
+  color: var(--ops-ink);
+}
+.puni-bag .bag-lines {overscroll-behavior-y:contain;min-height:min(120px,24dvh)}
+.puni-bag .bag-summary {
+  padding: 18px 20px max(14px,env(safe-area-inset-bottom));
+  border-top: 1px solid var(--bag-line);
+  max-height: 60dvh;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+.puni-bag .bag-summary button:enabled:hover {filter:brightness(.9)}
+@media(max-height:540px) {
+  .puni-bag[role="dialog"] {display:block;overflow-y:auto}
+  .puni-bag .bag-summary,.puni-bag .bag-lines {max-height:none;overflow:visible}
+}
+.puni-ops {background:var(--ops-bg)}
+.puni-ops, .pub10 {
+  --puni-text: #211d36;
+  --puni-action: #6237df;
+  --puni-muted: #625d72;
+  --puni-choice: #f0ebff;
+}
+.dark .puni-ops, .dark .pub10 {
+  --puni-text: #f7f4ff;
+  --puni-muted: #c6beda;
+}
+.puni-ops .puni-panel, .pub10 .store-account .puni-panel {
+  background:var(--ops-paper,var(--shop-paper));
+  color:var(--puni-text);
+}
+.pub10 .store-account .puni-progress li > span + span {
+  font-size:12px;
+  line-height:1.45;
+  margin-top:9px;
+}
+.pub10 .puni-checkout {
+  overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;
+  border-radius:15px;
+  background:#fff;
+  color:#211d36;
+}
+.pub10 .puni-checkout .puni-method:focus-visible {outline-color:#6237df}
+.pub10 .puni-checkout .puni-method:hover:not(:disabled) {outline:1px solid #6237df}
+.pub10 .puni-checkout button[aria-pressed] {min-height:40px}
+.pub10 .puni-checkout button:disabled {cursor:not-allowed}
+.puni-ops > header, .puni-ops > #ops-menu {background:var(--ops-paper)}
+.puni-ops .ops-nav {display:none}
+.puni-ops #ops-menu button:not([aria-current]):hover {background:var(--ops-selected)}
+.puni-ops .ops-content {font-variant-numeric:tabular-nums}
+.puni-ops .ops-content .puni-panel, .pub10 .store-account .puni-panel {
+  border-radius: 14px;
+  border: 1px solid var(--ops-line, var(--shop-border));
+  box-shadow: none;
+}
+.puni-ops .puni-panel:not([class*="ring-rose"]), .store-account .puni-panel:not([class*="ring-rose"]) {
+  overflow-wrap: anywhere;
+}
+.puni-ops .ops-content .puni-panel[class*="ring-rose"], .pub10 .store-account .puni-panel[class*="ring-rose"] {
+  border-color:#e88998;
+}
+@media(min-width:1024px) {
+  .puni-ops .ops-layout {
+    display:grid;
+    grid-template-columns: 212px minmax(0,1fr);
+    gap:28px;
+    align-items:start;
+    padding-top:28px;
+  }
+  .puni-ops .ops-nav {
+    display:flex;
+    flex-direction:column;
+    gap:4px;
+    position:sticky;
+    top:94px;
+    max-height:calc(100dvh - 120px);
+    overflow-y:auto;
+    overscroll-behavior:contain;
+    padding:4px 8px 4px 4px;
+  }
+  .puni-ops .ops-nav button {
+    display:flex;
+    align-items:center;
+    min-height:44px;
+    padding:11px 12px;
+    gap:11px;
+    font-size:14px;
+    font-weight:600;
+    text-align:start;
+    border-radius:10px;
+    color:var(--ops-muted);
+  }
+  .puni-ops .ops-nav button svg {flex:none}
+  .puni-ops .ops-nav button:hover {color:var(--ops-ink);background:var(--ops-paper)}
+  .puni-ops .ops-nav button[aria-current] {color:var(--ops-link);background:var(--ops-selected)}
+  .puni-ops .ops-open {display:none}
+}
+@media(max-width:680px) {
+  .puni-ops .ops-content :is(input,select,textarea),
+  .pub10 .store-account :is(input,select,textarea),
+  .puni-bag :is(input,select,textarea) {font-size:16px!important}
+}
+@media(prefers-reduced-motion:reduce) {
+  .puni-ops #ops-menu, .puni-bag {transition:none}
+}
+
+/* Interaction patterns adapted for Puni from Lucian UX/UI Prompt.
+   MIT © 2026 Seokwoooo · https://lucianlabs.dev/en/uxui-prompt/
+   See preview/LICENSE-Lucian.txt at the repository root.
+   Static controls remain usable without CSS animation or JavaScript motion. */
+.pub10, .puni-bag, .puni-ops {
+  --puni-ease:cubic-bezier(.22,.75,.3,1);
+  --puni-spring:cubic-bezier(.28,1.42,.43,1);
+}
+
+/* #412, #429: command search and compact two-stroke menu. */
+.pub10 .store-bars {position:relative;width:19px;height:16px;display:block}
+.pub10 .store-bars::before, .pub10 .store-bars::after {
+  content:"";position:absolute;left:0;top:7px;width:100%;height:2px;
+  border-radius:1px;background:currentColor;transform:translateY(-3px)
+}
+.pub10 .store-bars::after {transform:translateY(3px)}
+.pub10 .kk-burger[aria-expanded=true] .store-bars::before {transform:rotate(45deg)}
+.pub10 .kk-burger[aria-expanded=true] .store-bars::after {transform:rotate(-45deg)}
+.pub10 .kk-hrow .kk-search {position:relative}
+.pub10 .kk-search .store-matches {
+  position:absolute;z-index:5;inset-inline:0;top:calc(100% + 7px);
+  padding:5px;max-height:min(240px,45dvh);overflow-y:auto;overscroll-behavior:contain;
+  border:1px solid var(--shop-border);background:var(--shop-paper);color:var(--shop-color);
+  box-shadow:0 12px 28px #18162521;border-radius:12px
+}
+.pub10 .kk-search .store-matches[hidden] {display:none}
+.pub10 .store-matches [role=option] {
+  display:flex;align-items:center;width:100%;min-height:44px;
+  padding:9px 12px;border-radius:8px;overflow-wrap:anywhere;
+  font-size:14px;font-weight:550;text-align:start;color:inherit
+}
+.pub10 .store-matches mark {color:var(--shop-link);font-weight:750;background:none}
+.pub10 .store-matches [role=option]:is(:hover,[aria-selected=true]) {background:var(--shop-tint)}
+.pub10 .store-matches [role=option][aria-selected=true] {box-shadow:inset 3px 0 var(--shop-link)}
+.pub10 .kk-search:focus-within > svg {color:var(--shop-link)}
+.pub10 .puni-filters > label:first-child:focus-within {outline:2px solid var(--shop-cta);outline-offset:2px}
+.pub10 .puni-filters :is(input,select):focus-visible {outline-color:var(--shop-cta)}
+.pub10 .puni-filters > label:first-child input:focus-visible {outline-offset:-2px}
+.pub10 .puni-pager button {min-height:44px;min-width:44px}
+.pub10 .puni-like {position:relative}
+.pub10 .kk-hrow .store-theme[aria-pressed=true] {background:var(--shop-tint);color:#ffd1ae}
+.pub10 .puni-loading {flex-wrap:wrap}
+.pub10 .puni-loading p {color:#625d72}
+.pub10 .puni-bones {width:100%;display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.pub10 .puni-bones i {display:block;aspect-ratio:16/10;background:#eeeaf3;border-radius:12px}
+.pub10 .puni-bones i:nth-child(n+3) {display:none}
+@media(min-width:1024px) {
+  .pub10 .puni-bones {grid-template-columns:repeat(4,minmax(0,1fr))}
+  .pub10 .puni-bones i:nth-child(n+3) {display:block}
+}
+@media(max-width:680px) {
+  .pub10 .puni-filters :is(input,select) {font-size:16px!important}
+}
+
+@keyframes puni-drop {from{opacity:.45;translate:0 -6px}}
+@keyframes puni-rise {from{opacity:.5;translate:0 8px}}
+@keyframes puni-pop {from{scale:.78;opacity:.65}65%{scale:1.07}}
+@keyframes puni-tick {from{scale:.55;rotate:-16deg}60%{scale:1.13;rotate:4deg}}
+@keyframes puni-hit {20%{scale:.78}48%{scale:1.23}70%{scale:.95}}
+@keyframes puni-ring {from{scale:.7;opacity:.8}to{scale:1.36;opacity:0}}
+@keyframes puni-error {20%,60%{translate:-3px 0}40%,80%{translate:3px 0}}
+@keyframes puni-line {from{scale:0 1}}
+@keyframes puni-sheen {from{background-position:110% 0}to{background-position:-10% 0}}
+@keyframes puni-wait {to{rotate:1turn}}
+
+@media(prefers-reduced-motion:no-preference) {
+  /* #216, #408, #412, #448: slight stagger without hiding initial content. */
+  .pub10 .kk-hero-main > :is(.kick,h2,p,.cta) {animation:puni-rise .29s var(--puni-ease) backwards}
+  .pub10 .kk-hero-main > h2 {animation-delay:.035s}
+  .pub10 .kk-hero-main > p {animation-delay:.07s}
+  .pub10 .kk-hero-main > .cta {animation-delay:.105s}
+  .pub10 .store-bars::before,.pub10 .store-bars::after {transition:transform .32s var(--puni-spring)}
+  .pub10 .drawer .dchev {transition:translate .22s var(--puni-spring)}
+  .pub10 .drawer .ditem:is(:hover,:focus-visible) .dchev {translate:3px 0}
+  .pub10 .kk-hrow .kk-search {transition:box-shadow .2s,border-color .2s}
+  .pub10 .kk-search > svg {transition:scale .24s var(--puni-spring),color .18s}
+  .pub10 .kk-search:focus-within > svg {scale:1.1}
+  .pub10 .kk-search .store-matches,.pub10 .kk-udd {animation:puni-drop .2s var(--puni-spring)}
+  .pub10 .locsheet {animation:puni-rise .24s var(--puni-spring)}
+  .pub10 :is(.drawer.open .ditem,.kk-udd .udd-item,.loclist .locitem,.store-matches button):nth-of-type(-n+5),
+  .puni-ops #ops-menu[aria-hidden=false] button[aria-current] {
+    animation:puni-drop .25s var(--puni-ease) backwards
+  }
+  .pub10 :is(.drawer.open .ditem,.kk-udd .udd-item,.loclist .locitem,.store-matches button):nth-of-type(2) {animation-delay:.03s}
+  .pub10 :is(.drawer.open .ditem,.kk-udd .udd-item,.loclist .locitem,.store-matches button):nth-of-type(3) {animation-delay:.06s}
+  .pub10 :is(.drawer.open .ditem,.kk-udd .udd-item,.loclist .locitem,.store-matches button):nth-of-type(4) {animation-delay:.09s}
+  .pub10 :is(.drawer.open .ditem,.kk-udd .udd-item,.loclist .locitem,.store-matches button):nth-of-type(5) {animation-delay:.12s}
+  .pub10 .store-matches button {transition:background-color .14s,box-shadow .14s}
+
+  /* #447, #448: sun/moon roll and globe tilt inside existing header space. */
+  .pub10 .kk-hrow .store-theme {transition:color .22s,background-color .22s,scale .2s}
+  .pub10 .kk-hrow .store-theme svg {transition:rotate .45s var(--puni-spring)}
+  .pub10 .kk-hrow .store-theme[aria-pressed=true] svg {rotate:135deg}
+  .pub10 .kk-hrow :is(.kk-langbtn,.kk-locm) > svg {transition:rotate .36s var(--puni-spring),scale .36s var(--puni-spring)}
+  .pub10 .kk-hrow :is(.kk-langbtn,.kk-locm)[aria-expanded=true] > svg {rotate:-24deg;scale:1.08}
+  .pub10 .kk-hrow :is(.kk-langbtn,.kk-locm) > span {animation:puni-rise .24s var(--puni-ease)}
+  .pub10 .loccheck {animation:puni-tick .3s var(--puni-spring)}
+
+  /* #416, #417, #449: real navigation and category selections. */
+  .pub10 .catpillrow [role=tab], .pub10 .loctabs button,
+  .puni-ops :is(.ops-nav,#ops-menu) button {
+    transition:background-color .18s,color .18s,box-shadow .2s,scale .22s var(--puni-spring)
+  }
+  .pub10 .catpillrow [aria-selected=true] svg, .pub10 .loctabs button.on,
+  .puni-ops :is(.ops-nav,#ops-menu) [aria-current=page] svg,
+  .pub10 .puni-pager [aria-current=page] {animation:puni-pop .25s var(--puni-spring)}
+
+  /* #022, #441: heart burst, selected plan and confirmation. */
+  .pub10 :is(.kk-grid,.pap-grid) :is(.kk-card,.pap-card) {
+    transition:border-color .18s,box-shadow .18s,translate .24s var(--puni-ease)
+  }
+  .pub10 .puni-like[aria-pressed=true] svg {animation:puni-hit .4s var(--puni-ease)}
+  .pub10 .puni-like[aria-pressed=true]::after, .pub10 .puni-progress [aria-current=step]::after {
+    content:"";position:absolute;inset:-1px;border:2px solid currentColor;border-radius:50%;
+    opacity:0;pointer-events:none;animation:puni-ring .44s var(--puni-ease)
+  }
+  .pub10 .kk-planlist button[aria-pressed=true] [aria-hidden=true],
+  .pub10 button[data-cart-added=true] svg {animation:puni-tick .31s var(--puni-spring)}
+  .pub10 :is(.kk-go,.kk-loginbtn,.puni-coupon,.puni-pager button,button[data-cart-added],.kk-planlist button),
+  .puni-bag .bag-summary button {transition:scale .23s var(--puni-spring),background-color .18s,box-shadow .2s}
+  .pub10 :is(.store-theme,.kk-go,.kk-loginbtn,.puni-coupon,.puni-pager button,button[data-cart-added],.kk-planlist button,.puni-method,.catpillrow button):enabled:active,
+  .puni-bag .bag-summary button:enabled:active, .puni-ops .ops-nav button:active {scale:.965}
+
+  /* #434, #445: reveal only confirmed discounts and existing validation. */
+  .pub10 .puni-coupon[aria-expanded=true] + div,
+  .pub10 .puni-coupon ~ div [role=alert], .puni-bag #bag-invite[aria-invalid=true] + p {
+    animation:puni-drop .19s var(--puni-ease)
+  }
+  .pub10 .puni-coupon ~ div input[aria-invalid=true],
+  .puni-bag #bag-invite[aria-invalid=true] {animation:puni-error .3s ease-in-out}
+  .pub10 .puni-applied {animation:puni-pop .27s var(--puni-spring);transform-origin:left center}
+  .pub10 [data-discount=true] {animation:puni-rise .25s var(--puni-ease)}
+  .pub10 .puni-filters :is(input,select), .pub10 .kk-dcol-buy input, .puni-bag input,
+  .puni-ops .ops-content :is(input,textarea,select) {transition:box-shadow .17s,border-color .17s}
+  .pub10 .puni-filters :is(input,select):focus-visible, .pub10 .kk-dcol-buy input:focus-visible,
+  .puni-bag input:focus-visible, .puni-ops .ops-content :is(input,textarea,select):focus-visible {
+    box-shadow:0 0 0 4px var(--ops-selected,var(--shop-tint))
+  }
+
+  /* #443, #444: selection and actual order milestones. */
+  .pub10 .puni-checkout .puni-method {
+    transition:background-color .19s,box-shadow .27s var(--puni-spring),scale .22s var(--puni-spring)
+  }
+  .pub10 .puni-method-check, .pub10 .puni-progress li[data-step=done] svg {animation:puni-tick .3s var(--puni-spring)}
+  .pub10 .puni-progress [aria-current=step] {position:relative}
+  .pub10 .puni-progress [aria-current=step]::after {animation-duration:1s;animation-iteration-count:2}
+  .pub10 .puni-progress li[data-step=done] > span:first-child > span:last-child,
+  .pub10 .puni-progress li[data-step=done] + li > span:first-child > span:first-child {
+    transform-origin:left;animation:puni-line .28s var(--puni-ease) backwards
+  }
+  .pub10 .puni-progress li[data-step=done] + li > span:first-child > span:first-child {animation-delay:.2s}
+  .puni-bag[aria-hidden=false] [role=status] {animation:puni-rise .25s var(--puni-spring)}
+
+  /* #438, #439: avoid replacing a payment label or shifting a busy button. */
+  .pub10 :is(.kk-dcol-buy,.puni-coupon + div) button[aria-busy=true]::before,
+  .puni-bag .bag-summary button[aria-busy=true]::before {
+    content:"";display:inline-block;width:.9em;height:.9em;margin-inline-end:.45em;
+    border:2px solid currentColor;border-inline-end-color:transparent;border-radius:50%;
+    vertical-align:-.12em;animation:puni-wait .72s linear infinite
+  }
+  .pub10 .puni-bones i {
+    background:linear-gradient(105deg,#eeeaf3 38%,#faf9f6 49%,#eeeaf3 61%) 0 0 / 260% 100%;
+    animation:puni-sheen 1.35s ease-in-out 3
+  }
+}
+
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .pub10 :is(.kk-grid,.pap-grid) :is(.kk-card,.pap-card):hover {translate:0 -2px;box-shadow:0 7px 18px #211d3610}
+}
+@media(prefers-reduced-motion:reduce) {
+  .pub10 :is(.kk-udd,.drawer,.locsheet,.locscrim,.scrim,.puni-loading .animate-spin,
+    .puni-method .animate-spin,.puni-coupon > span,.kk-planlist button,button[data-cart-added]),
+  .puni-ops :is(.ops-open,#ops-menu), .puni-bag {animation:none!important;transition:none!important}
+}
+
+.puni-bag .bag-base {display:block;color:var(--bag-muted);font-size:13px;text-align:end;margin-bottom:8px;overflow-wrap:anywhere}
+.puni-bag .bag-summary > .flex {flex-wrap:wrap;gap:4px 12px}
+.puni-bag .bag-summary b {overflow-wrap:anywhere;max-width:100%}

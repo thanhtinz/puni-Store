@@ -12,6 +12,7 @@
  *  "#dich-vu"), "/" khi ở trang khác (link "/#dich-vu" về đúng
  *  mục của trang chủ). */
 import { useEffect, useRef, useState } from "react";
+import { usePanelFocus } from "../w/use-panel-focus";
 import { ChristmasLights } from "@/components/seasonal-fx";
 import BackToTop from "@/components/back-to-top";
 import LoginPopup from "../w/login-popup";
@@ -19,7 +20,7 @@ import { PUB_DICT, PUB_LANGS, type Lang, type PubDict } from "./i18n";
 import { toast } from "@/components/toast";
 import { CURRENCIES, currencyShortLabel, currencySymbol, type CurrencyCode } from "@/lib/money";
 import {
-  IBolt, IBook, IBox, IBriefcase, IBurger, ICart, ICheck, IChev, IClose,
+  IBolt, IBook, IBox, IBriefcase, ICart, ICheck, IChev, IClose,
   IDiscord, IFacebook, IGlobe, IGrid, IHelp, IHome, ILogout, IMail, IReceipt, ISearch,
   ITag, ITrophy, IUser, IYoutube,
 } from "./icons";
@@ -49,7 +50,18 @@ export function UserMenu({ viewer, lang, withName }: { viewer: NonNullable<PubVi
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const trigger = ref.current?.querySelector<HTMLButtonElement>(".kk-utrig");
+    const items = Array.from(ref.current?.querySelectorAll<HTMLAnchorElement>("[role=menuitem]") ?? []);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { setOpen(false); trigger?.focus(); return; }
+      if (!items.length || !["ArrowUp","ArrowDown","Home","End"].includes(e.key)) return;
+      e.preventDefault();
+      const idx = items.findIndex((item) => item === document.activeElement);
+      const next = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 :
+        (idx + (e.key === "ArrowUp" ? -1 : 1) + items.length) % items.length;
+      items[next].focus();
+    };
+    items[0]?.focus({ preventScroll:true });
     document.addEventListener("mousedown", onDoc);
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
@@ -68,7 +80,7 @@ export function UserMenu({ viewer, lang, withName }: { viewer: NonNullable<PubVi
     <span aria-hidden>{(viewer.name || "P").slice(0, 1).toUpperCase()}</span>
   );
   return (
-    <span ref={ref} className="kk-uwrap">
+    <span ref={ref} className="kk-uwrap" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
       <button
         type="button"
         className={withName ? "loginlink kk-utrig" : "kk-utrig"}
@@ -82,7 +94,7 @@ export function UserMenu({ viewer, lang, withName }: { viewer: NonNullable<PubVi
         {withName ? <span className="kk-uname">{viewer.name}</span> : null}
       </button>
       {open ? (
-        <span className="kk-udd" role="menu">
+        <span className="kk-udd" role="menu" aria-label={viewer.name}>
           <span className="udd-head">
             <span className="kk-avatar udd-av" aria-hidden="true">{avatarInner}</span>
             <span className="udd-who">
@@ -207,6 +219,7 @@ export type PubHeaderProps = {
    *  ?s=<từ khoá> để lưới lọc tiếp. Không truyền cả hai -> header
    *  không có hàng tìm kiếm. */
   searchValue?: string;
+  searchSuggestions?: readonly { title: string }[];
   onSearchChange?: (q: string) => void;
   searchNav?: boolean;
   /** Bấm danh mục Premium/Boost trong drawer khi đang ở trang
@@ -233,6 +246,7 @@ export function LocaleSheet(p: {
   const t = PUB_DICT[p.lang];
   const [query, setQuery] = useState("");
   useEffect(() => { if (p.open) setQuery(""); }, [p.open, p.tab]);
+  const panel = usePanelFocus<HTMLDivElement>(p.open, p.onClose);
   if (!p.open) return null;
   const q = query.trim().toLowerCase();
   const langs = PUB_LANGS.filter((l) => !q || l.name.toLowerCase().includes(q) || l.code.includes(q));
@@ -240,13 +254,13 @@ export function LocaleSheet(p: {
   const pickCur = (c: CurrencyCode) => { p.onCurrencyChange(c); p.onClose(); };
   return (
     <>
-      <div className="locscrim" onClick={p.onClose} />
-      <div className="locsheet" role="dialog" aria-modal="true">
+      <button type="button" className="locscrim" aria-label={t.closeLabel} tabIndex={-1} onClick={p.onClose} />
+      <div ref={panel} className="locsheet" role="dialog" aria-modal="true" aria-label={t.langLabel} tabIndex={-1}>
         <div className="locgrab" aria-hidden="true" />
         <div className="loctabs">
-          <button type="button" className={p.tab === "lang" ? "on" : ""} onClick={() => p.onTab("lang")}>{t.locLangTab}</button>
-          <button type="button" className={p.tab === "cur" ? "on" : ""} onClick={() => p.onTab("cur")}>{t.locCurTab}</button>
-          <button type="button" className="locx" aria-label="Close" onClick={p.onClose}><IClose /></button>
+          <button type="button" aria-pressed={p.tab === "lang"} className={p.tab === "lang" ? "on" : ""} onClick={() => p.onTab("lang")}>{t.locLangTab}</button>
+          <button type="button" aria-pressed={p.tab === "cur"} className={p.tab === "cur" ? "on" : ""} onClick={() => p.onTab("cur")}>{t.locCurTab}</button>
+          <button type="button" className="locx" aria-label={t.closeLabel} onClick={p.onClose}><IClose /></button>
         </div>
         {p.tab === "lang" ? (
           <>
@@ -260,7 +274,7 @@ export function LocaleSheet(p: {
             </div>
             <div className="loclist">
               {langs.map((l) => (
-                <button key={l.code} type="button" className={`locitem${p.lang === l.code ? " on" : ""}`} onClick={() => pickLang(l.code)}>
+                <button key={l.code} type="button" aria-pressed={p.lang === l.code} className={`locitem${p.lang === l.code ? " on" : ""}`} onClick={() => pickLang(l.code)}>
                   <span className="locname">{l.name}</span>
                   {p.lang === l.code ? <span className="loccheck"><ICheck size={17} /></span> : null}
                 </button>
@@ -271,7 +285,7 @@ export function LocaleSheet(p: {
         ) : (
           <div className="loclist">
             {CURRENCIES.map((c) => (
-              <button key={c.code} type="button" className={`locitem${p.currency === c.code ? " on" : ""}`} onClick={() => pickCur(c.code)}>
+              <button key={c.code} type="button" aria-pressed={p.currency === c.code} className={`locitem${p.currency === c.code ? " on" : ""}`} onClick={() => pickCur(c.code)}>
                 <span className="locsym">{currencySymbol(c.code)}</span>
                 <span className="locname">{c.code} · {c.name}</span>
                 {p.currency === c.code ? <span className="loccheck"><ICheck size={17} /></span> : null}
@@ -293,7 +307,14 @@ export function LocaleSheet(p: {
  *  Bài viết / Câu hỏi — cùng lệnh 2026-12-04). */
 export function PubHeader(p: PubHeaderProps) {
   const [drawer, setDrawer] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
+  const menu = usePanelFocus<HTMLElement>(drawer, () => setDrawer(false));
+  const [night, setNight] = useState(false);
+  useEffect(() => { setNight(document.documentElement.classList.contains("dark")); }, []);
+  const toggleTheme = () => {
+    const dark = document.documentElement.classList.toggle("dark");
+    setNight(dark);
+    try { localStorage.setItem("smmv2-mode", dark ? "dark" : "light"); } catch { /* Private browsing */ }
+  };
   const [loginOpen, setLoginOpen] = useState(false);
   /* TOAST ĐĂNG NHẬP THÀNH CÔNG: popup đăng nhập ghi cờ
    * "puni:login-pending" ngay khi khách bấm nút OAuth; OAuth
@@ -361,10 +382,14 @@ export function PubHeader(p: PubHeaderProps) {
   const navShort = NAV_SHORT[lang];
   const openLocale = (tab: "lang" | "cur") => { setLocTab(tab); setLocOpen(true); };
 
-  useEffect(() => {
-    document.body.style.overflow = drawer ? "hidden" : "";
-    return () => { document.body.style.overflow = ""; };
-  }, [drawer]);
+  const themeLabel = lang === "vi" ? "Chế độ tối" : lang === "ru" ? "Тёмная тема" : "Dark mode";
+  const themeButton = (
+    <button type="button" className="kk-iconbtn store-theme" aria-pressed={night} aria-label={themeLabel} title={themeLabel} onClick={toggleTheme}>
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        {night ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5" /></> : <path d="M21 13.5A9.2 9.2 0 0 1 10.5 3 9.1 9.1 0 1 0 21 13.5Z" />}
+      </svg>
+    </button>
+  );
 
   const closeAndGo = () => setDrawer(false);
 
@@ -372,58 +397,108 @@ export function PubHeader(p: PubHeaderProps) {
   const searchGo = t.searchGo ?? PUB_DICT.en.searchGo;
   const kk = (k: keyof PubDict): string => (t[k] as string) || (PUB_DICT.en[k] as string) || (PUB_DICT.vi[k] as string) || "";
 
-  /* Form tìm kiếm DÙNG CHUNG cho ô pill desktop + lớp phủ
-   * mobile: ở trang chủ ô tìm kiểm soát trực tiếp lưới (gõ là
-   * lọc, Enter cuộn tới lưới); ở trang khác submit -> về trang
-   * chủ kèm ?s= để lưới lọc tiếp (đúng cơ chế cũ). */
-  const searchForm = (cls: string, autoFocus = false) => (
-    <form
-      className={cls}
-      role="search"
-      onSubmit={(e) => {
+  // Lucian #429. Use the public titles already on this page and send a
+  // selected suggestion through the same filter as normal typing.
+  const searchBox = useRef<HTMLInputElement>(null);
+  const [suggesting, setSuggesting] = useState(false);
+  const [cursor, setCursor] = useState(-1);
+  const query = p.searchValue?.trim() || "";
+  const queryKey = query.toLowerCase();
+  const results: string[] = [];
+  if (queryKey && p.searchSuggestions) {
+    for (const { title } of p.searchSuggestions) {
+      if (title.toLowerCase().includes(queryKey) && !results.includes(title)) results.push(title);
+      if (results.length === 4) break;
+    }
+  }
+  const expanded = suggesting && results.length > 0;
+  const active = expanded && results[cursor] ? cursor : -1;
+  const closeSuggestions = () => { setSuggesting(false); setCursor(-1); };
+  const showResults = (title?: string) => {
+    if (title) p.onSearchChange?.(title);
+    closeSuggestions();
+    document.getElementById("dich-vu")?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+  };
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "k" ||
+          e.defaultPrevented || e.isComposing || document.querySelector('[aria-modal="true"]:not([aria-hidden="true"])')) return;
+      if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches("input, textarea, select"))) return;
+      if (searchBox.current?.getClientRects().length) {
         e.preventDefault();
-        if (p.searchValue === undefined) {
-          const q = new FormData(e.currentTarget).get("q");
-          window.location.href = `/?s=${encodeURIComponent(String(q || ""))}#dich-vu`;
-        } else {
-          setSearchOpen(false);
-          document.getElementById("dich-vu")?.scrollIntoView({ behavior: "smooth" });
-        }
-      }}
-    >
+        searchBox.current.focus();
+      }
+    }
+    document.addEventListener("keydown", shortcut);
+    return () => document.removeEventListener("keydown", shortcut);
+  }, []);
+
+  const searchForm = (
+    <form className="kk-search" role="search" onSubmit={(e) => {
+      e.preventDefault();
+      if (p.searchValue === undefined) {
+        const q = new FormData(e.currentTarget).get("q");
+        window.location.href = `/?s=${encodeURIComponent(String(q || ""))}#dich-vu`;
+      } else showResults(results[active]);
+    }}>
       <ISearch size={19} />
-      {p.searchValue !== undefined ? (
-        <input value={p.searchValue} onChange={(e) => p.onSearchChange?.(e.target.value)} placeholder={searchPh} aria-label={searchPh} autoFocus={autoFocus} />
-      ) : (
-        <input name="q" placeholder={searchPh} aria-label={searchPh} autoFocus={autoFocus} />
+      <input
+        ref={searchBox}
+        type="search" name="q" placeholder={searchPh} aria-label={searchPh} enterKeyHint="search"
+        aria-keyshortcuts="Control+K Meta+K"
+        value={p.searchValue}
+        {...(p.searchSuggestions ? {
+          role: "combobox", autoComplete: "off", "aria-autocomplete": "list" as const,
+          "aria-expanded": expanded, "aria-controls": "store-matches",
+          "aria-activedescendant": active < 0 ? undefined : `match-${active}`,
+        } : {})}
+        onChange={(e) => { p.onSearchChange?.(e.target.value); setSuggesting(true); setCursor(-1); }}
+        onFocus={() => setSuggesting(true)}
+        onBlur={closeSuggestions}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === "Escape" && expanded) { e.preventDefault(); closeSuggestions(); }
+          if ((e.key === "ArrowDown" || e.key === "ArrowUp") && results.length) {
+            e.preventDefault();
+            const n = results.length;
+            const next = e.key === "ArrowDown" ? (active + 1) % n : active <= 0 ? n - 1 : active - 1;
+            setSuggesting(true);
+            setCursor(next);
+            requestAnimationFrame(() => document.getElementById(`match-${next}`)?.scrollIntoView({ block: "nearest" }));
+          }
+        }}
+      />
+      <button type="submit" className="kk-go">{searchGo}</button>
+      {p.searchSuggestions && (
+        <div className="store-matches" role="listbox" id="store-matches" aria-label={searchPh} hidden={!expanded}>
+          {expanded && results.map((title, index) => {
+            const start = title.toLowerCase().indexOf(queryKey);
+            return (
+              <button key={title} type="button" role="option" aria-selected={active === index}
+                id={`match-${index}`} tabIndex={-1}
+                onMouseDown={(e) => e.preventDefault()} onClick={() => showResults(title)}>
+                <span>{title.slice(0, start)}<mark>{title.slice(start, start + query.length)}</mark>{title.slice(start + query.length)}</span>
+              </button>
+            );
+          })}
+        </div>
       )}
-      {cls.includes("kk-search") ? <button type="submit" className="kk-go">{searchGo}</button> : null}
     </form>
   );
 
   return (
     <>
-      {/* HEADER theo PHƯƠNG ÁN A đã duyệt (Tín chốt 2026-12-04
-        * 15:50 — mockup header-pc-mockup/option-a): DESKTOP 1
-        * HÀNG ~72px: logo → nút Danh mục nền xanh nhạt (mở
-        * drawer) → ô tìm giữa → 4 link Tuyển dụng / Mã giảm
-        * giá / Bài viết / Câu hỏi → pill bộ chọn "VI · VND" →
-        * icon giỏ có badge → nút Đăng nhập (đã login thì
-        * UserMenu dropdown như cũ). ĐÃ GỠ khỏi header:
-        * promobar teal, hàng nav kk-cats riêng, 2 khối thông
-        * tin 2 dòng kk-sup (Hỗ trợ Discord / Tra cứu đơn) và
-        * mọi gradient teal — thống nhất xanh #2563EB + navy.
-        * MOBILE giữ cấu trúc hiện hành: burger · logo · cụm
-        * [locale gọn][tìm][user]; bấm icon tìm mở lớp phủ ĐÈ
-        * KÍN header (ô nhập + nút ✕). */}
+      {/* Header keeps a single search form and a shared cart on both breakpoints. */}
       <header>
         <div className="wrap kk-hrow">
-          <button className="kk-iconbtn kk-burger" type="button" aria-label="Menu" onClick={() => setDrawer(true)}><IBurger size={20} /></button>
+          <button className="kk-iconbtn kk-burger" type="button" aria-label="Menu" aria-controls="store-menu" aria-expanded={drawer} onClick={() => setDrawer(true)}><span className="store-bars" aria-hidden="true" /></button>
           <PubLogo shopName={p.shopName} sub={t.logoSub} href={p.logoHref ?? "/"} />
-          <button type="button" className="kk-catbtn" onClick={() => setDrawer(true)}>
+          <button type="button" className="kk-catbtn" aria-controls="store-menu" aria-expanded={drawer} onClick={() => setDrawer(true)}>
             <IGrid size={18} /><span>{kk("kkTabCats")}</span><span className="kk-chevd"><IChev size={14} /></span>
           </button>
-          {searchForm("kk-search")}
+          {searchForm}
           <nav className="kk-navlinks" aria-label={kk("kkTabCats")}>
             {/* Nhãn NGẮN đúng mockup A đã duyệt (Tín liệt kê:
               * Tuyển dụng / Mã giảm giá / Bài viết / Câu hỏi) —
@@ -436,8 +511,9 @@ export function PubHeader(p: PubHeaderProps) {
             <a href="/faq">{navShort?.[3] ?? acctLabels[7] ?? "Câu hỏi"}</a>
           </nav>
           <div className="kk-hright">
-            <button type="button" className="kk-langbtn" onClick={() => openLocale("lang")} aria-label={t.langLabel}>
-              <IGlobe size={17} /><span>{lang.toUpperCase()} · {p.currency}</span><span className="kk-chevd"><IChev size={13} /></span>
+            {themeButton}
+            <button type="button" aria-haspopup="dialog" aria-expanded={locOpen} className="kk-langbtn" onClick={() => openLocale("lang")} aria-label={t.langLabel}>
+              <IGlobe size={17} /><span key={lang + p.currency}>{lang.toUpperCase()} · {p.currency}</span>
             </button>
             {p.cart ? (
               <>
@@ -465,10 +541,10 @@ export function PubHeader(p: PubHeaderProps) {
               * currencyShortLabel ("VNĐ" thay glyph ₫, tiền
               * khác hiện mã ISO) + nền tint/viền mảnh ở CSS
               * .kk-macts .locpill. */}
-            <button type="button" className="locpill kk-locm" onClick={() => openLocale("lang")} aria-label={t.langLabel}>
-              <IGlobe size={15} /><span>{lang.toUpperCase()} · {currencyShortLabel(p.currency)}</span>
+            <button type="button" aria-haspopup="dialog" aria-expanded={locOpen} className="locpill kk-locm" onClick={() => openLocale("lang")} aria-label={t.langLabel}>
+              <IGlobe size={15} /><span key={lang + p.currency}>{lang.toUpperCase()} · {currencyShortLabel(p.currency)}</span>
             </button>
-            <button className="kk-iconbtn" type="button" aria-label={searchPh} onClick={() => setSearchOpen(true)}><ISearch size={20} /></button>
+            {themeButton}
             {/* NÚT GIỎ ở header mobile (Tín bắt lỗi 2026-12-05
               * 03:26: header mobile thiếu giỏ — desktop đã có từ
               * chốt 2026-12-03 "header có nút giỏ mọi trang").
@@ -486,11 +562,6 @@ export function PubHeader(p: PubHeaderProps) {
               <button className="kk-iconbtn" type="button" aria-label={kk("kkLogin")} onClick={() => setLoginOpen(true)}><IUser size={20} /></button>
             )}
           </div>
-          {/* LỚP TÌM KIẾM ĐÈ KÍN HEADER (mobile) */}
-          <div className={`kk-soverlay${searchOpen ? " open" : ""}`}>
-            {searchForm("sfield", true)}
-            <button className="kk-iconbtn" type="button" aria-label={t.closeLabel} onClick={() => setSearchOpen(false)}><IClose size={20} /></button>
-          </div>
         </div>
         {isXmas ? <ChristmasLights /> : null}
       </header>
@@ -499,8 +570,8 @@ export function PubHeader(p: PubHeaderProps) {
         * avatar + tên khi đã đăng nhập (hoặc logo khi chưa);
         * thân CHỈ gồm danh sách DANH MỤC thật + Tuyển dụng +
         * Mã giảm giá + Bài viết + Câu hỏi — xem dbody. ======= */}
-      <div className={`scrim${drawer ? " open" : ""}`} onClick={() => setDrawer(false)} />
-      <aside className={`drawer${drawer ? " open" : ""}`} aria-hidden={!drawer}>
+      <button type="button" aria-label={t.closeLabel} aria-hidden={!drawer} tabIndex={-1} disabled={!drawer} className={`scrim${drawer ? " open" : ""}`} onClick={() => setDrawer(false)} />
+      <aside ref={menu} id="store-menu" role="dialog" aria-label={kk("kkTabCats")} aria-modal="true" tabIndex={-1} className={`drawer${drawer ? " open" : ""}`} aria-hidden={!drawer}>
         <div className="dhead">
           {p.viewer ? (
             <span className="dwho">
@@ -517,7 +588,7 @@ export function PubHeader(p: PubHeaderProps) {
           ) : (
             <PubLogo shopName={p.shopName} />
           )}
-          <button className="iconbtn dclose" type="button" aria-label="Close" onClick={() => setDrawer(false)}><IClose size={17} /></button>
+          <button className="iconbtn dclose" type="button" aria-label={t.closeLabel} onClick={() => setDrawer(false)}><IClose size={17} /></button>
         </div>
         <div className="dbody">
           {/* DRAWER RÚT GỌN (Tín lệnh 2026-12-04 13:59): mở ra
@@ -589,20 +660,12 @@ export function PubHeader(p: PubHeaderProps) {
         />
       )}
 
-      {/* TAB BAR MOBILE 5 MỤC (redesign 2026-12-04): nút TRÒN
-        * ĐỎ-CAM nổi ở giữa = Flash Sale -> /flash-sale; Danh
-        * mục mở drawer dùng chung; Giỏ mở drawer giỏ. Ẩn ở
-        * desktop (>=1024px qua CSS). */}
+      {/* Cart stays in the header so the navigation can fit four translated labels. */}
       <nav className="kk-tabbar" aria-label="Mobile">
         <a href={a === "" ? "#top" : "/"}><IHome size={22} />{kk("kkTabHome")}</a>
-        <button type="button" onClick={() => setDrawer(true)}><IGrid size={22} />{kk("kkTabCats")}</button>
+        <button type="button" aria-expanded={drawer} aria-controls="store-menu" onClick={() => setDrawer(true)}><IGrid size={22} />{kk("kkTabCats")}</button>
         <a className="mid" href="/flash-sale"><span className="fab"><IBolt size={25} /></span><span className="flabel">{kk("kkFlash")}</span></a>
         <a href="/orders"><IReceipt size={22} />{kk("kkTabOrders")}</a>
-        {p.cart ? (
-          <button type="button" onClick={p.cart.onOpen}><ICart size={22} />{p.cart.count > 0 ? <span className="cbadge">{p.cart.count}</span> : null}{kk("kkTabCart")}</button>
-        ) : (
-          <a href="/orders"><ICart size={22} />{kk("kkTabCart")}</a>
-        )}
       </nav>
 
       {/* NÚT HỖ TRỢ DISCORD NỔI ở desktop (góc dưới-phải) */}

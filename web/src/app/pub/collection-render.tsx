@@ -137,7 +137,7 @@ async function CollectionView({ slug }: { slug: string }) {
           <div className="kk-dcover">
             {collection.bannerUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img className="dtimg" src={collection.bannerUrl} alt={collection.name} />
+              <img className="dtimg collection-banner" src={collection.bannerUrl} alt={collection.name} fetchPriority="high" />
             ) : (
               <span className="cover-empty" aria-hidden="true"><span>{(collection.name || "?").trim().charAt(0).toUpperCase()}</span></span>
             )}
@@ -153,7 +153,7 @@ async function CollectionView({ slug }: { slug: string }) {
                 <span className="hstars" aria-hidden="true">★★★★★<i style={{ width: `${(reviews.stats.average / 5) * 100}%` }}>★★★★★</i></span>
                 <b>{reviews.stats.average.toFixed(1)}</b>
                 <span aria-hidden="true">·</span>
-                <span>{lang === "en" ? "Customer reviews" : "Đánh giá của khách hàng"}</span>
+                <span>{lang === "vi" ? "Đánh giá của khách hàng" : lang === "ru" ? "Отзывы покупателей" : "Customer reviews"}</span>
               </>
             ) : (
               <span>{kk("kkNoRating")}</span>
@@ -196,9 +196,8 @@ async function CollectionView({ slug }: { slug: string }) {
                 <div className="kk-price"><span className="from">{kk("kkFrom")}</span><b>{fmtVnd(from)}</b></div>
                 <div className="kk-rate">
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="#F5A301" aria-hidden="true"><path d="M12 2.5l2.95 5.98 6.6.96-4.78 4.66 1.13 6.58L12 17.57l-5.9 3.1 1.13-6.57L2.45 9.44l6.6-.96z" /></svg>
-                  {decorStat?.avg != null ? <b style={{ color: "#1C2B4A" }}>{decorStat.avg.toFixed(1)}</b> : <span>{kk("kkNoRating")}</span>}
-                  <span aria-hidden="true">|</span>
-                  <span>{kk("kkSoldWord")} {decorStat?.sold ?? 0}</span>
+                  {decorStat?.avg != null ? <b>{decorStat.avg.toFixed(1)}</b> : <span>{kk("kkNoRating")}</span>}
+                  {decorStat?.sold != null && <><span aria-hidden="true">·</span><span>{kk("kkSoldWord")} {decorStat.sold}</span></>}
                 </div>
               </div>
             </a>

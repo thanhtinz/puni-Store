@@ -10,6 +10,8 @@
  *  chrome /user boc hang chon + sheet trong <div className="pub10">
  *  va nap <style>{LOCALE_CSS}</style>. Dong bien dau la tap bien toi
  *  thieu khoi .loc* can khi dung ngoai PUB_CSS (dung gia tri goc). */
+import { STORE_DESIGN } from "./store-design";
+
 export const LOCALE_CSS = `
 .pub10{--bg2:#F5F8FA;--bg3:#EFF3F7;--ink:#131A22;--ink2:#3D4754;--mut:#5B6B7A;--faint:#93A5B5;--line:#E7EDF2;--coral:#078A77;--sh-sm:0 1px 2px rgba(19,26,34,.04),0 6px 20px -6px rgba(19,26,34,.07);--sh-lg:0 4px 8px rgba(19,26,34,.04),0 32px 72px -20px rgba(19,26,34,.25)}
 .pub10 .locpill{display:none;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:999px;background:#fff;box-shadow:inset 0 0 0 1px var(--line);font-size:13px;font-weight:700;color:var(--ink2);transition:.18s;flex:none}
@@ -1111,4 +1113,5 @@ ${LOCALE_CSS}
 .pub10 .kk-cover svg.scene{position:absolute;inset:0;width:100%;height:100%}
 .pub10 .kk-cover .cover-empty{position:absolute;inset:0;display:grid;place-items:center;background:#EDF1F5}
 .pub10 .kk-cover .cover-empty span{font-size:44px;font-weight:900;color:#9FB2C8}
+${STORE_DESIGN}
 `;

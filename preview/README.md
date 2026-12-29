@@ -1,5 +1,7 @@
 # Puni Store · Bản thử cửa hàng
 
+Xem [quy tắc thiết kế và kiểm tra giao diện Puni](../.unslop-anything/chart.md) và [đối chiếu bản mới](../.unslop-anything/visits/2026-12-29-puni.md). Bản thử dùng dữ liệu công khai và mô phỏng riêng. Cần xác thực đúng mã V2 và đơn vị thanh toán trước khi phát hành.
+
 Xem [hướng dẫn Server Boost, giỏ chung, tài khoản và quản trị API](PUNI-LAB.md) để chạy bản mới. Dùng Puni-Boost.html để kiểm tra link máy chủ. Giao diện có chế độ tối, thanh điều hướng dưới cùng trên điện thoại, xem nhanh, lịch sử tìm kiếm trong phiên và trang bộ sưu tập. Thông báo hàng về chỉ hiển thị trong môi trường thử.
 
 ## Tặng qua Discord DM
@@ -38,7 +40,7 @@ Dùng `node decor-release-test.cjs Puni.html` với Playwright và Edge để ki
 
 ## Trước phát hành
 
-1. Khôi phục SSH hợp lệ, đọc WorkingDirectory của puni-v2-web.service, đối chiếu /opt/puni-store-v2 và revision thực, lưu backup DB và release có thể phục hồi. Dựng staging V2 trên DB tách biệt. Chuyển giao diện sang component V2, kiểm đủ loại hàng, variant, đơn hàng, lịch sử giao, SEO, hiệu năng và tỷ giá phía server. Giữ payment USD và chính sách hiện hành.
+1. Khôi phục SSH hợp lệ, đọc WorkingDirectory của puni-v2-web.service, đối chiếu /opt/puni-store-v2 và revision thực, lưu backup DB và release có thể phục hồi. Dựng staging V2 trên DB tách biệt. Chuyển giao diện sang component V2, kiểm đủ loại hàng, variant, đơn hàng, lịch sử giao, SEO, hiệu năng và tỷ giá phía server. Giữ đơn vị thanh toán gốc đã xác minh trên V2 và chính sách hiện hành.
 2. Kiểm tra phân quyền khách và staff, CSRF, XSS, giới hạn tần suất, log ẩn dữ liệu nhạy cảm. Test hai người mua món cuối, webhook sai chữ ký và lặp, khóa tồn trong transaction, giao đúng một lần. Kiểm nhập kho, đối soát, giảm giá và báo cáo. Bot chỉ liên kết một lần, tra đơn theo chủ sở hữu, trả riêng tư, mock gửi tin.
 3. Khi staging đạt, kiểm thử khôi phục backup, phát hành theo service đã xác nhận, kiểm HTTP, hash asset mới và ảnh desktop/mobile trên domain thật. Nếu lỗi trả lại release trước cùng cấu hình, kiểm tra đơn phát sinh. Không phục hồi đè DB đang nhận đơn.
 

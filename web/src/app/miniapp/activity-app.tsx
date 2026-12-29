@@ -92,7 +92,7 @@ const BRAND = "rgb(56,102,204)";
  * nạp qua next/font/local). */
 export const MINIAPP_FONT = "var(--font-bvp), 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif";
 export const MINIAPP_BG = "#F3F5F9";
-export const MINIAPP_CARD = "rounded-2xl bg-white shadow-[0_1px_2px_rgba(16,24,40,0.05),0_10px_28px_rgba(16,24,40,0.05)] ring-1 ring-[#E7ECF3]";
+export const MINIAPP_CARD = "puni-panel rounded-2xl bg-white shadow-[0_1px_2px_rgba(16,24,40,0.05),0_10px_28px_rgba(16,24,40,0.05)] ring-1 ring-[#E7ECF3]";
 
 function BotIc({ size = 26 }: { size?: number }) {
   return (

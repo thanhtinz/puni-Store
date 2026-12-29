@@ -152,7 +152,7 @@ button.violet:is(:hover, :focus, :active),
 a.violet,
 a.violet:is(:hover, :focus, :active) {
   color: white;
-  background: linear-gradient(115deg, #7342dc, #5424b9);
+  background: var(--action);
   box-shadow: 0 5px 13px #5520b61c;
 }
 .violet:hover,
@@ -501,7 +501,7 @@ body:has(#quickView[open]) {
 .collectionCover > div {
   padding: 18px;
 }
-.collectionCover h1 {
+.collectionCover h2 {
   font-size: clamp(22px, 3vw, 40px);
   overflow-wrap: anywhere;
   line-height: 1.1;
@@ -574,9 +574,7 @@ body:has(#quickView[open]) {
 }
 .billHero,
 .profileBand {
-  background:
-    radial-gradient(ellipse at 90% 15%, #9360f6, transparent 55%),
-    linear-gradient(115deg, #221744, #512ca8);
+  background: #352566;
   color: white;
   padding: 25px;
   border-radius: 22px;
@@ -771,7 +769,7 @@ body:has(#quickView[open]) {
   .collectionCover > div {
     padding: 13px 16px;
   }
-  .collectionCover h1 {
+  .collectionCover h2 {
     font-size: 22px;
     margin: 4px 0 10px;
   }
@@ -1023,9 +1021,10 @@ html[data-theme="dark"] body {
 [data-theme="dark"] #drawer button:hover {
   background: var(--light);
 }
-/* Route changes move focus to main. Keep the ring on actionable controls. */
-main[tabindex="-1"]:focus {
-  outline: none;
+/* Keyboard route changes and the skip link land on the content region. */
+main[tabindex="-1"]:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 4px;
 }
 :where(a, button, input, select, summary):focus-visible {
   outline: 3px solid var(--accent);
@@ -1093,7 +1092,7 @@ body :is(.grid, .related) button[hidden],
   margin: 0;
   padding: 10px;
   color: white;
-  background: linear-gradient(115deg, #7944ed, #6131ce);
+  background: var(--action);
   display: flex;
   align-items: center;
   justify-content: center;

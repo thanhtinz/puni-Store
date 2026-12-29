@@ -2,8 +2,11 @@
 // are validated against the retail catalog and current availability on the server.
 const surpriseTitle = () =>
   tr("Decor ngẫu nhiên", "Random Decor", "Случайный декор");
-function surpriseLink() {
-  return `<a class="surpriseLink" href="#random"><span class="parcel">${giftArt}</span><strong>${surpriseTitle()}</strong><span class="surpriseGo">${tr("Thử ngay", "Try it", "Попробовать")} ${icon("arrow")}</span></a>`;
+function surpriseLink(feature = false) {
+  // Use the same catalog artwork as the product viewer. Covers are illustrations, not guaranteed picks.
+  const samples=feature ? catalogOrder.filter(x=>!x.upcoming && isAvatar(x)).slice(0,3) : [];
+  const fan=samples.length===3 ? `<span class="sampleFan" aria-hidden="true">${samples.map(x=>`<span><img src="${esc(x.imageUrl)}" alt="" width="100" height="100" decoding="async" referrerpolicy="no-referrer"></span>`).join("")}</span>`:"";
+  return `<a class="surpriseLink" href="#random"><span class="parcel">${giftArt}</span>${fan}<strong>${surpriseTitle()}</strong><span class="surpriseGo">${tr("Thử ngay", "Try it", "Попробовать")} ${icon("arrow")}</span></a>`;
 }
 function surpriseIndex(n) {
   const threshold = 2 ** 32 - (2 ** 32 % n);

@@ -51,9 +51,9 @@ import { puniOrderProgress, puniOrderStatusIsLive } from "@/lib/puni-order-progr
 
 type Api = (path: string, opts?: RequestInit) => Promise<any>;
 
-const BRAND = "rgb(56,102,204)";
-const INK = "#16233B";
-const MUTED = "#8A97AC";
+const BRAND = "var(--puni-action, rgb(56,102,204))";
+const INK = "var(--puni-text, #16233B)";
+const MUTED = "var(--puni-muted, #8A97AC)";
 
 function Ic({ d, size = 16 }: { d: string; size?: number }) {
   return (
@@ -170,9 +170,9 @@ export function OrderProgressBar({ status }: { status: string }) {
     );
   }
   return (
-    <ol className="mt-4 flex items-start" aria-label="Tiến trình đơn hàng">
+    <ol className="puni-progress mt-4 flex items-start" aria-label="Tiến trình đơn hàng">
       {prog.steps.map((s, i) => (
-        <li key={s.key} className="flex min-w-0 flex-1 flex-col items-center">
+        <li key={s.key} data-step={s.state} className="flex min-w-0 flex-1 flex-col items-center">
           <span className="flex w-full items-center">
             <span className="h-[2px] flex-1" style={{ background: i === 0 ? "transparent" : prog.steps[i - 1].state === "done" ? BRAND : "#D8E0EC" }} />
             <span
@@ -202,7 +202,7 @@ export function OrderProgressBar({ status }: { status: string }) {
 
 function Loading() {
   return (
-    <section className={`${MINIAPP_CARD} flex items-center gap-3 p-5`}>
+    <section role="status" className={`${MINIAPP_CARD} flex items-center gap-3 p-5`}>
       <span className="inline-block h-5 w-5 animate-spin rounded-full border-[3px] border-slate-200" style={{ borderTopColor: BRAND }} />
       <p className="text-sm font-semibold text-slate-700">Đang tải…</p>
     </section>
@@ -211,7 +211,7 @@ function Loading() {
 
 function ErrorCard({ text }: { text: string }) {
   return (
-    <section className={`${MINIAPP_CARD} p-5 !ring-rose-200`}>
+    <section role="alert" className={`${MINIAPP_CARD} p-5 !ring-rose-200`}>
       <p className="flex items-center gap-2 text-sm font-bold text-rose-600"><Ic d={IC.alert} size={16} />Không tải được dữ liệu</p>
       <p className="mt-2 text-[13px] leading-5 text-slate-600">{text}</p>
     </section>

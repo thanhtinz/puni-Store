@@ -252,19 +252,25 @@ function collectionPage() {
     return;
   }
   const banner = coverByGroup[all[0].collectionSlug];
-  root.innerHTML = `<section class="collectionCover">${banner ? `<img alt="" src="${esc(banner)}" referrerpolicy="no-referrer">` : ""}<div><small>${t(5)} · ${all.length}</small><h1>${esc(col)}</h1><button class="soft" id="browseCollections">${icon("layers")} ${copy("all")}</button></div></section>`;
+  root.innerHTML = `<section class="collectionCover">${banner ? `<img alt="" src="${esc(banner)}" referrerpolicy="no-referrer">` : ""}<div><small>${t(5)} · ${all.length}</small><h2>${esc(col)}</h2><button class="soft" id="browseCollections">${icon("layers")} ${copy("all")}</button></div></section>`;
   $("#browseCollections").onclick = openGroups;
 }
 function setupSearch(input) {
   const panel = document.createElement("div");
   panel.id = "matches";
+  panel.setAttribute("role","listbox");
+  panel.setAttribute("aria-label",tr("Gợi ý tìm kiếm","Search suggestions","Подсказки поиска"));
   panel.hidden = true;
   input.closest(".searchBox").append(panel);
   panel.onpointerdown = (e) => e.preventDefault();
   input.setAttribute("autocomplete", "off");
+  input.setAttribute("role","combobox");
+  input.setAttribute("aria-autocomplete","list");
   input.setAttribute("aria-controls", "matches");
+  input.setAttribute("aria-expanded","false");
   const hide = () => {
     panel.hidden = true;
+    input.removeAttribute("aria-activedescendant");
     input.setAttribute("aria-expanded", "false");
   };
   input.closest(".searchBox").addEventListener("focusout", (e) => {
@@ -277,18 +283,23 @@ function setupSearch(input) {
       hide();
       e.preventDefault();
     }
-    if (e.key === "Enter" && e.target === input) {
-      rememberSearch(input.value);
-      hide();
+    if (e.target !== input || e.isComposing) return;
+    if (panel.hidden && ["ArrowDown","ArrowUp"].includes(e.key)) suggestions(input);
+    const options=Array.from(panel.querySelectorAll("[role=option]"));
+    const index=options.findIndex(n=>n.getAttribute("aria-selected")==="true");
+    if(e.key==="Enter"){
       e.preventDefault();
+      if(!panel.hidden && index>=0) options[index].click();
+      else {rememberSearch(input.value); hide();}
     }
-    const items = [input, ...Array.from(panel.querySelectorAll("button"))];
-    if (["ArrowDown", "ArrowUp"].includes(e.key) && !panel.hidden) {
+    if (["ArrowDown","ArrowUp"].includes(e.key)) {
+      if(panel.hidden)return;
+      if(!options.length)return;
       e.preventDefault();
-      const n = items.indexOf(e.target);
-      items[
-        (n + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length
-      ].focus();
+      const n=e.key==="ArrowDown"?(index+1)%options.length:index<1?options.length-1:index-1;
+      for(const [i,option] of options.entries())option.setAttribute("aria-selected",String(i===n));
+      input.setAttribute("aria-activedescendant",options[n].id);
+      options[n].scrollIntoView({block:"nearest"});
     }
   });
 }
@@ -303,6 +314,7 @@ function suggestions(input) {
   if (!panel) return;
   const value = input.value.trim();
   const words = decorWords(value);
+  input.removeAttribute("aria-activedescendant");
   const labels = value
     ? [
         ...new Set(
@@ -318,15 +330,16 @@ function suggestions(input) {
     labels
       .map(
         (x, i) =>
-          `<button type="button" data-suggest="${i}">${icon(value ? "search" : "back")}${esc(x)}</button>`,
+          `<button role="option" id="suggestion-${i}" aria-selected="false" tabindex="-1" type="button" data-suggest="${i}">${icon(value ? "search" : "back")}${esc(x)}</button>`,
       )
       .join("") +
     (!value && labels.length
-      ? `<button id="forgetSearch">${t(19)} · ${tr("Lịch sử tìm kiếm", "Search history", "История поиска")}</button>`
+      ? `<button role="option" aria-selected="false" id="forgetSearch" tabindex="-1" type="button">${t(19)} · ${tr("Lịch sử tìm kiếm", "Search history", "История поиска")}</button>`
       : "");
   panel.onclick = (e) => {
     const btn = e.target.closest("button");
     if (!btn) return;
+    input.removeAttribute("aria-activedescendant");
     if (btn.id === "forgetSearch") {
       searches = [];
       input.focus();
@@ -342,8 +355,6 @@ function suggestions(input) {
     input.setAttribute("aria-expanded", "false");
   };
 }
-const themeIcon = () =>
-  icon(document.documentElement.dataset.theme === "dark" ? "sun" : "moon");
 const themeText = () =>
   document.documentElement.dataset.theme === "dark"
     ? tr("Chế độ sáng", "Light mode", "Светлая тема")
@@ -352,14 +363,14 @@ function switchTheme() {
   const root = document.documentElement;
   root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
   persist();
-  $("#themeBtn").ariaLabel = themeText();
+  $("#themeBtn").setAttribute("aria-checked",String(root.dataset.theme==="dark"));
   $("#themeBtn").title = themeText();
-  $("#themeBtn").innerHTML = themeIcon();
+
 }
 function enhanceStore(main, id, x) {
   $("header details").insertAdjacentHTML(
     "beforebegin",
-    `<button type="button" id="themeBtn" aria-label="${themeText()}" title="${themeText()}">${themeIcon()}</button>`,
+    `<button type="button" id="themeBtn" role="switch" aria-checked="${document.documentElement.dataset.theme==="dark"}" aria-label="${tr("Chế độ tối","Dark mode","Тёмная тема")}" title="${themeText()}"><span aria-hidden="true" class="u447-b">/*THEME_ART*/</span></button>`,
   );
   $("header .headerCart").insertAdjacentHTML(
     "afterend",

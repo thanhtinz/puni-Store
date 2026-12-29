@@ -21,9 +21,9 @@ import { MINIAPP_CARD } from "./activity-app";
 
 type Api = (path: string, opts?: RequestInit) => Promise<any>;
 
-const BRAND = "rgb(56,102,204)";
-const INK = "#16233B";
-const MUTED = "#8A97AC";
+const BRAND = "var(--puni-action, rgb(56,102,204))";
+const INK = "var(--puni-text, #16233B)";
+const MUTED = "var(--puni-muted, #8A97AC)";
 
 const vnd = (s: string | number) => `${new Intl.NumberFormat("vi-VN").format(Math.round(Number(s) || 0))}đ`;
 const dt = (iso: string) => new Date(iso).toLocaleString("vi-VN", { hour12: false, timeZone: "Asia/Ho_Chi_Minh" });
