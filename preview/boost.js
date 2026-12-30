@@ -25,7 +25,7 @@ function boostFields() {
  <button type="button" id="boostPlus" aria-label="${tr("Tăng 2 Boost", "Add 2 Boosts", "Добавить 2")}">+</button></div></div>
  <div id="boostBounds" class="serviceRange"><strong>2 – 200</strong><small>Boost · ${shopText("step")} 2</small></div>
  <label for="boostInvite">${tr("Link mời máy chủ Discord", "Discord server invite", "Приглашение на сервер Discord")}</label>
- <div class="inviteBox">${icon("link")}<input id="boostInvite" autocomplete="off" spellcheck="false" autocapitalize="none" inputmode="url" maxlength="512" placeholder="https://discord.gg/…" required aria-describedby="inviteHint boostResult"></div>
+ <div class="inviteBox">${icon("link")}<input id="boostInvite" autocomplete="off" spellcheck="false" autocapitalize="none" inputmode="url" maxlength="512" placeholder="https://discord.gg/…" required aria-describedby="inviteHint boostResult"><span class="boostValidity" aria-hidden="true">${icon("tick")}</span><button type="button" class="clearInvite" hidden aria-label="${tr("Xóa link mời", "Clear invite", "Очистить ссылку")}">${icon("close")}</button></div>
  <small id="inviteHint">${tr("Chỉ tra cứu trên Discord khi bạn bấm kiểm tra. Puni không tham gia máy chủ.", "Only checked with Discord on request. Puni won’t join the server.", "Проверяем в Discord только по запросу. Puni не вступает на сервер.")}</small>
  <div id="checkPriceSlot"></div><div id="boostResult" aria-live="polite" aria-atomic="true"></div></div>`;
 }
@@ -65,6 +65,8 @@ function setupBoost(x, offer) {
     result = $("#boostResult"),
     button = $("#putService");
   const box = $(".boostFields");
+  const inviteBox = box.querySelector(".inviteBox");
+  const clearInvite = box.querySelector(".clearInvite");
   const first = !box.dataset.variant;
   if (first) qty.value = String(boostCount(id));
   box.dataset.variant = id;
@@ -101,6 +103,8 @@ function setupBoost(x, offer) {
     button.textContent = priced ? verifyServer() : shopText("contact");
     if (changed) boostApprovals.delete(id);
     invite.removeAttribute("aria-invalid");
+    inviteBox.dataset.state = "idle";
+    clearInvite.hidden = !invite.value;
     const n = amount(),
       validQty = validBoostQuantity(n);
     qty.setAttribute("aria-invalid", String(!validQty));
@@ -148,6 +152,11 @@ function setupBoost(x, offer) {
   $("#boostMinus").onclick = () => modify(-2);
   $("#boostPlus").onclick = () => modify(2);
   qty.oninput = invite.oninput = () => refresh(true);
+  clearInvite.onclick = () => {
+    invite.value = "";
+    refresh(true);
+    invite.focus();
+  };
   for (const input of [qty, invite])
     input.onkeydown = (e) => {
       if (e.key === "Enter") {
@@ -169,6 +178,7 @@ function setupBoost(x, offer) {
     if (!code) {
       refresh(true);
       invite.setAttribute("aria-invalid", "true");
+      inviteBox.dataset.state = "error";
       note(
         tr(
           "Dán link discord.gg/… hoặc discord.com/invite/…",
@@ -210,6 +220,7 @@ function setupBoost(x, offer) {
       parseInvite(invite.value) === code &&
       n === amount();
     button.disabled = true;
+    inviteBox.dataset.state = "checking";
     button.textContent = tr("Đang kiểm tra…", "Checking…", "Проверяем…");
     sync();
     try {
@@ -235,6 +246,7 @@ function setupBoost(x, offer) {
       )
         throw Error("price");
       checked = { ...data, quantity: n, code };
+      inviteBox.dataset.state = "verified";
       const member =
         data.members === null
           ? ""
@@ -255,6 +267,7 @@ function setupBoost(x, offer) {
     } catch (e) {
       if (!current()) return;
       checked = null;
+      inviteBox.dataset.state = "error";
       note(
         e.message === "service"
           ? tr(

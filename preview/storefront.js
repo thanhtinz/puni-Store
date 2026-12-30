@@ -205,7 +205,7 @@ function shopSymbol(section, slug = "") {
 }
 function storeHero() {
   return `<div class="storePosters"><section class="hero storeHero">
-  <div class="heroWords"><h1>${shopText("intro")}<br><em>${shopText("end")}</em></h1>
+  <div class="heroWords"><h1><span class="headlineSlice"><span>${shopText("intro")}</span></span><span class="headlineSlice"><span><em>${shopText("end")}</em></span></span></h1>
   <p>${shopText("summary")}</p>
   <div class="heroActions"><a class="btn" href="#products">${shopText("go")} ${icon("arrow")}</a></div></div>
   <img class="posterCat" src="PUNI_HEADPHONES" width="490" height="370" alt="" fetchpriority="high">
@@ -530,8 +530,10 @@ function showResultsPage(box, route, items, terms) {
     grid.classList.toggle("asList", listMode);
     animateResults();
     $("#switchStoreView").onclick = () => {
+      const morph=discovery.layout(grid);
       listMode = !listMode;
       grid.classList.toggle("asList", listMode);
+      morph();
       const button = $("#switchStoreView");
       button.title = shopText(listMode ? "gridView" : "listView");
       button.setAttribute("aria-label", button.title);
@@ -660,7 +662,7 @@ function showShop(main, route) {
   const search = shopText("search");
   main.innerHTML = `<div class="storeFront">${route ? `<div class="storeHead"><h1>${title}</h1><a class="shopAll" href="${route === "products" ? "#" : "#products"}">${route === "products" ? browse("home") : shopText("all")} ${icon("arrow")}</a></div>` : ""}
  <div class="storeDiscovery" role="search"><div class="searchBox">${icon("search")}<input id="storeSearch" type="search" aria-label="${search}" placeholder="${shopText("short")}" value="${esc(storeQuery)}">
- <kbd class="searchHint" aria-hidden="true">/</kbd><button class="clearStore" aria-label="${browse("clean")}">${icon("close")}</button></div><button id="shopFilter" hidden aria-haspopup="dialog" aria-controls="filterSheet">${icon("sliders")}<span>${browse("filter")}</span></button>${dealLinks()}</div>
+ <button type="button" class="searchHint" aria-label="${tr("Tìm nhanh","Quick search","Быстрый поиск")}" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog"><span>${/Mac/i.test(navigator.platform)?"⌘ K":"Ctrl K"}</span>${icon("tiles")}</button><button class="clearStore" aria-label="${browse("clean")}">${icon("close")}</button></div><button id="shopFilter" hidden aria-haspopup="dialog" aria-controls="filterSheet">${icon("sliders")}<span>${browse("filter")}</span></button>${dealLinks()}</div>
  ${route ? "" : storeHero()}
  ${departmentLinks(route)}
  <section id="storeResults" aria-label="${shopText("products")}"></section></div>`;

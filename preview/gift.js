@@ -77,7 +77,7 @@ function giftEditor(items) {
    .join("")}</fieldset>
  <label for="giftTo">${tr("Tên trên thiệp (tùy chọn)", "Name on card (optional)", "Имя на открытке (необязательно)")}</label>
  <input id="giftTo" maxlength="40" autocomplete="off" placeholder="${tr("Tên hoặc biệt danh", "Name or nickname", "Имя или ник")}" value="${esc(card.to)}">
- <label for="giftNote">${tr("Lời chúc (tùy chọn)", "Message (optional)", "Пожелание (необязательно)")}<small id="noteSize">${card.note.length}/180</small></label>
+ <label for="giftNote">${tr("Lời chúc (tùy chọn)", "Message (optional)", "Пожелание (необязательно)")}<small id="noteSize"><svg aria-hidden="true" viewBox="0 0 28 28"><circle cx="14" cy="14" r="11"/><circle class="noteProgress" cx="14" cy="14" r="11" pathLength="180"/></svg><span>${card.note.length}/180</span></small></label>
  <textarea id="giftNote" maxlength="180" autocomplete="off" rows="3" aria-describedby="noteSize cardIssue" placeholder="${defaultNote()}">${esc(card.note)}</textarea>
  <small id="cardIssue" role="status"></small>
  </div>`
@@ -224,6 +224,15 @@ function bindGiftEditor(keys, update) {
         id.readOnly = false;
       }
     };
+  const meter = $("#noteSize");
+  const counter = meter.querySelector("span");
+  function updateMeter(used) {
+    const left = 180 - used;
+    meter.dataset.limit = !left ? "end" : left <= 30 ? "near" : "normal";
+    meter.querySelector(".noteProgress").style.strokeDashoffset = String(left);
+    counter.textContent = used + "/180";
+  }
+  updateMeter(plan.card.note.length);
   const redraw = (e) => {
     if (e.target === id) {
       plan.checked = null;
@@ -237,7 +246,7 @@ function bindGiftEditor(keys, update) {
     };
     checkoutKey = "";
     const card = cardValue();
-    $("#noteSize").textContent = giftPlan.card.note.length + "/180";
+    updateMeter(giftPlan.card.note.length);
     // Keep the illustration mounted so typing never replays its reveal.
     const paper = $("#cardPreview .giftPaper");
     paper.querySelector("strong").textContent = toFriend() + (card.to || exampleTo());
@@ -290,7 +299,7 @@ function giftInbox() {
   const gifts = labAccount.gifts || [];
   return `<section class="paper giftInbox"><h2>${icon("gift")}${inboxTitle()} <span class="lineCount">${gifts.length}</span></h2>
  <small>Discord DM · ${tr("Mô phỏng", "Simulation", "Симуляция")}</small>
- <div class="dmSetting"><span>Discord ID</span><code id="myDiscordId">${esc(labAccount.discordId)}</code></div>
+ <div class="dmSetting"><span>Discord ID</span>${personalId(labAccount.discordId, true)}</div>
  <label class="dmChoice"><input type="checkbox" id="allowGiftDm" ${labAccount.allowGifts ? "checked" : ""}>${tr("Nhận quà từ bạn bè qua DM Discord", "Receive gifts from friends by Discord DM", "Принимать подарки в личных сообщениях Discord")}</label>
  <small role="status" id="dmFeedback"></small>
  ${!gifts.length ? `<p class="emptyDM">${tr("Quà đã gửi tới bạn sẽ xuất hiện ở đây.", "Delivered gifts will appear here.", "Здесь появятся отправленные вам подарки.")}</p>` : ""}

@@ -38,6 +38,7 @@
 import { useContext, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatMoney } from "@/lib/money";
+import { ProductImage } from "./product-image";
 import { cartFeedback } from "./cart-feedback";
 import { addToCart } from "@/components/cart";
 import { DetailLocaleCtx } from "./detail-client";
@@ -227,8 +228,10 @@ export function PremiumWebBuyClient(props: {
 
   const cartGroup = props.cartProduct && v ? props.cartProduct.groups[v.id] : null;
   const cartable = !!props.cartProduct && !!v && !(cartGroup || "").startsWith("telegram_");
+  const cartStock = props.fulfillment === "AUTO_STOCK" ? (v?.stock ?? 0) : v?.stockQty;
+  const cartLimit = !v || v.soldOut ? 0 : Math.min(10, props.maxQty, cartStock ?? 10);
   const addCurrentToCart = (button: HTMLButtonElement) => {
-    if (!props.cartProduct || !v) return;
+    if (!props.cartProduct || !v || cartLimit < 1) return;
     /* Gói có trường bắt buộc chưa điền -> không cho vào giỏ,
        hiện cảnh báo ngay tại khối Thông tin Order (dữ liệu
        trường đi kèm dòng giỏ để trang giỏ/giỏ thanh toán hiện
@@ -253,6 +256,7 @@ export function PremiumWebBuyClient(props: {
         name: `${props.title} · ${v.name}`,
         variantId: String(v.id),
         priceVnd: unitFlash,
+        maxQty: cartLimit,
         qty,
         customFields: fieldDefs.length ? fieldDefs : undefined,
         custom: fieldDefs.length ? customForVariant() : undefined,
@@ -497,7 +501,7 @@ export function PremiumWebBuyClient(props: {
           </a>
         )}
         {cartable ? (
-          <button type="button" onClick={(e) => addCurrentToCart(e.currentTarget)} data-cart-added={added}
+          <button type="button" onClick={(e) => addCurrentToCart(e.currentTarget)} disabled={cartLimit < 1} data-cart-added={added}
             aria-label={added ? (lang === "ru" ? "В корзине" : en ? "Added to cart" : "Đã thêm vào giỏ") : (lang === "ru" ? "В корзину" : en ? "Add to cart" : "Thêm vào giỏ hàng")}
             title={lang === "ru" ? "В корзину" : en ? "Add to cart" : "Thêm vào giỏ hàng"} className="grid shrink-0 place-items-center transition-colors" style={{ width: 52, borderRadius: 14, background: added ? "#E5F5EC" : "#fff", border: "none", boxShadow: `inset 0 0 0 1.5px ${added ? "#9FD4B4" : KK_BLUE_BRIGHT}`, color: added ? "#12703C" : KK_BLUE_BRIGHT, cursor: "pointer" }}>
             {added ? <KkSvg d={KK_IC.check} size={21} /> : <KkSvg d={KK_IC.cartPlus} size={21} />}
@@ -519,8 +523,7 @@ export function PremiumWebBuyClient(props: {
   return (
     <KkDetailFrame
       cover={props.image ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img className="dtimg" src={props.image} alt="" />
+        <ProductImage src={props.image} title={props.title} lang={lang} />
       ) : (
         <PubCover kind={props.coverKind} title={props.title} uid={`pw-${props.slug}`} lang={lang} />
       )}

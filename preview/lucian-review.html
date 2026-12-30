@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Puni Store · Đối chiếu Lucian</title>
+<style>
+*{box-sizing:border-box}body{background:#f9f8f5;color:#211d36;margin:0 auto;max-width:1320px;font:16px/1.45 "Segoe UI",system-ui,sans-serif;padding:24px clamp(14px,4vw,60px) 60px}
+a{color:#5630ba;text-decoration-thickness:1px;text-underline-offset:3px}
+:focus-visible{outline:3px solid #6138dd;outline-offset:3px}
+header,nav,.tools,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;border-bottom:1px solid #dad7e1;padding-bottom:18px}
+header strong{font-size:25px;letter-spacing:-.06em}
+header span{color:#632ed7}nav a{font-weight:600;padding:8px 0}
+nav a:first-child{background:#5932c6;color:white;text-decoration:none;border-radius:10px;padding:10px 15px}
+h1{font-size:clamp(27px,3.4vw,46px);letter-spacing:-.05em;line-height:1.13;margin:28px 0 14px}
+h2{font-size:21px;letter-spacing:-.03em;margin:0}
+p{margin:8px 0 17px;color:#574f69;max-width:780px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,315px);gap:clamp(16px,4vw,48px);align-items:start;margin-top:24px}
+main,aside{min-width:0}
+.tools>*{font:inherit;border:1px solid #ded9e3;border-radius:10px;color:inherit;background:white;min-height:46px;min-width:0;max-width:100%;padding:8px 12px}
+input{flex:1 1 180px}#count{margin:15px 0;color:#645d73;font-weight:600;font-size:14px}
+article{display:grid;grid-template-columns:65px minmax(0,1fr);gap:12px;padding:15px 0;border-block-start:1px solid #e0dee5}
+.code{display:flex;height:44px;font-weight:700;justify-content:center;align-items:center;background:#ece6ff;border-radius:11px;text-decoration:none;font-variant-numeric:tabular-nums}
+article p{color:#281f38;margin:4px 0 2px;font-size:16px}
+article small{font-weight:600;display:block;color:#696377;line-height:1.45}
+.actions{gap:18px}.actions a{min-height:36px;display:flex;align-items:center;font-size:14px}
+aside{position:sticky;top:16px;background:#eeeaf7;border-radius:22px;padding:18px}
+aside p{font-size:14px}video{width:100%;display:block;border-radius:13px;background:#211d36;max-height:68vh}
+footer{margin-top:36px;font-size:14px;color:#605873}
+@media(max-width:750px){.layout{display:block}aside{position:static;margin-top:18px}.tools>*{width:100%}body{padding-top:14px}article{grid-template-columns:54px minmax(0,1fr);gap:10px}.code{font-size:14px}nav{gap:14px;font-size:14px}}
+</style>
+<header><strong>puni<span>store</span></strong><nav><a href="release/Puni.html">Mở bản thử</a><a href="Puni-390.mp4">Xem video</a><a href="So-sanh-Puni.html">Trước và sau</a></nav></header>
+<h1>71 mẫu Lucian đã được áp dụng</h1>
+<p>Đợt này có thêm 33 mã mẫu bên cạnh 38 mã đã dùng. Một số mẫu được điều chỉnh cho từng thao tác. Mỗi mã chỉ tính một lần trên cửa hàng, bản thử và quản trị.</p>
+<p>Chọn nhóm để xem cả 480 mã. Bấm số để mở mẫu gốc. Ảnh chụp dùng Puni Lab, đơn và tỷ giá thử. Website thật vẫn chạy bản riêng.</p>
+<div class="layout"><main>
+<div class="tools"><select id="state" aria-label="Nhóm sử dụng"></select><input type="search" id="find" placeholder="Mã mẫu, nhóm hoặc thao tác" aria-label="Tìm mẫu"></div>
+<div role="status" id="count"></div><div id="results"></div>
+</main><aside><h2>Thao tác trên điện thoại</h2><p>Mở tìm nhanh, chọn Frost Bloom, thêm vào giỏ và kiểm tra món đã chọn.</p><video controls muted playsinline preload="metadata" poster="after/home-390.jpg" src="Puni-390.mp4"></video></aside></div>
+<footer>Chỉ mục Lucian UX/UI Prompt b3be7826ba · <a href="https://lucianlabs.dev/en/uxui-prompt/">Lucian Labs</a> · <a href="release/LICENSE-Lucian.txt">Giấy phép MIT</a>. Phân nhóm theo chỉ mục, chỉ đọc mã những mẫu được chọn. Các trang quản trị cần bản Lab chạy trên máy.</footer>
+<script>
+const {rows,counts,sections}=/*DATA*/;
+const paths={products:"-products.html",catalog:"-catalog.html",pricing:"-pricing.html",detail:"-detail.html",account:".html#account"};
+const get=k=>document.getElementById(k);
+const state=get("state"),find=get("find");
+for(const [i,text] of sections.entries())state.add(new Option(text+" ("+counts[i]+")",String(i)));
+state.add(new Option("Tất cả mã mẫu (480)","all"));
+const clean=s=>s.normalize("NFD").toLowerCase().replace(/\p{M}/gu,"").replaceAll("đ","d");
+function render(){
+ const search=clean(find.value.trim()).replace(/^#/,"");
+ const visible=rows.filter(r=>(state.value==="all"||r.status===Number(state.value))&&clean([r.id,r.cat,r.note].join(" ")).includes(search));
+ get("count").textContent=visible.length?visible.length+" mã phù hợp":"Chưa tìm thấy. Thử chọn Tất cả mã mẫu.";
+ const parent=get("results");parent.replaceChildren();
+ function tag(el,name,text,cls=""){const child=document.createElement(name);child.textContent=text;child.className=cls;el.append(child);return child}
+ for(const r of visible){
+   const a=tag(parent,"article","");
+   const code=tag(a,"a","#"+r.id,"code");
+   code.href="https://lucianlabs.dev/en/uxui-prompt/#"+r.id;code.target="_blank";code.rel="noopener";
+   const box=tag(a,"div","");
+   tag(box,"small",sections[r.status]+" · "+r.cat);tag(box,"p",r.note);
+   const actions=tag(box,"div","","actions");
+   if(r.picture)tag(actions,"a","Xem ảnh").href=r.picture+".jpg";
+   if(r.status<2&&!r.picture.startsWith("after/admin")&&!r.picture.startsWith("after/stock")&&!r.picture.startsWith("after/orders")&&![8,90,166,470].includes(+r.id))
+     tag(actions,"a","Mở bản thử").href="release/Puni"+(paths[r.route]||".html");
+ }
+}
+find.addEventListener("input",render);state.addEventListener("change",render);render();
+</script></html>

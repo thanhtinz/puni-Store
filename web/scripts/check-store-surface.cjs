@@ -86,7 +86,7 @@ load("./icons","app/pub/icons.tsx");
 load("./store-design","app/pub/store-design.ts");
 const { PUB_CSS } = load("./styles","app/pub/styles.ts");
 const { PubHeader, LocaleSheet } = load("./chrome","app/pub/chrome.tsx");
-for (const file of ["app/pub/premium-buy-client.tsx","app/pub/detail-hero.tsx","app/pub/collections-pager.tsx","components/custom-field-input.tsx","app/pub/client.tsx","app/pub/buy-section.tsx","app/pub/collection-render.tsx","app/pub/panel-bits.tsx","app/w/cart-store.tsx","app/w/web-panel-chrome.tsx","app/w/use-panel-focus.ts","app/w/store-chrome.tsx","app/miniapp/activity-app.tsx","app/miniapp/activity-user.tsx","app/miniapp/activity-admin.tsx","app/miniapp/activity-staff.tsx","app/miniapp/web-shop-v10.tsx","app/layout.tsx"]) compile(file);
+for (const file of ["app/d/(dash)/orders/order-row.tsx","app/pub/detail-render.tsx","app/allproduct/all-client.tsx","app/pub/premium-buy-client.tsx","app/pub/detail-hero.tsx","app/pub/collections-pager.tsx","components/custom-field-input.tsx","app/pub/client.tsx","app/pub/buy-section.tsx","app/pub/collection-render.tsx","app/pub/panel-bits.tsx","app/w/cart-store.tsx","app/w/web-panel-chrome.tsx","app/w/use-panel-focus.ts","app/w/store-chrome.tsx","app/miniapp/activity-app.tsx","app/miniapp/activity-user.tsx","app/miniapp/activity-admin.tsx","app/miniapp/activity-staff.tsx","app/miniapp/web-shop-v10.tsx","app/layout.tsx"]) compile(file);
 const blank = ()=>{};
 const variants = ["vi","en","ru"].flatMap(lang=>[false,true].map(signed=>{
   const options = {lang,currency:lang==="vi"?"VND":lang==="ru"?"RUB":"USD",shopName:"Puni Store",
@@ -145,7 +145,129 @@ function exerciseSuggestions(){
   }
 }
 const suggestions=exerciseSuggestions();
+async function exerciseCart(){
+  let slot,ctx;
+  const calls=[];
+  const api = async (route,opts) => {
+    calls.push([route,JSON.parse(opts.body)]);
+    if (route.includes("decor")) throw Error("fixture: unavailable");
+    return {order:{code:"ORDER-TEST"}};
+  };
+  const values=[];
+  const state=initial=>{
+    const key=slot++;
+    if (!(key in values)) values[key]=initial;
+    return [values[key], value=>{ values[key]=typeof value==="function" ? value(values[key]) : value; }];
+  };
+  const raw=(type,props)=>({type,props});
+  const stub = {
+    react: {useState:state,useEffect:blank,useRef:v=>state({current:v})[0],useContext:()=>ctx,useMemo:fn=>fn(),useCallback:fn=>fn,createContext:()=>({Provider:"ctx"})},
+    "react/jsx-runtime": {jsx:raw,jsxs:raw,Fragment:"fragment"},
+    "next/navigation": {useRouter:()=>({})},
+    "@/app/pub/i18n":deps["./i18n"],"./cart-money":deps["./cart-money"],
+    "./use-panel-focus":deps["../w/use-panel-focus"],
+    "@/components/toast":{toast:{success:blank}}, "@/components/custom-field-input":{}
+  };
+  const exports = {};
+  Function("exports","require",compile("app/w/cart-store.tsx"))(exports,id=>{
+    if (!(id in stub)) throw Error("Missing cart dependency "+id);
+    return stub[id];
+  });
+  function draw(){
+    slot=0;
+    const provider=exports.CartProvider({api,lang:"ru",currency:"USD",rates:sampleFx});
+    ctx=provider.props.value;
+    const drawer=provider.props.children.find(n=>n?.type?.name==="CartDrawer");
+    const nodes=[];
+    function collect(n){
+      if(Array.isArray(n)) return n.forEach(collect);
+      if(n?.props) { nodes.push(n.props); collect(n.props.children); }
+    }
+    collect(drawer.type(drawer.props));
+    return nodes;
+  }
+  draw();
+  ctx.openCart();
+  ctx.addItem({kind:"catalog",name:"A",variantId:"1",priceVnd:26000,qty:2});
+  ctx.addItem({kind:"boost",name:"B",packageId:2,priceVnd:52000,qty:8});
+  let nodes=draw();
+  assert.equal(ctx.total,104000);
+  assert.equal(nodes.filter(n=>n.className==="bag-stepper").length,1);
+  for(let i=0;i<12;i++) ctx.stepQuantity("catalog:1",1);
+  ctx.stepQuantity("boost:2",1);draw();
+  assert.deepEqual(ctx.items.map(x=>x.qty),[10,1]);
+  for(let i=0;i<12;i++) ctx.stepQuantity("catalog:1",-1);
+  nodes=draw();assert.equal(ctx.items[0].qty,1);
+  nodes.find(n=>n.className==="bag-remove").onClick();
+  nodes=draw();assert.equal(ctx.total,52000);
+  global.requestAnimationFrame=blank;
+  try { nodes.find(n=>n.className==="bag-undo").children[1].props.onClick(); }
+  finally { delete global.requestAnimationFrame; }
+  nodes=draw();
+  assert(!nodes.some(n=>n.className==="bag-undo"));
+  assert.equal(ctx.total,78000);
+  assert.equal(ctx.items.length,2);
+  assert.equal(calls.length,0);
+  ctx.clearCart();
+  draw();
+  const item={kind:"catalog",name:"Test cap",variantId:"11",priceVnd:52000,qty:1,maxQty:2};
+  ctx.addItem({...item,maxQty:0});
+  draw();assert.equal(ctx.items.length,0);
+  ctx.addItem(item);
+  ctx.addItem({...item,qty:9,maxQty:6});
+  ctx.stepQuantity("catalog:11",1);
+  nodes=draw();
+  assert.equal(ctx.items[0].qty,2);
+  assert(nodes.find(n=>n.className==="bag-stepper").children[2].props.disabled);
+  ctx.addItem({...item,variantId:"12",maxQty:1});
+  nodes=draw();
+  assert.equal(nodes.filter(n=>n.className==="bag-stepper").length,1);
+  nodes.filter(n=>n.className==="bag-remove")[1].onClick();
+  ctx.addItem({kind:"decor",name:"Test decor",variantId:4,priceVnd:26000,qty:2});
+  nodes=draw();
+  const staleUndo=nodes.find(n=>n.className==="bag-undo").children[1].props.onClick;
+  const submission=nodes.find(n=>n.onClick?.name==="checkout").onClick();
+  assert(!draw().some(n=>n.className==="bag-undo"));
+  await submission;
+  staleUndo();
+  nodes=draw();
+  assert.deepEqual(calls,[
+    ["/api/activity/user/shop/buy",{variantId:"11",quantity:2}],
+    ["/api/activity/user/shop/decor/buy",{variantId:4,qty:2}]
+  ]);
+  assert.deepEqual(ctx.items.map(it=>it.kind),["decor"]);
+  assert(!nodes.some(n=>n.className==="bag-undo"));
+  console.log("PASS cart stock caps, boost lock, remove/undo, partial mock checkout payloads and stale undo rejected");
+}
+async function exerciseAdminCopy(){
+  const copies=[];
+  const props={o:{code:"ORDER-TEST-001",statusCls:"",manual:false,deliveryData:"private-fulfillment",customer:"private-name"}};
+  const stub={
+    react: hooks, "react/jsx-runtime":deps["react/jsx-runtime"],
+    "next/link": "a", "@/components/ui": {I:{}}, "./actions": {}, "../ui": {}
+  };
+  const exports={};
+  // Inject only the fixture clipboard. Never touch the system clipboard.
+  Function("exports","require","navigator",compile("app/d/(dash)/orders/order-row.tsx"))(
+    exports,id=>stub[id],{clipboard:{writeText:async code=>copies.push(code)}}
+  );
+  for(const view of [exports.OrderRow,exports.OrderCard]){
+    const actions=[];
+    function collect(node){
+      if(Array.isArray(node)) return node.forEach(collect);
+      if(node?.props?.["data-copied"]===false) actions.push(node.props.onClick);
+      if(node?.props) collect(node.props.children);
+    }
+    collect(view(props));
+    assert.equal(actions.length,1);
+    await actions[0]();
+  }
+  assert.deepEqual(copies,[props.o.code,props.o.code]);
+  console.log("PASS dashboard order row and mobile card copy only the order reference (mock clipboard)");
+}
 async function run(){
+  await exerciseCart();
+  await exerciseAdminCopy();
   const browser=await chromium.launch({channel:"msedge",args:["--disable-background-networking"]});
   try{
     const page=await browser.newPage({reducedMotion:"reduce"});
@@ -229,6 +351,63 @@ async function run(){
     };
     assert.deepEqual(await inspect(true),{names:Array(5).fill("none"),flying:0,remaining:0});
     assert.deepEqual(await inspect(false),{names:["puni-tick","puni-hit","puni-tick","puni-pop","puni-error"],flying:1,remaining:0});
+    // Native dialogs and grid motion. Reuse compiled component markup with
+    // stubs for hooks only. Browsing and external assets are disabled.
+    for (const width of [320,390,1440]) {
+      await page.emulateMedia({reducedMotion:width===320?"reduce":"no-preference"});
+      await page.setViewportSize({width,height:780});
+      const outcomes=await page.evaluate(({image,filters})=>{
+        document.body.innerHTML='<main class="pub10"><div class="kk-dcover"></div><div class="puni-filters"></div></main>';
+        let compact=innerWidth<681;
+        const make=(tag,props)=> {
+          if(typeof tag==="symbol") return props.children;
+          const el=document.createElement(tag);
+          for(const [name,value] of Object.entries(props)){
+            if(value==null) continue;
+            if(name==="children") {
+              for(const child of [value].flat()) if(child!=null && child!==false) el.append(child);
+            } else if (name.startsWith("on")) el.addEventListener(name.slice(2).toLowerCase(),value);
+            else if (name==="ref") value.current=el;
+            else if (name==="className") el.className=value;
+            else if(["tabIndex","disabled"].includes(name)) el[name]=value;
+            else if(name!=="src")el.setAttribute(name,value);
+          }
+          return el;
+        };
+        let renderImage=true;
+        const hooks={useState:init=>[renderImage?init:compact,()=>{}],useRef:value=>({current:value}),useEffect:()=>{}};
+        const load=source=>{
+          const exports={};
+          Function("exports","require",source)(exports,id=>id==="react"?hooks:{jsx:make,jsxs:make,Fragment:Symbol()});
+          return exports;
+        };
+        const {ProductImage}=load(image);
+        document.querySelector(".kk-dcover").append(...ProductImage({lang:"ru",title:"Preview"}));
+        renderImage=false;
+        const {FilterPanel,useCatalogMotion}=load(filters);
+        const select=document.createElement("select");
+        const fields=FilterPanel({lang:"ru",count:17,children:[select]});
+        document.querySelector(".puni-filters").append(...fields);
+        const grid=document.createElement("div");
+        grid.style.cssText="position:relative;display:flex;width:100%";
+        document.querySelector("main").prepend(grid);
+        grid.innerHTML='<div class="pap-card" style="width:30%">1</div><div class="pap-card" style="width:30%">2</div>';
+        hooks.useRef=init=>({current:init===null?grid:init});
+        hooks.useLayoutEffect=fn=>{fn();grid.prepend(grid.lastElementChild);fn()};
+        useCatalogMotion([],[]);
+        return [!!document.querySelector(".filter-open"),grid.getAnimations({subtree:true}).length];
+      },{image:compile("app/pub/product-image.tsx"),filters:compile("app/pub/filter-panel.tsx")});
+      assert.deepEqual(outcomes,[width<681,width===320?0:2]);
+      for (const cls of width<681?["photo-open","filter-open"]:["photo-open"]) {
+        const trigger=page.locator("."+cls);
+        await trigger.focus();
+        await page.keyboard.press("Enter");
+        assert(await page.locator("dialog[open]").evaluate(el=>el.contains(document.activeElement) && el.scrollWidth<=el.clientWidth+1));
+        await page.keyboard.press("Escape");
+        assert(await trigger.evaluate(el=>document.activeElement===el));
+      }
+    }
+    console.log("PASS keyboard and width for native product viewer & filter dialogs, catalog reorder at 320/390/1440");
     // Run the real dialog effect on a tiny DOM to exercise keyboard handling.
     // Only the hook lifecycle is proxied. No account data or server is involved.
     await page.evaluate((source) => {

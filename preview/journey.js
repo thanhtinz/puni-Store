@@ -317,6 +317,57 @@ function orderFilter(orders) {
     .map(([stage, title]) => `<button type="button" data-order-stage="${stage}" aria-pressed="${stage === "all"}">${title}</button>`)
     .join("")}</div>`;
 }
+// Lucian #008. Copy only the ID already displayed in this private account view.
+// Never touch the clipboard on load or for recipient IDs and redemption data.
+function personalId(value, ownDiscord = false) {
+  const title = ownDiscord
+    ? tr("Sao chép Discord ID", "Copy Discord ID", "Скопировать Discord ID")
+    : tr("Sao chép mã đơn", "Copy order ID", "Скопировать номер заказа");
+  return `<div class="idTools">
+    <code${ownDiscord ? ' id="myDiscordId"' : ""}>${esc(value)}</code>
+    <button type="button" class="copyId" aria-label="${title}" title="${title}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+       <rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3"/>
+      </svg>${icon("tick")}
+    </button>
+    <small role="status" class="copyStatus"></small>
+   </div>`;
+}
+function bindPersonalIds(main) {
+  for (const button of main.querySelectorAll(".copyId")) {
+    let timer;
+    const tools = button.closest(".idTools");
+    const code = tools.querySelector("code");
+    const status = tools.querySelector(".copyStatus");
+    button.onclick = async () => {
+      if (button.disabled) return;
+      button.disabled = true;
+      clearTimeout(timer);
+      delete tools.dataset.copied;
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+        if (!button.isConnected) return;
+        tools.dataset.copied = "true";
+        status.textContent = tr("Đã sao chép", "Copied", "Скопировано");
+        timer = setTimeout(() => {
+          delete tools.dataset.copied;
+          status.textContent = "";
+        }, 2000);
+      } catch {
+        if (!button.isConnected) return;
+        const selection = window.getSelection();
+        selection?.selectAllChildren(code);
+        status.textContent = tr(
+          "Sao chép thủ công phần đã chọn.",
+          "Copy the selected ID manually.",
+          "Скопируйте выделенный ID вручную.",
+        );
+      } finally {
+        button.disabled = false;
+      }
+    };
+  }
+}
 function showAccount(main) {
   const records = labAccount?.orders || [];
   const orders = [...records, ...drafts];
@@ -339,7 +390,7 @@ function showAccount(main) {
  <div class="recordHead"><div><strong>${giftStateText(o)}</strong>${o.id ? `<small>#${esc(o.id.slice(0, 8).toUpperCase())}</small>` : ""}</div>
  ${o.id ? `<div class="orderAmount"><b>${money(o.total)}</b>${cur === "USD" ? "" : `<small>${money(o.total, "USD")}</small>`}</div>` : ""}</div>
  ${orderMilestones(o)}
- ${o.id ? `<details class="orderId"><summary>${tr("Mã đơn đầy đủ", "Full order ID", "Номер заказа")}</summary><code>${esc(o.id)}</code></details>` : ""}
+ ${o.id ? `<details class="orderId"><summary>${tr("Mã đơn đầy đủ", "Full order ID", "Номер заказа")}</summary>${personalId(o.id)}</details>` : ""}
  ${giftOrder(o)}<div class="recordLines">${o.keys
    .map((k) => lineItem(k))
    .filter(Boolean)
@@ -380,6 +431,7 @@ function showAccount(main) {
     };
   }
   bindGiftInbox();
+  bindPersonalIds(main);
   if (localLab && labAccount) {
     const linked = labAccount.linked;
     const section = document.createElement("section");

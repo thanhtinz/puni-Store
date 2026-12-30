@@ -69,6 +69,7 @@ function openShopFilters(items, terms, route) {
     <label id="kindField">${shopText("category")}<select id="shopKind"></select></label>
     ${choices("pickCost", costs, draft.pricing, browse("price"))}
     <label id="priceField">${browse("max")}<select id="shopCap">${options([t(7), ...ranges.map((c) => money(c))], ranges.indexOf(draft.cap) + 1)}</select></label>
+    <div id="shopBudget"><div id="pricePlot" aria-hidden="true"></div><input id="priceSlide" type="range" min="0" step="1" aria-label="${browse("max")}"><div class="plotLabels"><span id="plotMin"></span><span id="plotMax"></span></div></div>
   </div>
   <div class="sheetActions"><button id="resetFilters">${browse("clear")}</button><button id="applyFilters">${browse("apply")} <span aria-live="polite"></span></button></div>`;
   const kinds = () =>
@@ -88,6 +89,7 @@ function openShopFilters(items, terms, route) {
       optionsForScope.indexOf(draft.kind) + 1,
     );
     $("#priceField").hidden = draft.pricing !== "priced" || !ranges.length;
+    if(!$("#priceField").hidden) discovery.budgets(items,terms,draft,ranges,update);
     $("#applyFilters span").textContent = filterStore(
       items,
       terms,

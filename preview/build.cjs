@@ -97,6 +97,7 @@ for (const [src, dest] of [
         fs.readFileSync("surprise.js", "utf8") +
         "\n" +
         fs.readFileSync("motion.js", "utf8") + "\n" +
+        fs.readFileSync("discover.js", "utf8") + "\n" +
         fs.readFileSync("shopping.js", "utf8") +
         "\n" +
         fs.readFileSync("decor-check.js", "utf8") +
@@ -124,7 +125,8 @@ for (const [src, dest] of [
         fs.readFileSync("studio.css", "utf8") + "\n" +
         fs.readFileSync("purchase.css", "utf8") + "\n" +
         fs.readFileSync("controls.css","utf8") + "\n" +
-        fs.readFileSync("motion.css","utf8"),
+        fs.readFileSync("motion.css","utf8") + "\n" +
+        fs.readFileSync("discover.css","utf8"),
     )
     .replace("/*THEME_ART*/",()=>fs.readFileSync("day-switch.html","utf8"))
     .replace("PUNI_HEADPHONES", headphones)

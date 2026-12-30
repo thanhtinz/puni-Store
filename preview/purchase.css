@@ -649,3 +649,247 @@ main .journey #recipientResult[data-ready=true]::before {
   main .journey :is(#coupon[aria-busy=true] button, button[aria-busy=true]) {color:ButtonText;}
   main .journey :is(#coupon[aria-busy=true] button, button[aria-busy=true])::after {display:none;}
 }
+
+/* Lucian UX/UI Prompt #240, #470, #008, #467.
+   MIT © 2026 Seokwoooo. See LICENSE-Lucian.txt. */
+body header .headerCart { -webkit-touch-callout: none; }
+body header #showBagPeek[hidden] {display:none;}
+body header #showBagPeek {
+  position: fixed;
+  z-index: 3;
+  min-height: 44px;
+  max-width: calc(100vw - 24px);
+  padding: 9px 15px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 600 14px/1.35 "Segoe UI", sans-serif;
+  border: 0;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px #211d361e;
+}
+body:has(#bagPeek[open]) {overflow:hidden;}
+body #bagPeek[open] {
+  position: fixed;
+  inset: 0 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: max(16px,env(safe-area-inset-top)) 0 max(10px,env(safe-area-inset-bottom));
+  width: min(436px,100vw);
+  max-width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  overflow: auto;
+  box-shadow: -20px 0 50px -20px #15102e44;
+  line-height: 1.4;
+  --gutter:clamp(16px,4vw,24px);
+}
+#bagPeek .peekBagTop, #bagPeek .peekBagTop h2, #bagPeek .peekBagBase > div, #bagPeek button {
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+#bagPeek .peekBagTop, #bagPeek .peekBagBase > div {justify-content:space-between;}
+#bagPeek .peekBagTop {padding:0 var(--gutter) 14px;}
+#bagPeek .peekBagTop h2 {margin:0;font-size:23px;letter-spacing:-.035em;}
+#bagPeek .peekBagTop svg {height:22px;width:22px;color:var(--accent);}
+#bagPeek button {
+  border:0;
+  background:transparent;
+  color:var(--ink);
+  font:inherit;
+  font-size:14px;
+  font-weight:600;
+  justify-content:center;
+  min-height:44px;
+  min-width:44px;
+  padding:8px;
+  border-radius:10px;
+}
+#bagPeek button:hover {background:var(--light);color:var(--accent);}
+#bagPeek .peekBagMeter {
+  display:grid;
+  grid-template-columns:1fr auto;
+  align-items:center;
+  gap:10px;
+  padding:14px var(--gutter);
+  background:var(--canvas);
+  border-block:1px solid var(--trim);
+  color:var(--quiet);
+  font-size:14px;
+  font-variant-numeric:tabular-nums;
+}
+.peekBagMeter progress {
+  grid-column:1 / -1;
+  width:100%;
+  height:5px;
+  accent-color:var(--accent);
+  border:0;
+  border-radius:3px;
+  overflow:hidden;
+}
+.peekBagMeter progress::-webkit-progress-bar {background:var(--trim);}
+.peekBagMeter progress::-webkit-progress-value {background:var(--accent);}
+#bagPeek .peekBagList, #bagPeek .peekBagEmpty {
+  list-style:none;
+  margin:0;
+  flex:1;
+  min-height:112px;
+  overflow:auto;
+  overscroll-behavior:contain;
+  overflow-wrap:anywhere;
+  padding:0 var(--gutter);
+  outline-offset:-3px;
+}
+#bagPeek .peekBagEmpty {display:grid;align-content:center;text-align:center;}
+.peekBagEmpty p {margin:6px auto;color:var(--quiet);}
+.peekBagList li {
+  display:grid;
+  align-items:center;
+  gap:3px 12px;
+  padding:18px 0;
+  grid-template-columns:72px minmax(0,1fr);
+}
+.peekBagList li + li {border-top:1px solid var(--trim);}
+#bagPeek .orderThumb {grid-row:1 / 3;}
+#bagPeek .orderThumb, #bagPeek .orderThumb .fit {
+  display:grid;
+  place-items:center;
+  width:72px;
+  height:72px;
+  padding:0;
+  margin:0;
+}
+#bagPeek .orderThumb .fit.noArtwork:after {font-size:11px;padding:1px;}
+#bagPeek .orderThumb .fit .portrait {position:absolute; width:65%;height:65%; left:17.5%;top:17.5%;}
+#bagPeek .orderThumb .fit img.overlay {position:absolute;inset:10%;width:80%;height:80%;}
+#bagPeek .orderThumb.wrappedGift {background:var(--light);}
+#bagPeek .orderThumb.wrappedGift > svg {width:92%;height:auto;}
+.peekBagList li > b {grid-column:2;font-size:15px;color:var(--accent);}
+#bagPeek small {display:block;font-size:13px;line-height:1.5;color:var(--quiet);margin-top:3px;}
+#bagPeek .peekBagBase {border-top:1px solid var(--trim);padding:17px var(--gutter) 0;}
+#bagPeek .peekBagBase > div {flex-wrap:wrap;}
+#bagPeek .peekBagBase strong {font-size:21px;font-variant-numeric:tabular-nums;}
+#bagPeek .peekBagBase a,#bagPeek .peekBagBase button {width:100%;}
+#bagPeek .peekBagBase a {margin:14px 0 5px;background:var(--action);color:white;min-height:48px;box-shadow:none;}
+#bagPeek .peekBagBase a:hover {background:#4923b5;}
+
+/* #470. The highlight runs out, but undo stays until the next cart edit. */
+main .notice:has(#undoCart) {
+  flex-wrap:wrap;
+  padding:9px 14px;
+  gap:6px 12px;
+  background:var(--light);
+  color:var(--ink);
+  border-radius:12px;
+}
+main .notice:has(#undoCart) > span {flex:1 1 130px;min-width:0;line-height:1.4;}
+main .notice #undoCart {margin-left:auto;min-height:42px;padding:4px;gap:7px;color:var(--accent);}
+main #undoCart .undoRing svg {display:block;width:26px;height:26px;stroke:currentColor;stroke-width:1.8;fill:none;}
+.undoRing circle {transform-origin:center;transform:rotate(-90deg);stroke-dasharray:100;stroke-dashoffset:100;}
+.undoRing path {stroke-linejoin:round;stroke-linecap:round;}
+
+/* #008. Keep identifiers selectable on devices without clipboard support. */
+main .idTools {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:4px 10px;
+  max-width:100%;
+  margin:0;
+}
+main .idTools code {position:relative;overflow:hidden;overflow-wrap:anywhere;user-select:all;color:var(--ink);}
+main .journey .copyId {
+  display:grid;
+  place-items:center;
+  height:42px;
+  width:42px;
+  border:1px solid var(--trim);
+  border-radius:10px;
+  padding:0;
+  background:var(--paper);
+  color:var(--accent);
+}
+main .copyId svg {grid-area:1/1;width:19px;height:19px;}
+main .copyId > svg:last-child,main [data-copied] .copyId > svg:first-child {opacity:0;transform:scale(.4) rotate(-20deg);}
+main .copyId:hover {background:var(--light);}
+main [data-copied] .copyId > svg:last-child {opacity:1;transform:none;}
+main .journey .idTools[data-copied] :is(.copyId,.copyStatus) {color:var(--purchase-success);}
+main .journey .idTools .copyStatus {grid-column:1/-1;text-align:end;font-size:13px;}
+main .journey .idTools .copyStatus:empty {display:none;}
+main .journey .idTools .copyStatus:not(:empty) {padding-block:3px;}
+main .journey .orderId code {font-size:14px;}
+
+/* #467. Text and ring use the exact same 180-unit limit as the server. */
+main .journey label[for=giftNote] {flex-wrap:wrap;gap:4px;}
+body main .journey #noteSize {
+  display:inline-flex;
+  gap:5px;
+  align-items:center;
+  font-variant-numeric:tabular-nums;
+  font-size:13px;
+  font-weight:600;
+  color:var(--quiet);
+  --meter:var(--accent);
+}
+main .journey #noteSize svg {width:22px;height:22px;fill:none;stroke-width:3;stroke:var(--trim);transform:rotate(-90deg);}
+#noteSize .noteProgress {stroke:var(--meter);stroke-dasharray:180;}
+body main .journey #noteSize[data-limit=near] {--meter:#be6b10;color:var(--ink);}
+body main .journey #noteSize[data-limit=end] {--meter:#c4385a;color:var(--ink);}
+main .journey #noteSize:is([data-limit=near],[data-limit=end]) svg {scale:1.18;}
+main .journey .giftFields:has([data-limit=end]) #giftNote {border-color:#c4385a;}
+
+@media (prefers-reduced-motion:no-preference) {
+  #bagPeek[open] {animation:bagSlideIn .35s cubic-bezier(.22,.82,.36,1);}
+  #bagPeek[open]::backdrop {animation:bagFadeIn .22s ease-out;}
+  #bagPeek .peekBagList li:last-child {animation:bagItemCue .85s ease-out .18s;}
+  #bagPeek progress {transform-origin:left;animation:purchaseMeter .35s ease-out .1s backwards;}
+  main .notice:has(#undoCart) {animation:undoPrompt .32s cubic-bezier(.3,1.4,.5,1);}
+  main .notice #undoCart .undoRing circle {animation:undoRun 7s linear;}
+  main .cartBoard .backInBag {animation:undoReturn .4s var(--buy-spring);}
+  main .copyId svg {transition:opacity .18s,transform .34s var(--buy-spring);}
+  main .idTools[data-copied] code::before {
+    content:"";
+    position:absolute;
+    inset:0;
+    background:linear-gradient(110deg,transparent 25%,var(--buy-halo) 50%,transparent 75%);
+    animation:codeShine .48s both;
+    pointer-events:none;
+  }
+  main .idTools .copyStatus:not(:empty) {animation:purchaseReveal .24s var(--buy-ease);}
+  main .journey #noteSize svg {transition:scale .3s var(--buy-spring);}
+  #noteSize .noteProgress {transition:stroke-dashoffset .18s ease-out,stroke .18s;}
+  #noteSize[data-limit=end] span {animation:purchaseError .3s ease-out;}
+}
+@keyframes bagSlideIn {from {transform:translateX(102%);}}
+@keyframes bagFadeIn {from {opacity:0;}}
+@keyframes bagItemCue {32% {background:var(--light);}}
+@keyframes undoPrompt {from {opacity:0;transform:translateY(9px) scale(.98);}}
+@keyframes undoRun {from {stroke-dashoffset:0;}}
+@keyframes undoReturn {from {opacity:.3;transform:translateX(-12px);}}
+@keyframes codeShine {from {transform:translateX(-100%);} to {transform:translateX(100%);}}
+
+/* Lucian #336 bottom sheet, MIT © 2026 Seokwoooo. Desktop retains the side drawer. */
+body #bagPeek button.bagGrip {display:none}
+@media(max-width:640px) {
+  body #bagPeek[open] {
+    inset:auto 0 0;width:100%;height:auto;max-height:92dvh;padding-top:0;
+    border-radius:24px 24px 0 0;overscroll-behavior:contain;
+  }
+  body #bagPeek[open]::backdrop {background:#15102e70}
+  body #bagPeek button.bagGrip {display:grid;place-items:center;width:100%;min-height:34px;
+    height:34px;padding:0;touch-action:none;cursor:ns-resize;background:transparent;border:none;flex:none}
+  #bagPeek button.bagGrip:before{content:"";width:44px;height:5px;border-radius:4px;background:var(--quiet);opacity:.58}
+  body #bagPeek .peekBagTop {padding-bottom:10px}
+  body #bagPeek .peekBagList,body #bagPeek .peekBagEmpty {flex:0 1 auto;max-height:36dvh;min-height:min(112px,24dvh)}
+  body #bagPeek[data-size="0"] .peekBagList {max-height:112px}
+  body #bagPeek[data-size="2"] {height:92dvh}
+  body #bagPeek[data-size="2"] :is(.peekBagList,.peekBagEmpty){flex:1;max-height:none}
+}
+@media(max-width:640px) and (prefers-reduced-motion:no-preference){
+  body #bagPeek[open] {animation:bagUp .32s cubic-bezier(.22,.88,.35,1)}
+  @keyframes bagUp{from{transform:translateY(100%)}}
+}

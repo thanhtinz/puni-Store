@@ -274,7 +274,15 @@ function bindStrip() {
   function step(n) {
     stripIndex = (stripIndex + n + stripNames.length) % stripNames.length;
     strip.innerHTML = stripCards();
+    discovery.shift(strip,n);
   }
+  strip.onkeydown=e=>{
+    if(!["ArrowLeft","ArrowRight"].includes(e.key))return;
+    e.preventDefault();
+    const n=e.key==="ArrowRight"?1:-1;
+    step(n);
+    strip.children[n>0?strip.children.length-1:0]?.focus({preventScroll:true});
+  };
   $(".stripControls").onclick = (e) => {
     const btn = e.target.closest("[data-step]");
     if (btn) step(+btn.dataset.step);
@@ -439,6 +447,7 @@ function list(reset = false) {
   page = Math.max(1, Math.min(page, pages));
   const start = Math.max(1, Math.min(page - 1, pages - 2));
   const pager = Array.from({ length: Math.min(3, pages) }, (_, i) => i + start);
+  const previousPage = $(".pager [aria-current]")?.getBoundingClientRect();
   $(".pager").innerHTML =
     pages > 1
       ? `<button id="prev" aria-label="${t(26)}" ${page === 1 ? "disabled" : ""}>${icon("back")}</button>
@@ -446,6 +455,12 @@ function list(reset = false) {
  ${pager.at(-1) < pages ? `<span>…</span><button data-page="${pages}">${pages}</button>` : ""}
  <button id="next" aria-label="${t(27)}" ${page === pages ? "disabled" : ""}>${icon("arrow")}</button>`
       : "";
+  // Lucian #043. Move the highlight only when the selected number changes position.
+  const number=$(".pager [aria-current]");
+  if(number && previousPage?.width && !matchMedia("(prefers-reduced-motion: reduce)").matches){
+    const shift=previousPage.left-number.getBoundingClientRect().left;
+    if(shift)number.animate([{translate:shift+"px 0",scale:"1.15 1"},{translate:"0 0",scale:"1 1"}],{duration:290,easing:"cubic-bezier(.23,1,.32,1)"});
+  }
   const emptyFav = fav && saved.size === 0;
   const animateGrid = storeMotion.beforeGrid($(".grid"));
   $(".grid").innerHTML =

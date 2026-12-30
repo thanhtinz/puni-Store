@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="vi">
 <!--
-  CSS interactions adapted from Lucian UX/UI Prompt #035, #178, #434, #435 for Puni Store.
+  CSS interactions adapted from Lucian UX/UI Prompt #024, #035, #164, #178, #434, #435 for Puni Store.
   https://lucianlabs.dev/en/uxui-prompt/
   MIT License
 
@@ -273,6 +273,40 @@
         #export:not(:disabled) { animation: readyToExport .24s ease-out; }
         @keyframes readyToExport { from { transform: translateY(3px); } }
       }
+      /* Lucian #024 price range and #164 rebinning histogram. */
+      #priceDistribution { margin-top:12px; padding-block:4px; border-block:1px solid var(--rule); }
+      #priceDistribution summary { cursor:pointer; font-weight:600; line-height:1.35; padding-block:12px; }
+      #priceDistribution summary span { margin-right:10px; }
+      #band { color:var(--accent); font-weight:600; font-size:14px; }
+      .bandTools, .limits { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; }
+      #bandHint { flex:1 1 225px; }
+      #binCount { margin-left:auto; }
+      #priceBars {
+        display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr);
+        gap:5px; align-items:end; height:103px; margin-block:4px 8px;
+      }
+      #priceBars button {
+        flex-direction:column; gap:3px; justify-content:end;
+        font-size:13px; padding:4px 2px; height:100%; border-color:transparent; background:transparent;
+      }
+      #priceBars button:is(:hover,:focus-visible) { background:var(--tint); }
+      #priceBars i { height:48px; transform-origin:bottom; transform:scaleY(var(--ratio,0)); width:100%; max-width:128px; border-radius:5px 5px 1px 1px; background:var(--accent); }
+      #priceBars [data-inside="false"] i { background:var(--field); transform:scaleY(calc(var(--ratio,0) * .8)); }
+      #priceBars [data-inside="mixed"] i {
+        background:repeating-linear-gradient(135deg,var(--accent) 0 5px,var(--tint) 5px 9px);
+      }
+      .limits { padding-bottom:12px; }
+      .limits label { flex:1 1 215px; font-weight:600; font-size:14px; }
+      .limits input[type=range] { display:block; width:100%; border:none; padding:0; min-height:42px; background:transparent; accent-color:#7546ed; }
+      @media(prefers-reduced-motion:no-preference) {
+        #priceBars i { transition:transform .3s ease-out, background-color .2s; }
+      }
+      @media(max-width:450px) {
+        #priceBars { gap:2px; }
+        #priceBars button { font-size:12px; padding-inline:0; }
+        #priceBars button span { font-size:11px; }
+        .limits { row-gap:0; }
+      }
     </style>
   </head>
   <body>
@@ -316,6 +350,26 @@
         <label class="only"><input id="only" type="checkbox" /><span data-i="Chỉ mẫu đã sửa|Edited only|Изменённые"></span></label>
         <button id="reset" data-i="Xóa lọc|Reset filters|Сбросить фильтры"></button>
       </div>
+      <details id="priceDistribution">
+        <summary><span data-i="Phân bố giá gốc|Base price distribution|Распределение цен"></span><b id="band"></b></summary>
+        <div class="bandTools">
+          <small id="bandHint"></small>
+          <select id="binCount" data-title="Số khoảng giá|Number of bins|Число интервалов">
+            <option value="4" data-i="4 khoảng|4 bins|4 интервала"></option>
+            <option value="8" data-i="8 khoảng|8 bins|8 интервалов"></option>
+          </select>
+          <button id="fullRange" data-i="Mọi mức giá|All prices|Все цены"></button>
+        </div>
+        <div id="priceBars"></div>
+        <div class="limits">
+          <label><span data-i="Từ|From|От"></span> <output id="fromValue" for="fromPrice"></output>
+            <input type="range" id="fromPrice" min="0" step="1" value="0" />
+          </label>
+          <label><span data-i="Đến|To|До"></span> <output id="toValue" for="toPrice"></output>
+            <input type="range" id="toPrice" min="0" step="1" />
+          </label>
+        </div>
+      </details>
       <div class="row bar">
         <label>
           <span data-i="Giảm từ giá gốc|Discount from base price|Скидка от базовой цены"></span>
@@ -424,6 +478,85 @@
         (a, b) => a - b,
       ))
         select("price").add(new Option(fmt(cents) + " USD", String(cents)));
+      // Money stays in whole cents. Bin sizes affect only the chart, never a quote.
+      const low = field("fromPrice"), high = field("toPrice");
+      const prices = rows.map(r=>r.base);
+      const floor = Math.min(...prices), ceiling = Math.max(...prices);
+      low.min = high.min = String(floor);
+      low.max = high.max = String(ceiling);
+      function setRange(min=floor,max=ceiling) {
+        low.value=String(min);
+        high.value=String(max);
+      }
+      setRange();
+      function rangeChange() {
+        // The exact-price selector is always synchronized with the visible range.
+        const exact = low.value===high.value && prices.includes(+low.value);
+        select("price").value = exact ? low.value : "";
+        page=1;
+        render();
+      }
+      low.oninput = () => {
+        if (+low.value>+high.value) high.value=low.value;
+        rangeChange();
+      };
+      high.oninput = () => {
+        if (+high.value<+low.value) low.value=high.value;
+        rangeChange();
+      };
+      $("fullRange").onclick=()=>{setRange();rangeChange()};
+      $("binCount").onchange=()=>render();
+      function distribution(base) {
+        const min = Number(low.value), max = Number(high.value);
+        const narrowed = min!==floor || max!==ceiling;
+        const hint = $("bandHint");
+        $("band").textContent = fmt(min)+" – "+fmt(max)+" USD";
+        $("fromValue").textContent = fmt(min)+" USD";
+        $("toValue").textContent = fmt(max)+" USD";
+        low.setAttribute("aria-valuetext",$("fromValue").textContent);
+        high.setAttribute("aria-valuetext",$("toValue").textContent);
+        select("price").options[0].text = narrowed && !select("price").value
+          ? tr("Khoảng tùy chọn|Custom range|Интервал")
+          : tr("Mọi mức giá|All prices|Все цены");
+        const count = Number(select("binCount").value);
+        const boundary = i=>floor + Math.floor(i*(ceiling-floor+1)/count);
+        const bins = Array.from({length:count},(_,i)=>{
+          const from=boundary(i), to=boundary(i+1)-1;
+          const total=base.filter(row=>row.base>=from&&row.base<=to).length;
+          return {from,to,total,description:fmt(from)+" – "+fmt(to)+" USD · "+total};
+        });
+        const peak=bins.reduce((a,b)=>b.total>a.total?b:a);
+        const normal = peak.total ? tr("Nhiều mẫu nhất|Most items|Больше всего товаров")+" · "+peak.description
+          : tr("Không có mẫu phù hợp.|No matching items.|Нет совпадений.");
+        hint.textContent = normal;
+        const graph=$("priceBars");
+        while(graph.children.length>count) graph.lastChild.remove();
+        bins.forEach((bin,i)=>{
+          let button=graph.children[i];
+          if (!button) {
+            button=document.createElement("button");
+            button.type="button";
+            button.append(document.createElement("b"),document.createElement("i"),document.createElement("span"));
+            graph.append(button);
+          }
+          const intersects = bin.from<=max && bin.to>=min;
+          const contained = bin.from>=min && bin.to<=max;
+          button.dataset.inside = contained?"true":intersects?"mixed":"false";
+          button.style.setProperty("--ratio",bin.total ? String((5+bin.total*43/peak.total)/48) : "0");
+          button.firstChild.textContent=String(bin.total);
+          button.lastChild.textContent=fmt(bin.from);
+          button.setAttribute("aria-label",bin.description);
+          button.setAttribute("aria-pressed",String(min===bin.from&&max===bin.to));
+          button.disabled=!bin.total;
+          button.onpointerenter=button.onfocus=()=>{hint.textContent=bin.description};
+          button.onpointerleave=button.onblur=()=>{hint.textContent=normal};
+          button.onclick=()=>{
+            if (min===bin.from&&max===bin.to) setRange();
+            else setRange(bin.from,bin.to);
+            rangeChange();
+          };
+        });
+      }
       function stat(id, value) {
         const el = $(id);
         if (el.textContent && el.textContent !== value) {
@@ -437,15 +570,15 @@
         el.onanimationend = () => el.classList.remove("tick");
       function render() {
         const tokens = fold(field("search").value.trim()).split(/\s+/);
-        matches = rows.filter(
+        const base = rows.filter(
           (r) =>
             (!field("only").checked || changes.has(r.id)) &&
             (!select("collection").value ||
               r.collectionName === select("collection").value) &&
-            (!select("price").value ||
-              r.base === Number(select("price").value)) &&
             tokens.every((t) => r.terms.includes(t)),
         );
+        distribution(base);
+        matches=base.filter(r=>r.base>=+low.value && r.base<=+high.value);
         const prices = matches.map((r) => r.base),
           lo = Math.min(...prices),
           hi = Math.max(...prices),
@@ -558,6 +691,7 @@
       };
       $("reset").onclick = () => {
         field("only").checked = false;
+        setRange();
         field("search").value =
           select("collection").value =
           select("price").value =
@@ -568,6 +702,11 @@
       };
       for (const id of ["search", "collection", "price", "only"])
         $(id).oninput = () => {
+          if (id === "price") {
+            const choice=select("price").value;
+            if (choice) setRange(+choice,+choice);
+            else setRange();
+          }
           tell("Mức giảm áp dụng cho mọi kết quả lọc, kể cả các trang tiếp theo.|The discount applies to all matches across all pages.|Скидка применяется ко всем результатам на всех страницах.");
           page = 1;
           render();

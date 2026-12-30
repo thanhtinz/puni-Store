@@ -3,6 +3,7 @@
  *  chuẩn. Hai scheme cùng gọi vào đây: route cũ
  *  /bo-suu-tap/<slug> (sau redirect) và route mới
  *  /discord/bosuutap/<slug-bộ>. */
+import { ProductImage } from "./product-image";
 import { notFound } from "next/navigation";
 import { DECOR_LIST_PATH, decorCollectionPath, decorItemPath } from "@/lib/puni-urls";
 import { getSettings } from "@/lib/settings";
@@ -136,8 +137,7 @@ async function CollectionView({ slug }: { slug: string }) {
         <div>
           <div className="kk-dcover">
             {collection.bannerUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img className="dtimg collection-banner" src={collection.bannerUrl} alt={collection.name} fetchPriority="high" />
+              <ProductImage src={collection.bannerUrl} title={collection.name} lang={lang} collection />
             ) : (
               <span className="cover-empty" aria-hidden="true"><span>{(collection.name || "?").trim().charAt(0).toUpperCase()}</span></span>
             )}

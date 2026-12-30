@@ -148,8 +148,12 @@ function editBag(keys, action) {
   const target = focusKey
     ? document.querySelector(
         `.cartRow .thumbLink[href="${lineHref(lineItem(focusKey))}"]`,
-      )
+      ) || document.querySelector(`.cartRow [data-bag-check="${CSS.escape(focusKey)}"]`)
     : $("#undoCart");
+  if (action === "restore") {
+    const row = target?.closest(".cartRow");
+    if (row) row.classList.add("backInBag");
+  }
   target?.focus({ preventScroll: true });
   if (target) {
     const box = target.getBoundingClientRect();
@@ -166,7 +170,7 @@ function bagNotice() {
         ? surpriseTitle()
         : esc(lineItem(removed.values().next().value).name)
       : removed.size.toLocaleString(langs[lang]);
-  return `<div class="notice" role="status"><span>${cartT(action === "later" ? "moved" : "deleted")} · ${names}</span><button class="cartText" id="undoCart">${cartT("undo")}</button></div>`;
+  return `<div class="notice" role="status"><span>${cartT(action === "later" ? "moved" : "deleted")} · ${names}</span><button class="cartText" id="undoCart"><span class="undoRing" aria-hidden="true"><svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="12" pathLength="100"/><path d="M11 8l-4 4 4 4M8 12h7a4 4 0 0 1 0 8h-3"/></svg></span>${cartT("undo")}</button></div>`;
 }
 function bagTools(jump) {
   return `<div class="bagTools">
@@ -349,6 +353,205 @@ function orderSummary(items, cents) {
  <button type="button" class="cartButton" id="checkout" disabled aria-describedby="stockMessage">${icon("lock")}${t(15)}</button>
  </div></aside>`;
 }
+// Lucian UX/UI Prompt #240, MIT © 2026 Seokwoooo. See LICENSE-Lucian.txt.
+// The peek uses selected lines and listed prices, never the names of unrevealed gifts.
+// Opening or closing it must not change the cart, page, draft or return location.
+function bagPeekContent() {
+  const all = [...cart].map(lineItem).filter(Boolean);
+  const picked = selectedItems(all);
+  const selection = picked.length + "/" + all.length;
+  const quoted = picked.filter((x) => linePrice(x) === null).length;
+  const cents = picked.reduce((sum, x) => sum + (linePrice(x) ?? 0), 0);
+  const labels = [
+    tr("Xem giỏ hàng", "View cart", "Открыть корзину"),
+    tr("Tiếp tục mua sắm", "Continue shopping", "Продолжить покупки"),
+  ];
+  const rows = picked.map((item) => {
+    const secret = mysteries.has(item.slug);
+    return `<li><span class="orderThumb ${secret ? "wrappedGift" : ""}">${secret ? giftArt : lineArt(item, true)}</span>
+      <div><strong>${secret ? surpriseTitle() : esc(item.name)}</strong>
+      <small>${secret ? surpriseHint() : esc(lineText(item))}</small></div>
+      <b>${lineMoney(item)}</b></li>`;
+  });
+  return `<div class="peekBagTop"><h2 id="peekBagTitle">${icon("bag")}${t(14)}</h2>
+    <button type="button" autofocus data-exit-peek aria-label="${tr("Đóng", "Close", "Закрыть")}">${icon("close")}</button>
+    </div>
+    ${all.length ? `<div class="peekBagMeter"><span>${cartT("selected")}</span><b>${selection}</b>
+    <progress value="${picked.length}" max="${all.length}" aria-label="${cartT("selected")}"></progress></div>` : ""}
+    ${rows.length ? `<ul class="peekBagList" tabindex="0" aria-label="${cartT("selected")}">${rows.join("")}</ul>` :
+      `<div class="peekBagEmpty"><strong>${cartT(all.length ? "choose" : "empty")}</strong>
+      ${!all.length ? `<p>${cartT("hint")}</p>` : ""}</div>`}
+    <div class="peekBagBase">
+    ${picked.length ? `<div><span>${knownOnly()}</span><strong>${quoted && !cents ? shopText("contact") : money(cents)}</strong></div>
+      ${cur !== "USD" && cents ? `<small>${cartT("original")} · ${money(cents, "USD")}</small>` : ""}
+      ${quoted ? `<small>* ${quoteLabel()} · ${quoted}</small>` : ""}` : ""}
+    <a class="violet" href="#cart">${labels[0]}</a>
+    <button type="button" data-exit-peek>${labels[1]}</button></div>`;
+}
+// Lucian #336 • Three mobile stops. Each keeps the live subtotal and full-cart action available.
+function bindBagSheet(panel) {
+  const grab = document.createElement("button");
+  grab.type="button";
+  grab.className="bagGrip";
+  grab.setAttribute("aria-label",tr("Đổi chiều cao giỏ","Change cart height","Изменить высоту корзины"));
+  panel.prepend(grab);
+  let drag, level=1;
+  const settle=(next)=>{
+    level=Math.max(0,Math.min(2,next));
+    panel.dataset.size=String(level);
+    panel.style.removeProperty("translate");
+  };
+  settle(level);
+  grab.onkeydown=e=>{
+    if(!["ArrowUp","ArrowDown","Home","End"].includes(e.key))return;
+    e.preventDefault();
+    settle(e.key==="Home"?0:e.key==="End"?2:level+(e.key==="ArrowUp"?1:-1));
+  };
+  grab.onclick=e=>{if(e.detail===0)settle((level+1)%3)};
+  grab.onpointerdown=e=>{
+    if(!e.isPrimary||e.button!==0)return;
+    grab.setPointerCapture(e.pointerId);
+    drag={y:e.clientY,t:e.timeStamp,id:e.pointerId};
+  };
+  grab.onpointermove=e=>{
+    if(e.pointerId!==drag?.id)return;
+    panel.style.translate="0 "+Math.max(-22,Math.min(90,(e.clientY-drag.y)*.52))+"px";
+  };
+  grab.onpointerup=e=>{
+    if(e.pointerId!==drag?.id)return;
+    const distance=e.clientY-drag.y;
+    const predicted=distance*(1+Math.min(1,85/Math.max(1,e.timeStamp-drag.t)));
+    drag=null;
+    if(distance>110||(level===0&&predicted>68)){panel.close();return}
+    if(Math.abs(distance)<5)settle((level+1)%3);
+    else settle(level+(Math.abs(predicted)>42?Math.sign(-distance):0));
+  };
+  grab.onlostpointercapture=()=>{if(drag){drag=null;settle(level)}};
+}
+function installBagPeek() {
+  const header = $("header");
+  let activeDialog = null;
+  let lastAnchor = null;
+  const attach = () => {
+    const anchor = header.querySelector(".headerCart");
+    if (!anchor || anchor === lastAnchor) return;
+    lastAnchor = anchor;
+    // A viewer or locale change also replaces the header. Drop any stale lines.
+    activeDialog?.close();
+    const quick = document.createElement("button");
+    quick.type = "button";
+    quick.id = "showBagPeek";
+    quick.hidden = true;
+    quick.setAttribute("aria-haspopup", "dialog");
+    quick.textContent = tr("Xem nhanh giỏ", "Preview cart", "Быстрый просмотр корзины");
+    anchor.setAttribute("aria-keyshortcuts", "ArrowDown");
+    anchor.setAttribute("aria-description", tr(
+      "Nhấn giữ hoặc dùng phím xuống để xem nhanh giỏ hàng.",
+      "Hold or press Down Arrow to preview your cart.",
+      "Удерживайте или нажмите стрелку вниз для быстрого просмотра.",
+    ));
+    anchor.after(quick);
+    let hoverTimer, holdTimer, press;
+    function hide() {
+      clearTimeout(hoverTimer);
+      quick.hidden = true;
+    }
+    function reveal() {
+      if (!anchor.isConnected || $("dialog[open],header details[open]")) return;
+      clearTimeout(hoverTimer);
+      const rect = anchor.getBoundingClientRect();
+      quick.style.top = Math.round(rect.bottom - 1) + "px";
+      quick.style.right = Math.max(12, innerWidth - rect.right - 5) + "px";
+      quick.hidden = false;
+    }
+    function leave() {
+      clearTimeout(hoverTimer);
+      hoverTimer = setTimeout(() => {
+        if (document.activeElement !== quick) hide();
+      }, 220);
+    }
+    function peek() {
+      if (!anchor.isConnected || $("dialog[open]")) return;
+      header.querySelector("details").open = false;
+      hide();
+      anchor.focus({ preventScroll: true });
+      const panel = document.createElement("dialog");
+      panel.id = "bagPeek";
+      panel.setAttribute("aria-labelledby", "peekBagTitle");
+      panel.innerHTML = bagPeekContent();
+      bindBagSheet(panel);
+      panel.onclose = () => {
+        panel.remove();
+        if (activeDialog === panel) activeDialog = null;
+      };
+      panel.onkeydown = (event) => {
+        // Keep search and slider shortcuts behind the modal.
+        event.stopPropagation();
+      };
+      panel.onclick = (event) => {
+        if (event.target.closest("[data-exit-peek]")) panel.close();
+        else if (event.target.closest('a[href="#cart"]')) {
+          if (event.ctrlKey || event.shiftKey || event.metaKey || event.altKey) return;
+          event.preventDefault();
+          panel.close();
+          openBag();
+        } else if (event.target === panel && (event.clientX < panel.getBoundingClientRect().left || event.clientY < panel.getBoundingClientRect().top)) {
+          panel.close();
+        }
+      };
+      document.body.append(panel);
+      activeDialog = panel;
+      panel.showModal();
+    }
+    anchor.onpointerenter = (event) => {
+      if (event.pointerType === "mouse") {
+        clearTimeout(hoverTimer);
+        hoverTimer = setTimeout(reveal, 260);
+      }
+    };
+    anchor.onfocus = () => { if (anchor.matches(":focus-visible")) reveal(); };
+    anchor.onblur = anchor.onpointerleave = leave;
+    anchor.onkeydown = (event) => {
+      if (event.key === "Escape") hide();
+      if (event.key !== "ArrowDown" || event.repeat || event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      peek();
+    };
+    const release = () => {
+      clearTimeout(holdTimer);
+      press = null;
+    };
+    anchor.onpointerdown = (event) => {
+      hide();
+      if (event.pointerType !== "touch" || !event.isPrimary) return;
+      press = event;
+      holdTimer = setTimeout(peek, 500);
+    };
+    anchor.onpointermove = (event) => {
+      if (press && Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) > 9)
+        release();
+    };
+    anchor.onpointercancel = anchor.onpointerup = release;
+    anchor.oncontextmenu = (event) => {
+      if (press || activeDialog?.open) event.preventDefault();
+    };
+    anchor.onclick = (event) => {
+      if (activeDialog?.open) event.preventDefault();
+    };
+    quick.onpointerenter = () => clearTimeout(hoverTimer);
+    quick.onpointerleave = quick.onblur = leave;
+    quick.onclick = peek;
+    quick.onkeydown = (event) => {
+      if (event.key === "Escape") {
+        anchor.focus({ preventScroll: true });
+        hide();
+      }
+    };
+  };
+  new MutationObserver(attach).observe(header, { childList: true });
+}
+installBagPeek();
+
 function showBag(main) {
   const items = [...cart].map(lineItem).filter(Boolean);
   const later = [...saved, ...parked]

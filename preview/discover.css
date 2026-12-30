@@ -1,0 +1,125 @@
+/* Puni • Lucian UX/UI Prompt • MIT © 2026 Seokwoooo. See LICENSE-Lucian.txt. */
+.heroWords .headlineSlice {display:block;overflow:clip;padding-bottom:.12em;margin-bottom:-.12em}
+.heroWords .headlineSlice>span{display:block}
+#findPuni {width:min(610px,94vw);max-height:min(680px,88dvh);margin:clamp(16px,10dvh,120px) auto auto;padding:0;
+  box-sizing:border-box;border:1px solid var(--trim);border-radius:20px;background:var(--paper);color:var(--ink);
+  box-shadow:0 20px 60px #10093330}
+#findPuni::backdrop,#cropPuni::backdrop {background:#14102d77}
+body:has(:is(#findPuni,#cropPuni)[open]) {overflow:hidden}
+#findPuni form {display:flex;align-items:center;gap:9px;padding:12px 14px;border-bottom:1px solid var(--trim)}
+#findPuni label {display:flex;color:var(--accent)}
+.findLabel{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#findPuni input {flex:1;min-width:0;height:44px;border:0;border-radius:10px;background:var(--paper);color:var(--ink);font-size:16px;padding:0 6px}
+#findPuni #findClose {width:42px;height:42px;display:grid;place-items:center;color:var(--ink);background:var(--canvas);border:1px solid var(--trim);border-radius:12px}
+#findPuni svg{width:22px;height:22px}
+#findCount {font-size:14px;color:var(--quiet);font-weight:600;margin:14px 20px 8px}
+#findList {max-height:calc(76dvh - 130px);overflow:auto;padding:0 8px 10px;overscroll-behavior:contain}
+#findList button,body #matches [data-suggest] {display:flex;align-items:center;justify-content:flex-start;
+  min-height:50px;width:100%;min-width:0;text-align:left;color:var(--ink);padding:7px 10px;
+  border-radius:12px;gap:12px;border:0;background:transparent;font:inherit;font-weight:600}
+#findList button[aria-selected=true],body #matches button[data-suggest][aria-selected=true] {background:var(--light);color:var(--accent)}
+#findList button:hover,body #matches button[data-suggest]:hover,#findPuni #findClose:hover{background:var(--flat);color:var(--ink)}
+.discoverImage {display:grid;place-items:center;height:36px;width:36px;flex:none;border-radius:10px;background:var(--canvas);overflow:hidden}
+#findPuni .discoverImage>img,body #matches .discoverImage>img,.discoverImage .storeSymbol {width:33px;height:33px;object-fit:contain}
+.discoverImage .originalArt{display:grid;place-items:center;width:36px;height:36px;position:relative}
+.discoverImage .originalArt .artArea{width:34px;height:34px;max-width:100%;overflow:hidden}
+.plotLabels {display:flex;justify-content:space-between;gap:6px;font-size:12px;color:var(--quiet)}
+.discoverTitle {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;font-size:15px}
+.discoverCost {margin-left:auto;font-size:13px;color:inherit;max-width:40%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+body .searchBox button.searchHint {display:block;z-index:1;width:auto;min-height:32px;color:var(--quiet);background:var(--canvas);border:1px solid var(--trim);font-size:13px;padding-inline:9px;right:7px}
+body .searchBox:focus-within:not(:has(.searchHint:focus)) .searchHint,body .searchBox:has(input:not(:placeholder-shown)) .searchHint {display:none}
+body .searchBox button.searchHint:hover{background:var(--light);color:var(--accent)}
+@media(min-width:801px){body .storeDiscovery .searchBox input:placeholder-shown{padding-right:84px}}
+@media(max-width:800px){
+  body .storeDiscovery .searchBox button.searchHint {display:none}
+  .discoverTitle{font-size:14px}.discoverCost{font-size:12px}
+  body #matches button[data-suggest]{gap:7px}
+}
+#shopBudget {padding:0 5px;margin-top:6px}
+#pricePlot {display:flex;align-items:flex-end;height:50px;gap:3px}
+#pricePlot i {height:max(3px,calc(100% * var(--portion)));flex:1;background:var(--trim);border-radius:4px 4px 1px 1px;transform:scaleY(.86);transform-origin:bottom}
+#pricePlot i.included {background:var(--accent);transform:scaleY(1)}
+#shopBudget input {display:block;appearance:auto;accent-color:var(--accent);margin:0;width:100%;padding:0;border:0;height:38px;background:transparent}
+#priceField[hidden]+#shopBudget{display:none}
+.cartFlight {position:fixed;z-index:100;width:44px;height:44px;pointer-events:none;background:var(--paper);border-radius:13px;box-shadow:0 4px 16px #2105392b}
+@media(prefers-reduced-motion:no-preference){
+  @keyframes openFinder{from{clip-path:inset(0 0 65% round 20px);opacity:.5;translate:0 -8px}to{clip-path:inset(0 round 20px)}}
+  #findPuni[open]{animation:openFinder .31s var(--p-ease)}
+  #pricePlot i{transition:transform .35s var(--p-spring),background-color .24s}
+  .searchHint{transition:scale .3s var(--p-spring)}
+  .searchHint:active{scale:.965}
+  #findList button[aria-selected=true] .discoverImage,#matches [aria-selected=true] .discoverImage{animation:puniChip .29s var(--p-spring)}
+  .storeTags button:active,.filters button:active{scale:.96}
+  @keyframes expandingLight{from{clip-path:circle(0 at var(--reveal-at))}to{clip-path:circle(150vmax at var(--reveal-at))}}
+  html.puniSwitching::view-transition-old(root),html.puniSwitching::view-transition-new(root){animation:none;mix-blend-mode:normal}
+  html.puniSwitching::view-transition-new(root){animation:expandingLight .46s cubic-bezier(.65,0,.35,1) both}
+  html.puniSwitching::view-transition{pointer-events:none}
+  @keyframes wordChange{from{translate:0 5px;opacity:.3}to{translate:0 0;opacity:1}}
+  .languageChanged{animation:wordChange .25s var(--p-ease)}
+  @keyframes artReady{from{filter:blur(3px);opacity:.55;scale:1.035}}
+  .decorMedia .frameImg.artReady{animation:artReady .3s var(--p-ease)}
+  @keyframes pushPuni{from{opacity:.55;translate:min(24px,4vw) 0}}
+  @keyframes curtainPuni{from{clip-path:inset(0 0 95% 0);opacity:.7}to{clip-path:inset(0)}}
+  .goForward .studioGallery,.goForward .servicePage,.goForward .studio .summary{animation:pushPuni .29s var(--p-ease)}
+  .goForward .storeFront>.shopLinks,.goForward .browseHeading{animation:curtainPuni .28s var(--p-ease)}
+  @keyframes wipeSection{from{scale:1 1}to{scale:1 0}}
+  .goForward .browseHeading:first-child,.goForward .storeHead:first-child{position:relative}
+  :is(.goForward .browseHeading,.goForward .storeHead):first-child::after{content:"";position:absolute;inset:0;transform-origin:top;background:var(--light);pointer-events:none;animation:wipeSection .29s var(--p-ease) both}
+  .heroArrived .heroWords h1 {animation:none}
+  @keyframes slicedIntro{from{translate:0 94%;rotate:-2deg}}
+  .heroArrived .headlineSlice>span{animation:slicedIntro .51s cubic-bezier(.2,.9,.2,1) backwards}
+  .heroArrived .headlineSlice+ .headlineSlice>span{animation-delay:95ms}
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+  .storeRows:not(.asList) .storeCard,.browse .grid article{transition:transform .5s var(--p-ease),border-color .3s}
+  .storeRows:not(.asList) .storeCard.mouseOver,.browse .grid article.mouseOver{
+    transform:perspective(970px) rotateX(var(--rx)) rotateY(var(--ry));transition-duration:.12s;isolation:isolate}
+  .mouseOver::after{content:"";pointer-events:none;position:absolute;inset:0;z-index:4;border-radius:inherit;
+    padding:2px;background:radial-gradient(135px circle at var(--lx) var(--ly),var(--accent),transparent);
+    mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude}
+  .sampleFan span:first-child{transition-delay:.04s}
+  .sampleFan span:nth-child(2){transition-delay:.08s}
+}
+
+/* Local try-on. Keep the drop zone and keyboard controls in the same frame. */
+#editPhoto {width:42px;height:42px;display:grid;place-items:center;color:var(--accent);background:var(--paper);border:1px solid var(--trim);border-radius:12px;padding:0}
+#editPhoto:hover,#cropClose:hover,#cropReset:hover{background:var(--light);color:var(--accent)}
+.studio .frameBar:has(#editPhoto){flex-wrap:wrap}
+@media(max-width:520px){html body .studio .fitrow:has(#editPhoto) #pick{font-size:0;gap:0;padding:0;width:42px;height:42px;justify-content:center}}
+.dropPhoto {outline:3px dashed var(--focus-ring);outline-offset:-6px}
+.dropPhoto #pick{box-shadow:0 0 0 5px var(--accent)}
+#cropPuni{margin:auto;max-height:92dvh;overflow:auto;max-width:min(94vw,416px);width:100%;background:var(--paper);color:var(--ink);border:1px solid var(--trim);border-radius:23px;padding:20px}
+#cropPuni h2{font-size:21px;line-height:1.25;margin:0;color:inherit}
+#cropPuni p{margin:3px 0 15px;line-height:1.5;font-size:14px;color:var(--quiet)}
+.cropTitle,#cropPuni label,.cropBtns{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#cropPuni button{min-height:44px;display:grid;place-items:center;border-radius:12px;padding:10px 15px}
+#cropPuni button:not(.violet){border:1px solid var(--trim);color:var(--ink);background:var(--canvas)}
+#cropPuni #cropClose{width:44px;padding:0}
+#cropPuni #cropClose svg{width:22px;height:22px}
+#cropPuni label{font-weight:600;font-size:14px;margin-top:18px}
+#cropNumber{font-variant-numeric:tabular-nums}
+#cropZoom{width:100%;margin:0 0 12px;height:40px;accent-color:var(--accent);padding:0;appearance:auto}
+.cropStage{display:grid;justify-items:center;padding:14px;border-radius:17px;background:var(--canvas);border:1px solid var(--trim)}
+#photoCrop{display:block;width:min(100%,268px,40dvh);height:auto;aspect-ratio:1;touch-action:none;border-radius:50%;cursor:grab;box-shadow:0 0 0 3px var(--paper),0 0 0 4px var(--trim)}
+#photoCrop:focus-visible{outline:3px solid var(--focus-ring);outline-offset:4px}
+#photoCrop:active{cursor:grabbing}
+@media(prefers-reduced-motion:no-preference){
+  #pick{transition:background .2s,box-shadow .2s,scale .32s var(--p-spring)}
+  .dropPhoto #pick{scale:1.03}
+  #cropPuni[open]{animation:puniSheet .3s var(--p-ease)}
+}
+
+.storeTip{pointer-events:none;z-index:65;position:fixed;top:0;left:0;max-width:min(250px,84vw);padding:7px 10px;background:var(--ink);color:var(--paper);font-size:13px;line-height:1.4;overflow-wrap:anywhere;border-radius:10px;opacity:0;visibility:hidden}
+.storeTip.visible{opacity:1;visibility:visible}
+.searchHint svg{display:none}
+@media(max-width:800px){
+  body .storeDiscovery .searchBox button.searchHint{display:grid;place-items:center;width:36px;height:36px;padding:0;right:4px;border-radius:10px}
+  .searchHint span{display:none}
+  body .storeDiscovery .searchBox button.searchHint svg{position:static;display:block;width:17px;height:17px}
+  body .storeDiscovery .searchBox input:placeholder-shown{padding-right:45px}
+}
+body .storeDiscovery .searchBox:has(input:not(:placeholder-shown)) button.searchHint,body .storeDiscovery .searchBox:has(input:focus) button.searchHint{display:none}
+@media(prefers-reduced-motion:no-preference){
+  .storeTip{transition:opacity .17s}
+  .storeTip.visible{transition:opacity .17s,transform .28s var(--p-ease)}
+}

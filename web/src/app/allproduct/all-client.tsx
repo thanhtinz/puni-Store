@@ -42,7 +42,7 @@ export function AllProductsClient({ initialLang, initialCurrency }: {
   const api = useMemo(
     () => makeCookieApi({
       onUnauthorized: () => setLoginOpen(true),
-      unauthMessage: lang === "en" ? "Please log in to continue." : "Bạn cần đăng nhập để tiếp tục.",
+      unauthMessage: lang === "ru" ? "Войдите, чтобы продолжить." : lang === "en" ? "Please log in to continue." : "Bạn cần đăng nhập để tiếp tục.",
       silentPaths: ["/api/activity/user/shop/invite-preview", "/api/activity/user/shop/reviews"],
     }),
     [lang],
@@ -53,9 +53,9 @@ export function AllProductsClient({ initialLang, initialCurrency }: {
       {/* Đầu trang kiểu ShopKey: H1 + dòng phụ giới thiệu
           ngắn (chữ của Puni, không chép câu mẫu). */}
       <div style={{ marginTop: 10 }}>
-        <h1 style={{ fontSize: 27, fontWeight: 800, color: "#131A22", letterSpacing: "-.01em", lineHeight: 1.2 }}>{lang === "en" ? "All products" : "Tất cả sản phẩm"}</h1>
-        <p style={{ fontSize: 14, color: "#5B6B7A", lineHeight: 1.55, marginTop: 5 }}>
-          {lang === "en"
+        <h1 style={{ fontSize: 27, fontWeight: 800, color: "var(--shop-color, #211d36)", letterSpacing: "-.01em", lineHeight: 1.2 }}>{lang === "ru" ? "Все товары" : lang === "en" ? "All products" : "Tất cả sản phẩm"}</h1>
+        <p style={{ fontSize: 14, color: "var(--shop-dim, #625d72)", lineHeight: 1.55, marginTop: 5 }}>
+          {lang === "ru" ? "Выберите категорию, тип товара и диапазон цен." : lang === "en"
             ? "Every product on sale at Puni Store — filter by category, type and price to find what you need fast."
             : "Toàn bộ sản phẩm đang bán tại Puni Store — lọc theo danh mục, thể loại và mức giá để tìm nhanh món bạn cần."}
         </p>

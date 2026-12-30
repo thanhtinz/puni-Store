@@ -2,6 +2,13 @@
 
 Mở **Puni-Boost.html** để vào thẳng Server Boost hoặc **Puni.html** để đi từ trang chủ. Chọn kỳ hạn, gõ số chẵn từ 2 đến 200 hoặc dùng nút − và +. Dán link mời dạng discord.gg hoặc discord.com/invite, rồi bấm **Kiểm tra máy chủ**. Đối chiếu tên, ID, số lượng, kỳ hạn và tổng tiền trước khi xác nhận. Đổi thông tin sẽ yêu cầu kiểm tra lại. Khi mở tệp, có thể lưu bản nháp, xem giao diện và thử giỏ. Nút thanh toán thật luôn khóa.
 
+## Lối tắt và thử ảnh
+
+- Chạm biểu tượng cạnh ô tìm kiếm hoặc nhấn Ctrl+K (⌘K trên Mac) để tìm nhanh. Gõ Frost, dùng phím mũi tên, Enter và Escape. Phím / vẫn mở ô lọc tại chỗ.
+- Chọn Sản phẩm → Bộ lọc → Có giá để xem phân bố và đặt giá trần. Các cột cao theo căn bậc hai của số mặt hàng để dễ thấy khoảng có ít món. Có thể chọn số tiền chính xác bằng danh sách.
+- Chọn một khung và thử ảnh của bạn khi chưa liên kết Discord. Có thể thả tệp vào vùng ảnh. Chọn nút căn ảnh, dùng thanh thu phóng và kéo ảnh hoặc nhấn phím mũi tên. Escape hủy thay đổi. Xóa ảnh huỷ cả ảnh gốc đang giữ trong bộ nhớ. Không tải ảnh riêng lên máy chủ.
+- Khi biểu tượng giỏ được chọn, nhấn ↓ để xem nhanh. Trên điện thoại giữ khoảng nửa giây. Bấm thường mở giỏ đầy đủ. Trên máy tính, rê chuột lên giỏ để thấy nút xem nhanh.
+
 ## Thử chuyển động
 
 Mở trang chủ, trỏ vào banner hoặc các thẻ ngẫu nhiên, bấm nút sáng tối, gõ Frost rồi chọn gợi ý. Thử lưu một món bằng nút tim, phóng to ảnh ở trang chi tiết và thêm vào giỏ. Ở bước kiểm tra đơn, chuyển giữa hai người nhận và thử màu thiệp. Trong Lab, thử tăng số lượng Boost hoặc áp mã giảm giá. Khi bật chế độ giảm chuyển động trên máy, mọi thao tác vẫn hoạt động tức thì.

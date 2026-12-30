@@ -4,6 +4,7 @@
  *  gọi vào đây: route cũ /san-pham/<slug> (page.tsx, sau khi
  *  redirect canonical) và route mới /<danh-mục>/... (route
  *  /pub/[cat]/...). */
+import { ProductImage } from "./product-image";
 import { notFound } from "next/navigation";
 import { BOOST_PATH, DECOR_LIST_PATH, categorySlugOf, decorCollectionPath, decorItemPath, productPath } from "@/lib/puni-urls";
 import { getSettings } from "@/lib/settings";
@@ -682,8 +683,7 @@ async function DetailView({ slug, sp }: { slug: string; sp: { pkg?: string } }) 
               /* Sản phẩm có ảnh bìa THẬT -> hero dùng đúng ảnh
                  đó như trang chi tiết Premium (cùng khung
                  kk-dcover + class dtimg), không vẽ bìa khác. */
-              // eslint-disable-next-line @next/next/no-img-element
-              <img className="dtimg" src={r.imageUrl} alt="" />
+              <ProductImage src={r.imageUrl} title={r.title} lang={lang} />
             ) : (
               <PubCover kind={r.cover} title={r.title} uid={`prod-${r.id}`} lang={lang} />
             )

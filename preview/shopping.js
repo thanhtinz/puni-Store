@@ -219,6 +219,7 @@ function openItemPreview(link) {
     };
   box.onclose = () => box.replaceChildren();
   box.showModal();
+  discovery.expand(link,box);
 }
 const peek = () =>
   `<button class="peek" title="${tr("Xem nhanh", "Quick view", "Быстрый просмотр")}" aria-label="${tr("Xem nhanh", "Quick view", "Быстрый просмотр")}">${icon("eye")}</button>`;
@@ -330,7 +331,7 @@ function suggestions(input) {
     labels
       .map(
         (x, i) =>
-          `<button role="option" id="suggestion-${i}" aria-selected="false" tabindex="-1" type="button" data-suggest="${i}">${icon(value ? "search" : "back")}${esc(x)}</button>`,
+          `<button role="option" id="suggestion-${i}" aria-selected="false" tabindex="-1" type="button" data-suggest="${i}">${value ? discovery.suggestion(x) : icon("back")+esc(x)}</button>`,
       )
       .join("") +
     (!value && labels.length
@@ -376,7 +377,7 @@ function enhanceStore(main, id, x) {
     "afterend",
     `<a id="headerAccount" href="#account" title="${accountTitle()}" aria-label="${accountTitle()}" ${id === "account" ? 'aria-current="page"' : ""}>${discordAvatar ? `<img data-discord-avatar referrerpolicy="no-referrer" alt="" src="${esc(discordAvatar)}">` : icon("person")}<span>${accountTitle()}</span></a>`,
   );
-  $("#themeBtn").onclick = switchTheme;
+  $("#themeBtn").onclick = () => discovery.theme(switchTheme);
   const detail = x || serviceBySlug.has(id);
   $("#dock").hidden = !!detail || id === "checkout";
   $("#dock").innerHTML = [

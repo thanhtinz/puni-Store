@@ -289,3 +289,25 @@
   .tk .stats { grid-template-columns: 1fr; }
   .tk .topbar .btn .lbl { display: none; }
 }
+
+/* Lucian #008, MIT © 2026 Seokwoooo. See preview/LICENSE-Lucian.txt. */
+.tk .order-ref {display:inline-flex;align-items:center;position:relative;gap:3px;min-width:0;max-width:100%}
+.tk .order-ref a {min-width:0;overflow-wrap:anywhere}
+.tk .order-ref button {
+  display:grid;place-items:center;flex:none;width:36px;height:38px;border-radius:8px;
+  color:var(--muted);cursor:pointer
+}
+.tk .order-ref button:is(:hover,:focus-visible) {background:#f0ebff;color:#5628c7}
+.tk .order-ref button[data-copied=true] {background:#e0f4e8;color:#106237}
+.tk .order-ref [role=status]:not(:empty) {
+  position:absolute;z-index:3;inset-inline-start:0;top:92%;max-width:200px;
+  width:max-content;white-space:normal;pointer-events:none;border-radius:8px;
+  padding:6px 9px;background:#211d36;color:white;font-size:12px
+}
+@media(max-width:680px) {.tk .order-ref button {width:44px;height:44px}}
+@media(prefers-reduced-motion:no-preference) {
+  .tk .order-ref [role=status]:not(:empty),.tk .order-ref button[data-copied=true] svg {
+    animation:order-copy .24s cubic-bezier(.25,1.25,.4,1)
+  }
+  @keyframes order-copy {from {opacity:.65;scale:.87}}
+}

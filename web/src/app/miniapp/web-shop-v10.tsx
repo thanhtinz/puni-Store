@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { PayMark } from "@/components/payment-marks";
+import { FilterPanel, useCatalogMotion } from "../pub/filter-panel";
 import { cartFeedback } from "../pub/cart-feedback";
 import { useCart } from "../w/cart-store";
 import { PubCover, IGrid, ICrown, IDiscord } from "../pub/icons";
@@ -1147,7 +1148,8 @@ export function useBuyActions(api: Api, target: BuyTarget, pay: PayCfg, onPay: (
       if (!selVariant) return;
       if (target.type === "decor" && selVariant.outOfStock) { setErr(t("Món trang trí này đang tạm hết hàng — quay lại sau ít phút nhé.", "This decor item is temporarily out of stock — check back shortly.")); return; }
       if (target.type === "catalog") {
-        cart.addItem({ kind: "catalog", name: `${target.product.name} · ${selVariant.name}`, variantId: selVariant.id, priceVnd: price, qty, customFields: customFields.length ? customFields : undefined, custom: customFields.length ? custom : undefined });
+        if (variantOut(selVariant) || stockCap <= 0) return;
+        cart.addItem({ kind: "catalog", maxQty, name: `${target.product.name} · ${selVariant.name}`, variantId: selVariant.id, priceVnd: price, qty, customFields: customFields.length ? customFields : undefined, custom: customFields.length ? custom : undefined });
       } else {
         cart.addItem({ kind: "decor", name: `${target.name} · ${selVariant.name}`, variantId: Number(selVariant.id), priceVnd: price, qty });
       }
@@ -1583,7 +1585,7 @@ function BuyNowPanelInner({ api, target, pay, onPay, onClose, pageMode, noReview
         <button type="button" onClick={submit} aria-busy={busy} disabled={busy || !anyReady} className="flex items-center justify-center gap-2 text-white disabled:opacity-50" style={{ flex: "1 1 0", minWidth: 0, background: pubMode ? KK_BTN_BG : CORAL, color: "#fff", border: "none", borderRadius: 14, padding: "13px 0", fontWeight: 800, fontSize: 15.5, cursor: "pointer", fontFamily: "inherit" }}>
           {busy ? t("Đang tạo đơn…", "Creating order…") : (<><Svg d={IC.zap} size={18} fill />{t("Đặt hàng ngay", "Order now")}</>)}
         </button>
-        <button type="button" onClick={(e) => addToCart(e.currentTarget)} data-cart-added={added} aria-label={added ? t("Đã thêm vào giỏ hàng", "Added to cart") : t("Thêm vào giỏ hàng", "Add to cart")} title={added ? t("Đã thêm vào giỏ hàng", "Added to cart") : t("Thêm vào giỏ hàng", "Add to cart")} className="grid shrink-0 place-items-center transition-colors" style={{ width: 52, borderRadius: 14, background: added ? "#E5F5EC" : "#fff", border: "none", boxShadow: `inset 0 0 0 1.5px ${added ? "#9FD4B4" : pubMode ? KK_BLUE_BRIGHT : LINE}`, color: added ? "#12703C" : pubMode ? KK_BLUE_BRIGHT : INK, cursor: "pointer" }}>
+        <button type="button" onClick={(e) => addToCart(e.currentTarget)} disabled={target.type === "catalog" && (!selVariant || variantOut(selVariant) || selVariant.stockCap === 0)} data-cart-added={added} aria-label={added ? t("Đã thêm vào giỏ hàng", "Added to cart") : t("Thêm vào giỏ hàng", "Add to cart")} title={added ? t("Đã thêm vào giỏ hàng", "Added to cart") : t("Thêm vào giỏ hàng", "Add to cart")} className="grid shrink-0 place-items-center transition-colors" style={{ width: 52, borderRadius: 14, background: added ? "#E5F5EC" : "#fff", border: "none", boxShadow: `inset 0 0 0 1.5px ${added ? "#9FD4B4" : pubMode ? KK_BLUE_BRIGHT : LINE}`, color: added ? "#12703C" : pubMode ? KK_BLUE_BRIGHT : INK, cursor: "pointer" }}>
           <Svg d={added ? IC.check : IC.cartPlus} size={21} />
         </button>
       </div>
@@ -2595,7 +2597,7 @@ function TryOnView({ api, onBack, initialItemId, initialColId }: { api: Api; onB
         <span className="flex items-center gap-4" style={{ marginLeft: "auto" }}>
           <button
             type="button"
-            disabled={selectedList.length === 0}
+            disabled={selectedList.length === 0 || selectedList.some(p => p.outOfStock || !p.variants[0] || p.variants[0].outOfStock)}
             onClick={() => {
               for (const p of selectedList) {
                 const v = p.variants[0];
@@ -3012,6 +3014,7 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
     if (sort === "desc") list = [...list].sort((a, b) => b.priceVnd - a.priceVnd);
     return list;
   }, [catalog, pill, search, sort, featuredActive, featuredPins, allMode, typeFilter, priceFrom, priceTo]);
+  const gridRef = useCatalogMotion(shownProducts, shownBoost);
 
   if (loadErr) {
     return (
@@ -3044,6 +3047,12 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
         || (catalog.decor.minPrice != null && catalog.decor.maxPrice != null
           && (priceTo == null || catalog.decor.minPrice <= priceTo)
           && (priceFrom == null || catalog.decor.maxPrice >= priceFrom)))));
+  const resultCount = shownProducts.length + Number(shownBoost.length > 0) + Number(showDecorPin)
+    + (decorHits?.items.length ?? 0) + (decorHits?.collections.length ?? 0);
+  const hasPrice = !!(priceMin || priceMax);
+  const hasFilters = pill !== "all" || typeFilter !== "all" || hasPrice || sort !== "pop" || !!search.trim();
+  const clearPrice = () => { setPriceMin(""); setPriceMax(""); };
+  const resetFilters = () => { setSearch(""); setPill("all"); setTypeFilter("all"); clearPrice(); setSort("pop"); };
 
   return (
     <div className="py-4">
@@ -3152,50 +3161,54 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
             <div className="puni-filters" style={{ marginTop: 14, background: "#fff", border: `1px solid ${LINE}`, borderRadius: 16, padding: 14, boxShadow: "0 1px 2px rgba(16,16,20,.04),0 6px 20px -6px rgba(16,16,20,.05)" }}>
               <label className="flex items-center gap-2.5 bg-white" style={{ border: "1px solid #E2E8F0", borderRadius: 12, padding: "0 14px", height: 44 }}>
                 <span className="shrink-0" style={{ color: "#8A8A91", display: "inline-flex" }}><Svg d={IC.search} size={18} /></span>
-                <input value={search} onChange={(e) => setSearch(e.target.value)} aria-label={t("Tìm sản phẩm…", "Search products…")} placeholder={t("Tìm sản phẩm…", "Search products…")} className="w-full min-w-0 bg-transparent" style={{ fontSize: 14, fontWeight: 500, fontFamily: "inherit" }} />
+                <input value={search} onChange={(e) => setSearch(e.target.value)} aria-label={t("Tìm sản phẩm…", "Search products…", "Поиск товаров…")} placeholder={t("Tìm sản phẩm…", "Search products…", "Поиск товаров…")} className="w-full min-w-0 bg-transparent" style={{ fontSize: 14, fontWeight: 500, fontFamily: "inherit" }} />
                 {search && (
-                  <button type="button" onClick={() => setSearch("")} aria-label={t("Xoá tìm kiếm", "Clear search")} className="shrink-0" style={{ color: MUTED, background: "none", border: "none", cursor: "pointer", padding: 2, fontFamily: "inherit", fontSize: 13, fontWeight: 700 }}>✕</button>
+                  <button type="button" onClick={() => setSearch("")} aria-label={t("Xoá tìm kiếm", "Clear search", "Очистить поиск")} className="shrink-0" style={{ color: MUTED, background: "none", border: "none", cursor: "pointer", padding: 2, fontFamily: "inherit", fontSize: 13, fontWeight: 700 }}>✕</button>
                 )}
               </label>
+              <FilterPanel lang={cart.lang} count={resultCount}>
               <div className="mt-3 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
                 <label className="block min-w-0">
-                  <span style={{ display: "block", fontSize: 13, fontWeight: 650, color: MUTED, marginBottom: 6 }}>{t("Danh mục", "Category")}</span>
-                  <select value={pill} onChange={(e) => setPill(e.target.value)} aria-label={t("Lọc theo danh mục", "Filter by category")} style={{ width: "100%", height: 42, border: `1px solid ${LINE}`, borderRadius: 12, padding: "0 10px", fontSize: 13.5, fontWeight: 600, color: INK, background: "#fff", fontFamily: "inherit", cursor: "pointer" }}>
+                  <span style={{ display: "block", fontSize: 13, fontWeight: 650, color: MUTED, marginBottom: 6 }}>{t("Danh mục", "Category", "Категория")}</span>
+                  <select value={pill} onChange={(e) => setPill(e.target.value)} aria-label={t("Lọc theo danh mục", "Filter by category", "Фильтр по категории")} style={{ width: "100%", height: 42, border: `1px solid ${LINE}`, borderRadius: 12, padding: "0 10px", fontSize: 13.5, fontWeight: 600, color: INK, background: "#fff", fontFamily: "inherit", cursor: "pointer" }}>
                     {pills.map((pl) => (<option key={pl.key} value={pl.key}>{pl.label}</option>))}
                   </select>
                 </label>
                 <label className="block min-w-0">
-                  <span style={{ display: "block", fontSize: 13, fontWeight: 650, color: MUTED, marginBottom: 6 }}>{t("Thể loại", "Type")}</span>
-                  <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as "all" | "catalog" | "boost" | "decor")} aria-label={t("Lọc theo thể loại", "Filter by type")} style={{ width: "100%", height: 42, border: `1px solid ${LINE}`, borderRadius: 12, padding: "0 10px", fontSize: 13.5, fontWeight: 600, color: INK, background: "#fff", fontFamily: "inherit", cursor: "pointer" }}>
-                    <option value="all">{t("Tất cả thể loại", "All types")}</option>
-                    <option value="catalog">{t("Sản phẩm", "Products")}</option>
+                  <span style={{ display: "block", fontSize: 13, fontWeight: 650, color: MUTED, marginBottom: 6 }}>{t("Thể loại", "Type", "Тип")}</span>
+                  <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as "all" | "catalog" | "boost" | "decor")} aria-label={t("Lọc theo thể loại", "Filter by type", "Фильтр по типу")} style={{ width: "100%", height: 42, border: `1px solid ${LINE}`, borderRadius: 12, padding: "0 10px", fontSize: 13.5, fontWeight: 600, color: INK, background: "#fff", fontFamily: "inherit", cursor: "pointer" }}>
+                    <option value="all">{t("Tất cả thể loại", "All types", "Все типы")}</option>
+                    <option value="catalog">{t("Sản phẩm", "Products", "Товары")}</option>
                     <option value="boost">Boost Discord</option>
-                    <option value="decor">{t("Trang trí Discord", "Discord decor")}</option>
+                    <option value="decor">{t("Trang trí Discord", "Discord decor", "Украшения Discord")}</option>
                   </select>
                 </label>
                 <div className="col-span-2 min-w-0 lg:col-span-1">
-                  <span style={{ display: "block", fontSize: 13, fontWeight: 650, color: MUTED, marginBottom: 6 }}>{t("Mức giá (VNĐ)", "Price range (VND)")}</span>
+                  <span style={{ display: "block", fontSize: 13, fontWeight: 650, color: MUTED, marginBottom: 6 }}>{t("Mức giá (VNĐ)", "Price range (VND)", "Цена (VND)")}</span>
                   <div className="flex items-center gap-1.5">
-                    <input value={priceMin} onChange={(e) => setPriceMin(e.target.value)} inputMode="numeric" placeholder={t("Từ", "From")} aria-label={t("Giá từ", "Price from")} className="min-w-0 flex-1" style={{ height: 42, border: `1px solid ${LINE}`, borderRadius: 12, padding: "0 10px", fontSize: 13.5, fontWeight: 600, color: INK, background: "#fff", fontFamily: "inherit", width: "100%" }} />
+                    <input value={priceMin} onChange={(e) => setPriceMin(e.target.value)} inputMode="numeric" placeholder={t("Từ", "From", "От")} aria-label={t("Giá từ", "Price from", "Цена от")} className="min-w-0 flex-1" style={{ height: 42, border: `1px solid ${LINE}`, borderRadius: 12, padding: "0 10px", fontSize: 13.5, fontWeight: 600, color: INK, background: "#fff", fontFamily: "inherit", width: "100%" }} />
                     <span style={{ color: MUTED, fontWeight: 700 }}>–</span>
-                    <input value={priceMax} onChange={(e) => setPriceMax(e.target.value)} inputMode="numeric" placeholder={t("Đến", "To")} aria-label={t("Giá đến", "Price to")} className="min-w-0 flex-1" style={{ height: 42, border: `1px solid ${LINE}`, borderRadius: 12, padding: "0 10px", fontSize: 13.5, fontWeight: 600, color: INK, background: "#fff", fontFamily: "inherit", width: "100%" }} />
+                    <input value={priceMax} onChange={(e) => setPriceMax(e.target.value)} inputMode="numeric" placeholder={t("Đến", "To", "До")} aria-label={t("Giá đến", "Price to", "Цена до")} className="min-w-0 flex-1" style={{ height: 42, border: `1px solid ${LINE}`, borderRadius: 12, padding: "0 10px", fontSize: 13.5, fontWeight: 600, color: INK, background: "#fff", fontFamily: "inherit", width: "100%" }} />
                   </div>
                 </div>
                 <label className="block min-w-0">
-                  <span style={{ display: "block", fontSize: 13, fontWeight: 650, color: MUTED, marginBottom: 6 }}>{t("Sắp xếp", "Sort")}</span>
-                  <select value={sort} onChange={(e) => setSort(e.target.value as "pop" | "asc" | "desc")} aria-label={t("Sắp xếp sản phẩm", "Sort products")} style={{ width: "100%", height: 42, border: `1px solid ${LINE}`, borderRadius: 12, padding: "0 10px", fontSize: 13.5, fontWeight: 600, color: INK, background: "#fff", fontFamily: "inherit", cursor: "pointer" }}>
-                    <option value="pop">{t("Mặc định", "Default")}</option>
-                    <option value="asc">{t("Giá: thấp đến cao", "Price: low to high")}</option>
-                    <option value="desc">{t("Giá: cao đến thấp", "Price: high to low")}</option>
+                  <span style={{ display: "block", fontSize: 13, fontWeight: 650, color: MUTED, marginBottom: 6 }}>{t("Sắp xếp", "Sort", "Сортировка")}</span>
+                  <select value={sort} onChange={(e) => setSort(e.target.value as "pop" | "asc" | "desc")} aria-label={t("Sắp xếp sản phẩm", "Sort products", "Сортировка товаров")} style={{ width: "100%", height: 42, border: `1px solid ${LINE}`, borderRadius: 12, padding: "0 10px", fontSize: 13.5, fontWeight: 600, color: INK, background: "#fff", fontFamily: "inherit", cursor: "pointer" }}>
+                    <option value="pop">{t("Mặc định", "Default", "По умолчанию")}</option>
+                    <option value="asc">{t("Giá: thấp đến cao", "Price: low to high", "Сначала дешевле")}</option>
+                    <option value="desc">{t("Giá: cao đến thấp", "Price: high to low", "Сначала дороже")}</option>
                   </select>
                 </label>
               </div>
               <div className="mt-3 flex items-center justify-between gap-3">
-                <span style={{ fontSize: 13, fontWeight: 700, color: INK }}>{shownProducts.length + (shownBoost.length > 0 ? 1 : 0) + (showDecorPin ? 1 : 0)} {t("sản phẩm", "products")}</span>
-                {(pill !== "all" || typeFilter !== "all" || priceMin !== "" || priceMax !== "" || sort !== "pop" || search.trim() !== "") && (
-                  <button type="button" onClick={() => { setSearch(""); setPill("all"); setTypeFilter("all"); setPriceMin(""); setPriceMax(""); setSort("pop"); }} style={{ fontSize: 12.5, fontWeight: 700, color: "#0B8BD4", background: "none", border: "none", cursor: "pointer", padding: 0, fontFamily: "inherit" }}>{t("Đặt lại bộ lọc", "Reset filters")}</button>
-                )}
+                <span role="status" aria-atomic="true" style={{ fontSize: 13, fontWeight: 700, color: INK }}>
+                  {t("Kết quả", "Results", "Результаты")} · {resultCount}
+                </span>
+                {hasFilters && <button type="button" className="filter-reset" onClick={resetFilters}>
+                  {t("Đặt lại bộ lọc", "Reset filters", "Сбросить фильтры")}
+                </button>}
               </div>
+              </FilterPanel>
             </div>
           )}
           {/* Chế độ NỔI BẬT (trang chủ): ẨN hàng pill danh mục
@@ -3251,7 +3264,7 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
               Tín lệnh 2026-12-02 12:00): giấy ngà + 2 lớp lót
               lệch đều, bìa dán trong khung giấy, grid-auto-rows
               1fr cho mọi card bằng nhau tuyệt đối. */}
-          <div data-santa-platform="cards" className={`pap-grid grid grid-cols-2 gap-[12px_10px] pb-4 pt-[12px] sm:gap-[18px] ${headerSearch ? "lg:grid-cols-4" : "lg:grid-cols-3"} lg:gap-[24px_20px]`}>
+          <div ref={gridRef} data-santa-platform="cards" className={`pap-grid relative grid grid-cols-2 gap-[12px_10px] pb-4 pt-[12px] sm:gap-[18px] ${headerSearch ? "lg:grid-cols-4" : "lg:grid-cols-3"} lg:gap-[24px_20px]`}>
             {showDecorPin && (
               <article className="pap-card flex flex-col">
                 {/* Card ghim Trang trí Discord — kiểu A: bìa
@@ -3413,11 +3426,23 @@ function WebShopGrid({ api, initialPill, initialCatSlug, searchText, onSearchTex
             })}
 
             {shownProducts.length === 0 && shownBoost.length === 0 && !showDecorPin && !hasDecorHits && !searchBusy && (
-              <p className="col-span-full py-10 text-center" style={{ color: MUTED, fontWeight: 600, fontSize: 15 }}>
-                {featuredActive
-                  ? t("Chưa có sản phẩm nào được ghim.", "No pinned products yet.")
-                  : t("Không tìm thấy sản phẩm nào khớp — thử từ khoá khác nhé.", "No products match — try another keyword.")}
-              </p>
+              <div className="puni-no-match col-span-full py-10 text-center">
+                <p role="status">{featuredActive
+                  ? t("Chưa có sản phẩm nào được ghim.", "No pinned products yet.", "Закреплённых товаров пока нет.")
+                  : t("Không có sản phẩm phù hợp.", "No products match your filters.", "Нет подходящих товаров.")}</p>
+                {!featuredActive && hasFilters && (
+                  <div className="filter-recovery">
+                    {search.trim() && <button type="button" onClick={() => setSearch("")}>
+                      {t("Xóa từ khóa", "Clear search", "Очистить поиск")}
+                    </button>}
+                    {hasPrice && <button type="button" onClick={clearPrice}>
+                      {t("Bỏ giới hạn giá", "Clear price range", "Сбросить цену")}
+                    </button>}
+                    {(pill !== "all" || typeFilter !== "all" || (search.trim() && hasPrice)) &&
+                      <button type="button" onClick={resetFilters}>{t("Đặt lại bộ lọc", "Reset filters", "Сбросить фильтры")}</button>}
+                  </div>
+                )}
+              </div>
             )}
           </div>
 

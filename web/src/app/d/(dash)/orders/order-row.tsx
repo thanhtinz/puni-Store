@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { I } from "@/components/ui";
 import { dashChangeOrderStatusAction, dashDeliverOrderAction } from "./actions";
@@ -93,6 +93,44 @@ function useOrderForms(o: DashOrderRowData) {
   return { open, setOpen, canDeliver, canStatus, toggle };
 }
 
+// Lucian #008. Only the order reference can be copied, never the delivery data.
+function OrderReference({ code }: { code: string }) {
+  const [status, setStatus] = useState<"ready" | "copied" | "error">("ready");
+  const ref = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (status === "ready") return;
+    const timer = setTimeout(() => setStatus("ready"), 2400);
+    return () => clearTimeout(timer);
+  }, [status]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(code);
+      setStatus("copied");
+    } catch {
+      if (ref.current) {
+        const range = document.createRange();
+        range.selectNodeContents(ref.current);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      }
+      setStatus("error");
+    }
+  }
+  const hint = status === "copied" ? "Đã sao chép" : status === "error" ? "Hãy sao chép mã đã chọn" : "";
+  return (
+    <span className="order-ref">
+      <Link ref={ref} href={`/orders/${code}`} className="font-mono text-[13px] font-semibold text-brand-700 hover:underline">{code}</Link>
+      <button type="button" aria-label={`Sao chép mã đơn ${code}`} title="Sao chép mã đơn" onClick={copy} data-copied={status === "copied"}>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          {status === "copied" ? <path d="M4 12l5 5L20 6"/> : <><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h9a1 1 0 0 1 1 1v1"/></>}
+        </svg>
+      </button>
+      <span role="status">{hint}</span>
+    </span>
+  );
+}
+
 function StatusPill({ o }: { o: DashOrderRowData }) {
   // statusCls là bộ class Tailwind cũ từ PRE_STATUS (lib/format) —
   // dịch tông màu sang .badge của hệ thiết kế mới tại chỗ render.
@@ -123,7 +161,7 @@ export function OrderRow({ o }: { o: DashOrderRowData }) {
     <>
       <tr>
         <td>
-          <Link href={`/orders/${o.code}`} className="font-mono text-[13px] font-semibold text-brand-700 hover:underline">{o.code}</Link>
+          <OrderReference code={o.code} />
         </td>
         <td className="text-slate-600">
           {o.customer}
@@ -177,7 +215,7 @@ export function OrderCard({ o }: { o: DashOrderRowData }) {
   return (
     <div className="border-b border-slate-100 px-4 py-3.5 last:border-b-0">
       <div className="flex items-center justify-between gap-2">
-        <Link href={`/orders/${o.code}`} className="font-mono text-[13px] font-semibold text-brand-700 hover:underline">{o.code}</Link>
+        <OrderReference code={o.code} />
         <StatusPill o={o} />
       </div>
       <div className="mt-1.5 text-sm text-slate-600">{o.customer}</div>

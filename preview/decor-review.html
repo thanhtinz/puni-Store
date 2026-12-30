@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="vi">
 <!--
-  CSS interactions adapted from Lucian UX/UI Prompt #178, #292, #416, #434 for Puni Store.
+  CSS interactions adapted from Lucian UX/UI Prompt #092, #178, #292, #416, #434 for Puni Store.
   https://lucianlabs.dev/en/uxui-prompt/
   MIT License
 
@@ -326,6 +326,13 @@
         footer.in-use #counter { animation: dockReady .28s cubic-bezier(.3,1.28,.48,1); }
         @keyframes dockReady { from { opacity: .55; transform: translateY(5px); } }
       }
+      /* Lucian #092. Only offer single-filter changes that yield results. */
+      #suggestions { display:flex; justify-content:center; flex-wrap:wrap; gap:10px; }
+      #suggestions:not(:empty) { padding-top:16px; }
+      @media(prefers-reduced-motion:no-preference) {
+        #suggestions button { animation:loosen .23s cubic-bezier(.3,1.1,.48,1); }
+        @keyframes loosen { from { opacity:.5; transform:translateY(6px); } }
+      }
     </style>
   </head>
   <body>
@@ -387,6 +394,7 @@
       <div id="grid"></div>
       <div id="empty" hidden>
         <h2 data-i="Không có mẫu phù hợp|No matching designs|Нет подходящих товаров"></h2>
+        <div id="suggestions"></div>
         <button id="reset" class="link" data-i="Xóa bộ lọc|Reset filters|Сбросить">Xóa bộ lọc</button>
       </div>
       <button id="more" data-i="Xem thêm|Show more|Показать ещё" hidden>Xem thêm</button>
@@ -602,18 +610,41 @@
           .toLowerCase()
           .replaceAll("đ", "d");
       function filter() {
-        const words = normalize($("query").value).trim().split(/\s+/);
-        filtered = rows.filter(
-          (x) =>
-            x.state === current &&
-            (!$("group").value || x.group === $("group").value) &&
-            (!$("kind").value || x.type === $("kind").value) &&
-            words.every((w) =>
-              normalize(
-                [x.name, x.group, x.sku, x.variant, names[x.type]].join(" "),
-              ).includes(w),
-            ),
-        );
+        const query = $("query").value.trim();
+        const words = normalize(query).split(/\s+/);
+        const group = $("group").value, kind = $("kind").value;
+        const excluded = {query:0, group:0, kind:0};
+        filtered = rows.filter((x)=>{
+          if (x.state!==current) return false;
+          const text = normalize([x.name, x.group, x.sku, x.variant, names[x.type]].join(" "));
+          const bad = [];
+          if (group && x.group!==group) bad.push("group");
+          if (kind && x.type!==kind) bad.push("kind");
+          if (query && !words.every(w=>text.includes(w))) bad.push("query");
+          if (bad.length===1) excluded[bad[0]]++;
+          return !bad.length;
+        });
+        const suggestions = $("suggestions");
+        suggestions.replaceChildren();
+        if (!filtered.length) {
+          const clear = {
+            query:tr("Bỏ từ khóa|Clear search|Очистить поиск"),
+            group:tr("Bỏ bộ sưu tập|Any collection|Все коллекции"),
+            kind:tr("Bỏ loại|Any type|Все типы")
+          };
+          for (const [field,count] of Object.entries(excluded)) {
+            if (!count) continue;
+            const button=node("button",clear[field]+" · "+num(count));
+            button.type="button";
+            button.dataset.relax=field;
+            button.onclick=()=>{
+              $(field).value="";
+              filter();
+              $(field).focus();
+            };
+            suggestions.append(button);
+          }
+        }
         size = 36;
         draw(true);
       }

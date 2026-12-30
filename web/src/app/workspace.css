@@ -319,3 +319,94 @@
 .puni-bag .bag-base {display:block;color:var(--bag-muted);font-size:13px;text-align:end;margin-bottom:8px;overflow-wrap:anywhere}
 .puni-bag .bag-summary > .flex {flex-wrap:wrap;gap:4px 12px}
 .puni-bag .bag-summary b {overflow-wrap:anywhere;max-width:100%}
+
+/* Additional Lucian patterns #018, #061, #092, #305, #470 and #471.
+   #292 and #317 are implemented on the catalog grid in filter-panel.tsx. */
+.puni-bag .bag-amount {min-width:0;max-width:43%;overflow-wrap:anywhere}
+.puni-bag :is(.bag-edit,.bag-undo,.bag-stepper,.bag-remove) {display:flex;align-items:center;gap:6px}
+.puni-bag .bag-edit {justify-content:space-between;flex-wrap:wrap;margin-top:10px}
+.puni-bag :is(.bag-stepper,.bag-undo) {border-radius:10px;border:1px solid var(--ops-line)}
+.puni-bag :is(.bag-edit,.bag-undo) button {min-height:42px;font-size:14px;font-weight:650}
+.puni-bag .bag-stepper button {min-width:42px;border-radius:9px;color:var(--ops-link);font-size:20px}
+.puni-bag .bag-stepper button:disabled, .pub10 button[data-cart-added]:disabled {opacity:.45;cursor:not-allowed!important}
+.puni-bag .bag-stepper button:enabled:is(:hover,:focus-visible) {background:var(--ops-selected)}
+.puni-bag .bag-stepper output {min-width:22px;text-align:center;font-size:15px;font-weight:750}
+.puni-bag .bag-stepper output span {display:block}
+.puni-bag .bag-remove {margin-inline-start:auto;padding-inline:8px;color:var(--ops-muted)}
+.puni-bag .bag-remove:hover {color:var(--ops-ink);text-decoration:underline}
+.puni-bag .bag-undo {justify-content:space-between;background:var(--ops-selected);padding:6px 12px;margin-top:10px}
+.puni-bag .bag-undo span {min-width:0;font-size:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.puni-bag .bag-undo button {flex:none;color:var(--ops-link);padding-inline:4px}
+.pub10 .kk-search .search-key {display:none}
+@media(min-width:1024px) {
+  .pub10 .kk-hrow .kk-search {container-type:inline-size}
+  @container (min-width:285px) {
+    .pub10 .kk-search:has(input:placeholder-shown) .search-key {
+      display:inline-block;flex:none;border-radius:5px;border:1px solid var(--shop-border);
+      padding:2px 5px;box-shadow:0 1px var(--shop-border);background:var(--shop-paper);
+      color:var(--shop-dim);font:600 11px/1.5 system-ui;pointer-events:none
+    }
+  }
+}
+.pub10 .kk-dcover .photo-open {
+  display:grid;place-items:center;position:absolute;right:12px;bottom:12px;z-index:2;
+  width:44px;height:44px;border-radius:12px;background:#fff;color:#211d36;
+  border:1px solid #211d3630;box-shadow:0 3px 10px #211d3617;cursor:zoom-in
+}
+.pub10 dialog:is(.photo-viewer,.filter-panel) {
+  padding:0;position:fixed;border:none;color:var(--shop-color);
+  background:var(--shop-paper);border-radius:16px;overscroll-behavior:contain;
+  box-shadow:0 8px 60px #0e0b2233
+}
+.pub10 dialog:is(.photo-viewer,.filter-panel)::backdrop {background:#141026a6}
+:root:has(.pub10 dialog:is(.photo-viewer,.filter-panel)[open]) {overflow:hidden}
+.pub10 dialog.photo-viewer {
+  margin:auto;width:min(1000px,96vw);height:min(86dvh,760px);
+  max-width:96vw;max-height:90dvh;overflow:hidden
+}
+.pub10 .photo-viewer[open] {display:flex;flex-direction:column}
+.pub10 :is(.photo-toolbar,.filter-title) {display:flex;align-items:center;gap:8px;justify-content:space-between}
+.pub10 .photo-toolbar {padding:9px 12px;border-bottom:1px solid var(--shop-border)}
+.pub10 .photo-toolbar b {flex:1;min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.pub10 :is(.photo-toolbar,.filter-title) button {
+  flex:none;min-width:44px;height:44px;border:1px solid var(--shop-border);
+  color:var(--shop-color);border-radius:10px;font-size:17px;font-weight:700
+}
+.pub10 .photo-toolbar button[aria-pressed=true] {color:#fff;background:var(--shop-cta)}
+.pub10 .photo-space {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background:var(--shop-bg)}
+.pub10 .photo-space:focus-visible {outline:3px solid var(--shop-link);outline-offset:-4px}
+.pub10 .photo-space img {display:block;max-width:none;width:100%;height:100%;object-fit:contain;cursor:zoom-in}
+.pub10 .photo-space[data-zoom=true] img {width:200%;height:200%;cursor:zoom-out}
+.pub10 .puni-filters .filter-open, .pub10 .puni-filters .filter-results {
+  display:flex;align-items:center;justify-content:center;gap:9px;
+  width:100%;min-height:46px;padding:8px 10px;border-radius:10px;margin-top:12px;
+  background:var(--shop-cta);color:#fff;font-weight:700
+}
+.pub10 .puni-filters .filter-open b,.pub10 .filter-results b {
+  padding:2px 7px;min-width:26px;border-radius:6px;background:#ffffff29;font-variant-numeric:tabular-nums
+}
+.pub10 .puni-filters dialog.filter-panel {
+  inset:auto 0 0;margin:0;width:100%;max-width:none;max-height:88dvh;
+  overflow-y:auto;padding:16px 16px max(16px,env(safe-area-inset-bottom));
+  border-radius:18px 18px 0 0;background:white;color:#211d36
+}
+.pub10 .filter-panel .filter-title button {border-color:#e3dfe9;color:#211d36}
+.pub10 .filter-panel button:focus-visible {outline-color:#6237df}
+.pub10 .filter-panel .filter-results:disabled {background:#e3dfe9;color:#625d72;cursor:not-allowed}
+.pub10 .puni-filters .filter-reset {color:#5628c7;font-size:14px;font-weight:650;min-height:44px}
+.pub10 .puni-no-match {color:var(--shop-dim);font-weight:600;font-size:15px}
+.pub10 .filter-recovery {display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:16px}
+.pub10 .filter-recovery button {
+  min-height:44px;padding:8px 12px;border:1px solid var(--shop-border);border-radius:9px;
+  background:var(--shop-paper);color:var(--shop-link);font-size:14px;font-weight:650
+}
+.pub10 .filter-recovery button:hover {background:var(--shop-tint)}
+@media(prefers-reduced-motion:no-preference) {
+  .pub10 .filter-open b,.pub10 .filter-results b,.pub10 .filter-recovery button,
+  .pub10 .kk-search:focus-within .search-key {animation:puni-pop .22s var(--puni-spring)}
+  .pub10 dialog.filter-panel[open],.puni-bag .bag-undo,.puni-bag .bag-stepper output span {animation:puni-rise .24s var(--puni-ease)}
+  .pub10 .photo-viewer[open] {animation:puni-photo-in .23s var(--puni-ease)}
+  .pub10 .photo-space[data-zoom=true] img {animation:puni-photo-in .18s var(--puni-ease)}
+  .puni-bag .bag-stepper button:enabled:active {scale:.94}
+  @keyframes puni-photo-in {from {scale:.91;opacity:.7}}
+}

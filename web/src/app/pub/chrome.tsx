@@ -402,6 +402,7 @@ export function PubHeader(p: PubHeaderProps) {
   const searchBox = useRef<HTMLInputElement>(null);
   const [suggesting, setSuggesting] = useState(false);
   const [cursor, setCursor] = useState(-1);
+  const [shortcutKey, setShortcutKey] = useState("Ctrl");
   const query = p.searchValue?.trim() || "";
   const queryKey = query.toLowerCase();
   const results: string[] = [];
@@ -422,9 +423,10 @@ export function PubHeader(p: PubHeaderProps) {
     });
   };
   useEffect(() => {
+    if (/Mac|iPhone|iPad/.test(navigator.platform)) setShortcutKey("⌘");
     function shortcut(e: KeyboardEvent) {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "k" ||
-          e.defaultPrevented || e.isComposing || document.querySelector('[aria-modal="true"]:not([aria-hidden="true"])')) return;
+          e.defaultPrevented || e.isComposing || document.querySelector('dialog[open], [aria-modal="true"]:not([aria-hidden="true"])')) return;
       if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches("input, textarea, select"))) return;
       if (searchBox.current?.getClientRects().length) {
         e.preventDefault();
@@ -470,6 +472,7 @@ export function PubHeader(p: PubHeaderProps) {
           }
         }}
       />
+      <kbd className="search-key" aria-hidden="true">{shortcutKey} K</kbd>
       <button type="submit" className="kk-go">{searchGo}</button>
       {p.searchSuggestions && (
         <div className="store-matches" role="listbox" id="store-matches" aria-label={searchPh} hidden={!expanded}>

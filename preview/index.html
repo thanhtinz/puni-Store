@@ -1472,6 +1472,8 @@
   <a class="skipMain" href="#mainContent">Bỏ qua điều hướng</a>
   <header></header>
   <span id="cartStatus" role="status" aria-atomic="true"></span>
+  <dialog id="cropPuni" aria-labelledby="cropTitle"></dialog>
+  <dialog id="findPuni"></dialog>
   <dialog id="drawer" aria-label="Menu"></dialog>
   <dialog id="zoomView"></dialog>
   <main id="mainContent" tabindex="-1"></main>
@@ -1607,6 +1609,7 @@
               480,
             );
           avatar = canvas.toDataURL("image/png");
+          avatarStudio.reset(file);
         } finally {
           bitmap.close();
         }
@@ -1664,6 +1667,7 @@
       if (!reset && next === discordAvatar) return;
       ticket++;
       avatar = "";
+      avatarStudio.reset();
       discordAvatar = next;
       frameOnly = false;
       showFaces = null;
@@ -1844,6 +1848,7 @@
         : `<div class="fitrow"><input hidden type="file" id="photo" accept="image/png,image/jpeg,image/webp"><button id="pick">${avatar ? t(35) : t(30)}</button>${avatar ? '<button id="clear">' + t(34) + "</button>" : ""}</div><small id="msg" role="status">${t(31)}</small>`;
     function attachPhoto() {
       if (discordAvatar) return;
+      avatarStudio.attach();
       $("#pick").onclick = () => $("#photo").click();
       $("#photo").onchange = () => {
         const file = $("#photo").files[0];
@@ -1854,6 +1859,7 @@
         $("#clear").onclick = () => {
           ticket++;
           avatar = "";
+          avatarStudio.reset();
           render();
           $("#pick").focus();
         };
@@ -2455,6 +2461,11 @@
       if (x || serviceBySlug.has(id)) bindListingReturn(main);
       enhanceStore(main, id, x);
       storeMotion.page(id);
+      discovery.clearTip();
+      discovery.reveal(!id ? main.querySelectorAll("#storeResults .storeCard, .groupStrip .groupCard") : []);
+      if(cartGrew) discovery.fly();
+      const findButton=$(".searchHint");
+      if(findButton)findButton.onclick=discovery.find;
       document.querySelector("meta[name=description]").content =
         x? x.name+" · "+kindLabel(x.decorType)+" · "+x.collectionName+" · Puni Store":
         serviceBySlug.has(id)?serviceBySlug.get(id).name+" · Puni Store":shopText("summary");
@@ -2567,7 +2578,7 @@
         !e.ctrlKey &&
         !e.altKey &&
         !e.metaKey &&
-        !$("#quickView").open &&
+        !document.querySelector("dialog[open]") &&
         !$("#drawer").open &&
         !$("#groupPicker").open &&
         !$("#filterSheet").open &&
@@ -2686,6 +2697,8 @@
         resetStore();
         if (target === "decor") resetBrowse();
       }
+      if ($("#cropPuni").open) $("#cropPuni").close();
+      if ($("#findPuni").open) $("#findPuni").close();
       if ($("#quickView").open) $("#quickView").close();
       if ($("#zoomView").open) $("#zoomView").close();
       if ($("#groupPicker").open) $("#groupPicker").close();
@@ -2693,6 +2706,7 @@
       ticket++;
       render();
       if (previousList && returnToItem(previousList)) return;
+      storeMotion.pulse($("main"),"goForward");
       $("main").focus();
       scrollTo(0, 0);
     };

@@ -13,7 +13,7 @@
  *  từng đơn CHƯA chọn cổng rồi đi thẳng trang checkout của đơn
  *  ở đường dẫn gốc /checkout/<mã> (1 đơn) hoặc /orders (nhiều
  *  đơn) — luồng tiền không đổi một ly. */
-import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { usePanelFocus } from "./use-panel-focus";
 import { ToastHost, toast as puniToast } from "@/components/toast";
@@ -38,6 +38,8 @@ export type CartItem = {
    *  = CỘNG dồn số lượng (trần 10 như trần tạo đơn phía server)
    *  — TRỪ boost: khoá cứng 1, không cộng dồn (Tín 2026-12-03). */
   qty?: number;
+  /** Limit from the selected variant at add time. Never sent to checkout. */
+  maxQty?: number;
   /** TRƯỜNG TUỲ CHỈNH của gói catalog (Tín lệnh 2026-12-03
    *  19:38): định nghĩa gói mang theo để drawer render ô điền +
    *  chặn thanh toán khi thiếu trường bắt buộc; custom = giá
@@ -46,12 +48,19 @@ export type CartItem = {
   custom?: Record<string, string>;
 };
 
+function cartLimit(it: Pick<CartItem, "kind" | "maxQty">) {
+  if (it.kind === "boost") return 1;
+  if (it.maxQty == null) return 10;
+  return Number.isFinite(it.maxQty) ? Math.max(0, Math.min(10, Math.floor(it.maxQty))) : 0;
+}
+
 type CartCtx = {
   items: CartItem[];
   count: number;
   total: number;
   addItem: (it: Omit<CartItem, "key"> & { key?: string }) => void;
   removeItem: (key: string) => void;
+  stepQuantity: (key: string, delta: -1 | 1) => void;
   setItemCustom: (key: string, label: string, value: string) => void;
   clearCart: () => void;
   openCart: () => void;
@@ -149,15 +158,30 @@ export function CartProvider({ api, lang, currency, rates, onGoOrders, children 
      * KHÔNG cộng dồn (muốn nhiều boost hơn thì chọn cỡ gói lớn
      * hơn ở trang Boost); drawer cũng không có stepper cho
      * boost. Loại khác giữ luật cộng dồn trần 10 như cũ. */
-    const addQty = it.kind === "boost" ? 1 : Math.max(1, Math.min(10, Math.floor(Number(it.qty) || 1)));
+    const limit = cartLimit(it);
+    if (!limit) return;
+    const addQty = Math.max(1, Math.min(limit, Math.floor(Number(it.qty) || 1)));
     setItems((cur) => {
       const ex = cur.find((c) => c.key === key);
-      if (ex) return cur.map((c) => (c.key === key ? { ...c, qty: c.kind === "boost" ? 1 : Math.min(10, (c.qty ?? 1) + addQty), custom: it.custom ?? c.custom, customFields: it.customFields ?? c.customFields } : c));
+      if (ex) {
+        const maxQty = Math.min(limit, cartLimit(ex));
+        return cur.map(c => c.key === key ? {
+          ...c, maxQty, qty: Math.min(maxQty, (c.qty ?? 1) + addQty),
+          custom: it.custom ?? c.custom, customFields: it.customFields ?? c.customFields,
+        } : c);
+      }
       return [...cur, { ...it, qty: addQty, key }];
     });
     puniToast.success(t("Đã thêm vào giỏ hàng", "Added to cart", "Добавлено в корзину"));
   }, [t]);
   const removeItem = useCallback((key: string) => setItems((cur) => cur.filter((c) => c.key !== key)), []);
+  // The cart keeps its existing 1–10 limit. Boost quantities belong to the package.
+  const stepQuantity = useCallback((key: string, delta: -1 | 1) => {
+    setItems(cur => cur.map(it => {
+      if (it.key !== key || it.kind === "boost") return it;
+      return { ...it, qty: Math.min(cartLimit(it), Math.max(1, (it.qty ?? 1) + delta)) };
+    }));
+  }, []);
   const setItemCustom = useCallback((key: string, label: string, value: string) => {
     setItems((cur) => cur.map((c) => (c.key === key ? { ...c, custom: { ...(c.custom || {}), [label]: value } } : c)));
   }, []);
@@ -165,8 +189,8 @@ export function CartProvider({ api, lang, currency, rates, onGoOrders, children 
   const total = useMemo(() => items.reduce((s, i) => s + (Number(i.priceVnd) || 0) * (i.qty ?? 1), 0), [items]);
 
   const cartCtx: CartCtx = useMemo(
-    () => ({ items, count: items.length, total, addItem, removeItem, setItemCustom, clearCart, openCart: () => setCartOpen(true), lang, currency, setCatalogRates, t }),
-    [items, total, addItem, removeItem, setItemCustom, clearCart, lang, currency, t],
+    () => ({ items, count: items.length, total, addItem, removeItem, stepQuantity, setItemCustom, clearCart, openCart: () => setCartOpen(true), lang, currency, setCatalogRates, t }),
+    [items, total, addItem, removeItem, stepQuantity, setItemCustom, clearCart, lang, currency, t],
   );
 
   const goOrders = useCallback(() => {
@@ -206,6 +230,25 @@ function CartDrawer({ api, rates, open, onClose, onGoOrders }: { api: Api; rates
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ created: { name: string; code: string }[]; failed: { name: string; error: string } | null } | null>(null);
 
+  // Undo applies to the latest user removal only, never to a completed order.
+  const [removed, setRemoved] = useState<CartItem | null>(null);
+  const undo = useRef<HTMLButtonElement>(null);
+  const undoable = useRef<CartItem | null>(null);
+  useEffect(() => {
+    if (!open || busy) { undoable.current = null; setRemoved(null); }
+    else if (removed) undo.current?.focus();
+  }, [open, busy, removed]);
+  function restore() {
+    if (busy || !removed || undoable.current !== removed || cart.items.some(it => it.key === removed.key)) return;
+    undoable.current = null;
+    cart.addItem(removed);
+    setRemoved(null);
+    requestAnimationFrame(() => {
+      const buttons = panel.current?.querySelectorAll<HTMLButtonElement>(".bag-remove");
+      if (buttons?.length && panel.current?.getAttribute("aria-hidden") === "false") buttons[buttons.length - 1].focus();
+    });
+  }
+
   const hasBoost = cart.items.some((i) => i.kind === "boost");
   const inviteOk = !hasBoost || /discord\.(gg|com\/invite)\/\S+|^\S{2,}$/i.test(invite.trim()) && invite.trim().length >= 2;
 
@@ -235,6 +278,8 @@ function CartDrawer({ api, rates, open, onClose, onGoOrders }: { api: Api; rates
         return;
       }
     }
+    undoable.current = null;
+    setRemoved(null);
     setBusy(true);
     setResult(null);
     const created: { name: string; code: string }[] = [];
@@ -285,6 +330,12 @@ function CartDrawer({ api, rates, open, onClose, onGoOrders }: { api: Api; rates
         </button>
       </div>
       <div className="bag-lines flex-1 overflow-y-auto px-5" style={{ paddingTop: 6 }}>
+        {removed && !busy && !cart.items.some(it => it.key === removed.key) && (
+          <div className="bag-undo">
+            <span role="status">{t("Đã xóa", "Removed", "Удалено")} · {removed.name}</span>
+            <button type="button" ref={undo} onClick={restore}>{t("Hoàn tác", "Undo", "Вернуть")}</button>
+          </div>
+        )}
         {cart.items.length === 0 && !result && (
           <p className="text-center" style={{ padding: "44px 16px", color: MUTED, fontWeight: 600, fontSize: 14.5, lineHeight: 1.6 }}>
             {t("Giỏ đang trống — xem mục Sản phẩm để chọn món nhé.", "Your cart is empty — browse the Shop to pick something.", "Корзина пуста. Выберите товары в каталоге.")}
@@ -298,14 +349,29 @@ function CartDrawer({ api, rates, open, onClose, onGoOrders }: { api: Api; rates
             </span>
             <span className="min-w-0 flex-1">
               <b style={{ fontSize: 14, fontWeight: 700, display: "block", lineHeight: 1.4 }}>{it.name}</b>
-              <small style={{ fontSize: 12.5, color: MUTED, fontWeight: 600 }}>{kindLabel(it.kind)}{(it.qty ?? 1) > 1 ? ` · ×${it.qty}` : ""}</small>
+              <small style={{ fontSize: 12.5, color: MUTED, fontWeight: 600 }}>{kindLabel(it.kind)}</small>
             </span>
-            <span className="shrink-0 text-right">
+            <span className="bag-amount text-right">
               <b style={{ fontSize: 14.5, fontWeight: 800, display: "block" }}>{prices.display(it.priceVnd * (it.qty ?? 1))}</b>
-              <button type="button" onClick={() => { cart.removeItem(it.key); puniToast.info(t("Đã xoá khỏi giỏ hàng", "Removed from cart", "Товар удалён из корзины")); }} className="inline-flex min-h-9 items-center gap-1" style={{ fontSize: 13, color: MUTED, fontWeight: 600 }}>
-                <Svg d={IC.trash} size={13} />{t("Xoá", "Remove", "Удалить")}
-              </button>
             </span>
+          </div>
+          <div className="bag-edit">
+            {cartLimit(it) > 1 && (
+              <div className="bag-stepper" role="group" aria-label={`${t("Số lượng", "Quantity", "Количество")} · ${it.name}`}>
+                <button type="button" disabled={busy || (it.qty ?? 1) <= 1}
+                  aria-label={t("Bớt một", "Decrease quantity", "Уменьшить количество")}
+                  onClick={() => cart.stepQuantity(it.key, -1)}>−</button>
+                <output><span key={it.qty ?? 1}>{it.qty ?? 1}</span></output>
+                <button type="button" disabled={busy || (it.qty ?? 1) >= cartLimit(it)}
+                  aria-label={t("Thêm một", "Increase quantity", "Увеличить количество")}
+                  onClick={() => cart.stepQuantity(it.key, 1)}>+</button>
+              </div>
+            )}
+            <button type="button" className="bag-remove" disabled={busy}
+              aria-label={`${t("Xóa", "Remove", "Удалить")} · ${it.name}`}
+              onClick={() => { undoable.current = it; setRemoved(it); cart.removeItem(it.key); }}>
+              <Svg d={IC.trash} size={15} />{t("Xóa", "Remove", "Удалить")}
+            </button>
           </div>
           {it.kind === "catalog" && !!it.customFields?.length && (
             <div className="mt-3 grid gap-2">

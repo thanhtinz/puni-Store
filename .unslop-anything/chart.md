@@ -9,7 +9,9 @@ Phạm vi gồm cửa hàng và khu vực quản trị trong `web`, bản thử 
 
 ## Chọn chuyển động theo việc khách đang làm
 
-38 mẫu dưới đây được tham khảo hoặc điều chỉnh trên hai phần mã. Từng màn hình dùng nhóm phù hợp. Những số này là mã mẫu của Lucian. Có thể đọc nguồn từ `https://lucianlabs.dev/uxui-prompt/api/v1/en/e/{id}.txt`. Giữ đủ ba chữ số.
+Ở đợt hai, 33 mã mới được dùng, nâng tổng lên 71 mã riêng biệt trên các giao diện. [Danh mục đối chiếu](../preview/lucian-review.cjs) ghi rõ từng thao tác, phạm vi và các lựa chọn thay thế. So khớp toàn bộ 480 ID từ chỉ mục b3be7826ba. Chỉ tải đoạn mã của các mẫu đã chọn để tham khảo. Mở `outputs/Thu-vien-Lucian.html` để xem ảnh chụp và tra cứu.
+
+38 mẫu của đợt đầu dưới đây được tham khảo hoặc điều chỉnh trên hai phần mã. Từng màn hình dùng nhóm phù hợp. Những số này là mã mẫu của Lucian. Có thể đọc nguồn từ `https://lucianlabs.dev/uxui-prompt/api/v1/en/e/{id}.txt`. Giữ đủ ba chữ số.
 
 | Thao tác | Mẫu | Điểm áp dụng |
 |---|---|---|
