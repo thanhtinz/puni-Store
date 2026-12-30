@@ -472,3 +472,10 @@ export const PUB_DICT: Record<Lang, PubDict> = {
     searchGo: "Найти", searchPh: "Поиск товаров",
   },
 };
+
+// Same public fallback as settings.support_email. Never include account or order data in a mail link.
+export function shopHelpAddress(configured?: string | null) {
+  const address=typeof configured==="string" ? configured.trim() : "";
+  return /^[a-z0-9._+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(address)
+    ? address : "support@punistore.com";
+}

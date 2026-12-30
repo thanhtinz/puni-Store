@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { PUB_DICT, type Lang } from "@/app/pub/i18n";
+import { PUB_DICT, shopHelpAddress, type Lang } from "@/app/pub/i18n";
 
 /**
  * POPUP ĐĂNG NHẬP WEB (Tín lệnh 2026-12-01 20:28: bỏ kiểu chuyển
@@ -14,7 +14,7 @@ import { PUB_DICT, type Lang } from "@/app/pub/i18n";
  */
 
 const INK = "#0B0B0C";
-const MUTED = "#8A8A91";
+const MUTED = "#585863";
 const LINE = "#E8E8EA";
 
 function DiscordGlyph({ size = 20 }: { size?: number }) {
@@ -29,7 +29,9 @@ export default function LoginPopup({
   surface = "user",
   onClose,
   lang = "vi",
+  supportEmail,
 }: {
+  supportEmail?: string;
   surface?: "user" | "staff" | "admin";
   onClose: () => void;
   /** Ngôn ngữ hiển thị theo lựa chọn của khách (cookie puni_lang,
@@ -37,6 +39,7 @@ export default function LoginPopup({
   lang?: Lang;
 }) {
   const t = PUB_DICT[lang];
+  const helpAddress = shopHelpAddress(supportEmail);
   /* Câu đồng ý có 2 link nằm giữa câu — tách theo {terms}/{privacy}
    *  để thứ tự từ của từng ngôn ngữ vẫn tự nhiên. */
   const agreeNodes: React.ReactNode[] = [];
@@ -67,6 +70,13 @@ export default function LoginPopup({
             <DiscordGlyph /> {t.loginFull}
           </a>
         </div>
+
+        {surface==="user" && (
+          <p className="mt-4 text-center" style={{fontSize:14,color:MUTED,lineHeight:1.5,overflowWrap:"anywhere"}}>
+            {lang==="vi" ? "Không vào được Discord?" : lang==="ru" ? "Нет доступа к Discord?" : "Can't access Discord?"}{" "}
+            <a href={`mailto:${helpAddress}`} style={{color:"#5133b5",textDecoration:"underline",fontWeight:650}}>{helpAddress}</a>
+          </p>
+        )}
 
         <p className="mt-5 text-center" style={{ fontSize: 12, color: MUTED, lineHeight: 1.6 }}>
           {agreeNodes}

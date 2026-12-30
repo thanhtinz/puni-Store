@@ -1,5 +1,7 @@
 # Puni Store · Bản thử cửa hàng
 
+Xem [bản chốt UI RC2, cách mở và giới hạn kiểm thử](RELEASE.md) trước khi chạy Lab.
+
 Xem [quy tắc thiết kế và kiểm tra giao diện Puni](../.unslop-anything/chart.md) và [đối chiếu bản mới](../.unslop-anything/visits/2026-12-29-puni.md). Bản thử dùng dữ liệu công khai và mô phỏng riêng. Cần xác thực đúng mã V2 và đơn vị thanh toán trước khi phát hành.
 
 Xem [hướng dẫn Server Boost, giỏ chung, tài khoản và quản trị API](PUNI-LAB.md) để chạy bản mới. Dùng Puni-Boost.html để kiểm tra link máy chủ. Giao diện có chế độ tối, thanh điều hướng dưới cùng trên điện thoại, xem nhanh, lịch sử tìm kiếm trong phiên và trang bộ sưu tập. Thông báo hàng về chỉ hiển thị trong môi trường thử.

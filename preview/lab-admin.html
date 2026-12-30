@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="vi">
 <!--
-  CSS interactions adapted from Lucian UX/UI Prompt #227, #434, #435, #438 for Puni Store.
+  CSS interactions adapted from Lucian UX/UI Prompt #079, #090, #095, #097, #166, #178, #227, #317, #434, #435, #438 for Puni Store.
   https://lucianlabs.dev/en/uxui-prompt/
   MIT License
 
@@ -381,6 +381,82 @@
         button.confirmed { animation: confirmedAction .28s ease-out; }
         @keyframes confirmedAction { 40% { transform: scale(1.025); } }
       }
+      /* Lucian #097 and #095. Every chart also has named keyboard controls. */
+      #orderChart {
+        display:grid; grid-template-columns: 138px minmax(0,1fr); gap:12px 24px;
+        align-items:center; max-width:820px; margin:16px 0;
+      }
+      #orderChart small { grid-column:1/-1; }
+      #orderChart [data-status=reserved] { --tone:#ce7823; }
+      #orderChart [data-status=paid] { --tone:var(--accent); }
+      #orderChart [data-status=delivered] { --tone:var(--good); }
+      #orderChart [data-status=cancelled] { --tone:var(--error); }
+      .ring {
+        position:relative; display:grid; place-items:center; aspect-ratio:1;
+        text-align:center; color:var(--muted); font-size:12px;
+      }
+      .ring svg { width:100%; height:100%; position:absolute; inset:0; transform:rotate(-90deg); }
+      .ring b { display:block; font-size:24px; color:var(--ink); line-height:1.15; }
+      .ring circle { cursor:pointer; pointer-events:stroke; stroke:var(--tone); transform-origin:center; }
+      .ring circle.dim { opacity:.38; }
+      .ring circle.hot { stroke-width:14; transform:scale(1.035); }
+      .legend { display:grid; grid-template-columns:1fr 1fr; gap:6px 16px; }
+      .legend button, .bars button {
+        display:flex; width:100%; justify-content:flex-start; text-align:left;
+        padding:8px; gap:9px; min-height:44px; border-color:transparent; font-weight:500;
+      }
+      .legend b, .bars b { margin-left:auto; font-weight:700; }
+      .legend button::before { content:""; width:9px; height:9px; background:var(--tone); border-radius:50%; flex:none; }
+      .legend button:is([aria-pressed=true],.hot), .bars button[aria-pressed=true] {
+        color:var(--accent); background:var(--tint); border-color:var(--accent);
+      }
+      .bars { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:10px; }
+      .bars button { flex-wrap:wrap; }
+      .bars i { width:100%; background:var(--rule); border-radius:10px; overflow:hidden; height:7px; }
+      .bars i::before {
+        display:block; content:""; height:100%; width:100%; transform-origin:left; transform:scaleX(var(--share,0)); border-radius:inherit;
+        background:var(--accent);
+      }
+      .bars button[data-status=ready] i::before { background:var(--good); }
+      .bars button[data-status=paused] i::before { background:#ce7823; }
+      .bars button[data-status=waiting] i::before { background:var(--muted); }
+      .bars button:is(:hover,:focus-visible) i::before { background:var(--ink); }
+      #barHint { display:block; margin-top:7px; min-height:20px; }
+      #inventory .sortLine { margin:6px 0; }
+      .checkAll { display:flex; min-height:44px; align-items:center; cursor:pointer; }
+      #audit .checkAll { margin:8px 0; }
+      #products .line:has(input:checked) { box-shadow: inset 3px 0 var(--accent); }
+      #log .reviewFlag { color:var(--error); }
+      /* #079 initial shimmer, #090 manual reconnect. Retry only reads. */
+      #retry { margin-bottom:14px; }
+      #retry svg { color:var(--error); }
+      #retry[aria-busy] svg { color:var(--accent); }
+      #stats.loading > div { border-radius:15px; height:143px; background:var(--rule); overflow:hidden; }
+      #stats.loading > div::after {
+        content:""; display:block; height:100%;
+        background:linear-gradient(100deg,transparent 20%,var(--surface) 50%,transparent 80%);
+      }
+      @media(max-width:760px){
+        #orderChart { grid-template-columns:110px minmax(0,1fr); gap:10px; }
+        .legend { grid-template-columns:minmax(0,1fr); gap:2px; }
+        .legend button { gap:6px; font-size:13px; padding-inline:5px; }
+        .ring b { font-size:20px; }
+        .bars { grid-template-columns:minmax(0,1fr); gap:0; }
+        .bars button { display:grid; grid-template-columns: minmax(0,1fr) 26px minmax(0,1fr); gap:9px; }
+        .bars button span { font-size:13px; }
+        #stats.loading > div { height:100px; }
+        #stats.loading > div:last-child { grid-column:1/-1; height:74px; }
+      }
+      @media(prefers-reduced-motion:no-preference){
+        .ring circle { transition:opacity .18s, transform .28s, stroke-width .28s; }
+        .bars i::before { transition:transform .38s cubic-bezier(.2,1,.4,1),background .16s; }
+        #stats.loading > div::after { animation:requestShimmer 1.5s ease-in-out infinite; }
+        @keyframes requestShimmer { from{ transform:translateX(-100%); } to { transform:translateX(100%); } }
+        #retry[aria-busy] svg { animation:connect .8s ease-in-out infinite alternate; }
+        @keyframes connect { from { transform:translateX(-3px); } to { transform:translateX(3px); } }
+        #products .moved { animation:sortRow .34s cubic-bezier(.3,1.1,.4,1); }
+        @keyframes sortRow { from { transform:translateY(var(--dy)); background:var(--tint); } }
+      }
     </style>
   </head>
   <body>
@@ -427,7 +503,13 @@
           </button>
         </div>
         <p id="message" role="status"></p>
-        <div id="stats" class="metrics"></div>
+        <button id="retry" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h4m0-5v10h2a5 5 0 0 0 0-10h-2m7 3h3m-3 4h3m3-7v10m0-5h4"/></svg>
+          <span data-i="Tải lại dữ liệu|Reload data|Повторить загрузку"></span>
+        </button>
+        <div id="stats" class="metrics loading">
+          <div aria-hidden="true"></div><div aria-hidden="true"></div><div aria-hidden="true"></div>
+        </div>
         <section id="orders">
           <div class="split">
             <h2 data-i="Đơn hàng|Orders|Заказы"></h2>
@@ -438,6 +520,14 @@
               <option value="delivered" data-i="Đã giao|Delivered|Доставлены"></option>
               <option value="cancelled" data-i="Đã hủy|Cancelled|Отменены"></option>
             </select>
+          </div>
+          <div id="orderChart" hidden>
+            <div class="ring">
+              <svg viewBox="0 0 120 120" fill="none" stroke-width="10" aria-hidden="true"></svg>
+              <div><b id="orderAmount"></b><span id="orderShare"></span></div>
+            </div>
+            <div class="legend"></div>
+            <small data-i="Lọc theo trạng thái của tối đa 100 đơn gần nhất.|Filter the latest 100 orders by status.|Фильтр по статусу последних 100 заказов."></small>
           </div>
           <div id="orderList"></div>
         </section>
@@ -456,6 +546,20 @@
               <option value="waiting" data-i="Chưa khả dụng|Unavailable|Нет в наличии"></option>
             </select>
           </form>
+          <div class="bars" id="stockChart" hidden></div>
+          <small id="barHint"></small>
+          <div class="split sortLine">
+            <label class="checkAll">
+              <input type="checkbox" id="checkAll" disabled />
+              <span data-i="Chọn kết quả|Select results|Выбрать результаты"></span>
+            </label>
+            <select id="sortMatches" data-title="Sắp xếp kết quả|Sort results|Сортировка">
+              <option value="sku" data-i="Mã sản phẩm|Product ID|Код товара"></option>
+              <option value="name" data-i="Tên A–Z|Name A–Z|По названию"></option>
+              <option value="price" data-i="Giá tăng dần|Price · low first|Сначала дешёвые"></option>
+              <option value="available" data-i="Có hàng trước|In stock first|Сначала в наличии"></option>
+            </select>
+          </div>
           <small role="status" id="hits"></small>
           <div id="products" tabindex="0" role="region" data-title="Kết quả|Results|Результаты"></div>
           <form id="visibility">
@@ -495,6 +599,10 @@
               <option value="system" data-i="Hệ thống|System|Система"></option>
             </select>
           </div>
+          <label class="checkAll">
+            <input id="issuesOnly" type="checkbox" />
+            <span data-i="Chỉ hiện đơn hết hạn và lỗi gửi quà|Only expiries and gift delivery issues|Просрочки и сбои отправки подарков"></span>
+          </label>
           <div id="log"></div>
         </section>
       </main>
@@ -518,7 +626,8 @@
           headers: { "Content-Type": "application/json", "X-Puni-Lab": token },
           body: JSON.stringify({ action, ...data }),
         });
-        if (!res.ok) throw Error("rejected");
+        if (res.status === 401 || res.status === 403) lockAdmin();
+        if (locked || !res.ok) throw Error("rejected");
         return res.json();
       }
 
@@ -581,7 +690,132 @@
       const label = (s) => esc(Object.hasOwn(terms,s) ? tr(terms[s]) : s);
       const empty = (key) => `<div class="empty"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18v14H3zM7 11h10M2 3h20v4H2z"/></svg><span>${tr(key)}</span></div>`;
       let busy = false, current = null, products = [], stamp;
+      let locked = false, pendingSearch = null, catalogQuery = null;
+      function lockAdmin() {
+        if (locked) return;
+        locked = true;
+        pendingSearch = catalogQuery = current = null;
+        products = [];
+        clearTimeout(finishTimer);
+        for (const id of ["stats","stamp","orderList","products","buyers","log","hits",
+                          "stockChart","barHint","orderAmount","orderShare"]) $(id).replaceChildren();
+        ring.replaceChildren();
+        legend.replaceChildren();
+        $("orderChart").hidden = $("retry").hidden = true;
+        for (const form of document.querySelectorAll("main form")) form.reset();
+        for (const el of document.querySelectorAll("main button,main select,main input"))
+          el.disabled = true;
+        const feedback = $("message");
+        feedback.className = "issue";
+        feedback.dataset.status = "Phiên quản trị đã hết hiệu lực. Mở lại trang quản trị để tiếp tục.|Admin session expired. Reopen the admin page to continue.|Сеанс администратора истёк. Откройте панель заново.";
+        feedback.textContent = tr(feedback.dataset.status);
+        feedback.scrollIntoView({block:"center"});
+      }
+      // Only the already-authorized, bounded response is charted. Order counts
+      // and SKU counts are separate from revenue and physical inventory.
+      const stockState = p => !p.active ? "paused" : p.stock ? "ready" : "waiting";
+      const legend = $("orderChart").querySelector(".legend");
+      const ring = $("orderChart").querySelector("svg");
+      const optionList = id => Array.from($(id).options).slice(1);
+      function linkFilters(node, key, selectId, preview) {
+        node.dataset.status = key;
+        const select = $(selectId);
+        node.onclick = () => {
+          select.value = select.value === key ? "" : key;
+          select.dispatchEvent(new Event("change"));
+        };
+        node.onpointerenter = node.onfocus = () => preview(key);
+        node.onpointerleave = node.onblur = () => preview(select.value);
+      }
+      function filterButton(option, selectId, panel, preview, bar = false) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.setAttribute("aria-controls", panel);
+        button.append(document.createElement("span"),document.createElement("b"));
+        if (bar) button.append(document.createElement("i"));
+        linkFilters(button,option.value,selectId,preview);
+        return button;
+      }
+      function orderFocus(key) {
+        const total = current.orders.length;
+        const count = key ? current.orders.filter(o=>o.status===key).length : total;
+        $("orderAmount").textContent = count;
+        $("orderShare").textContent = key && total
+          ? Math.round(count * 100 / total) + "%"
+          : tr("Tất cả|All|Всего");
+        for (const el of $("orderChart").querySelectorAll("[data-status]")) {
+          el.classList.toggle("hot",key===el.dataset.status);
+          el.classList.toggle("dim",!!key && key!==el.dataset.status);
+        }
+      }
+      function orderChart() {
+        const total = current.orders.length;
+        $("orderChart").hidden = total === 0;
+        if (!total) return;
+        let start=0;
+        optionList("orderState").forEach((option,i)=>{
+          if (!legend.children[i]) {
+            legend.append(filterButton(option,"orderState","orderList",orderFocus));
+            const arc = document.createElementNS("http://www.w3.org/2000/svg","circle");
+            for (const [key,value] of Object.entries({cx:60,cy:60,r:47,pathLength:100}))
+              arc.setAttribute(key,String(value));
+            linkFilters(arc,option.value,"orderState",orderFocus);
+            ring.append(arc);
+          }
+          const button = legend.children[i], arc = ring.children[i];
+          const count = current.orders.filter(o=>o.status===option.value).length;
+          const percent = count*100/total;
+          button.firstChild.textContent = option.text;
+          button.lastChild.textContent = count;
+          button.setAttribute("aria-pressed",String(option.selected));
+          arc.style.display = count ? "" : "none";
+          arc.setAttribute("stroke-dasharray",percent+" "+(100-percent));
+          arc.setAttribute("stroke-dashoffset",String(-start));
+          start+=percent;
+        });
+        orderFocus($("orderState").value);
+      }
+      function stockFocus(key) {
+        const total = products.length;
+        const count = products.filter(p=>stockState(p)===key).length;
+        $("barHint").textContent = key && total
+          ? optionList("stockView").find(o=>o.value===key).text + " · " +
+            count + " / " + total + " (" + Math.round(count * 100 / total) + "%)"
+          : tr("Trạng thái của các mã trong kết quả tìm kiếm|SKU status in the current results|Статусы товаров в текущей выборке");
+      }
+      function stockChart() {
+        $("stockChart").hidden = $("barHint").hidden = !products.length;
+        optionList("stockView").forEach((option,i)=>{
+          if (!$("stockChart").children[i])
+            $("stockChart").append(filterButton(option,"stockView","products",stockFocus,true));
+          const button = $("stockChart").children[i];
+          const count = products.filter(p=>stockState(p)===option.value).length;
+          button.firstChild.textContent=option.text;
+          button.querySelector("b").textContent=count;
+          button.setAttribute("aria-pressed",String(option.selected));
+          button.style.setProperty("--share",String(count/(products.length||1)));
+        });
+        stockFocus($("stockView").value);
+      }
+      // #317 animate sorted rows by their actual displacement. Preserve selections.
+      function sortMatches() {
+        const table=$("products");
+        const positions=new Map();
+        if (matchMedia("(prefers-reduced-motion:no-preference)").matches)
+          for(const input of table.querySelectorAll("input"))
+            positions.set(input.value,input.parentElement.offsetTop);
+        catalog(selected());
+        if (!positions.size) return;
+        const changes=Array.from(table.querySelectorAll("input"), input => ({
+          row:input.parentElement, dy:positions.get(input.value)-input.parentElement.offsetTop
+        }));
+        for(const {row,dy} of changes) if (dy) {
+          row.style.setProperty("--dy",Math.min(76,Math.max(-76,dy))+"px");
+          row.classList.add("moved");
+        }
+      }
       function orders(previous) {
+        orderChart();
         const filter = $("orderState").value;
         const list = current.orders.filter((o)=>!filter || o.status===filter);
         $("orderList").innerHTML = list.map((o) => {
@@ -601,8 +835,10 @@
       function audit() {
         const filter = $("actor").value;
         const roles = Object.fromEntries(Array.from($("actor").options, o=>[o.value,o.text]));
-        $("log").innerHTML = current.auditLog.filter(a=>!filter || a.role===filter).map((a) =>
-          `<div class="line"><span class="identity"><strong>${label(a.operation)} · ${a.n}</strong><small>${esc(roles[a.role] || a.role)} · ${esc(a.actor)}</small></span><time>${new Date(a.at).toLocaleString(lang)}</time></div>`
+        const issues = new Set(["gift-blocked","gift-unknown","gift-review","expired"]);
+        $("log").innerHTML = current.auditLog
+          .filter(a=>(!filter || a.role===filter) && (!$("issuesOnly").checked || issues.has(a.operation))).map((a) =>
+          `<div class="line ${issues.has(a.operation)?"reviewFlag":""}"><span class="identity"><strong>${label(a.operation)} · ${a.n}</strong><small>${esc(roles[a.role] || a.role)} · ${esc(a.actor)}</small></span><time>${new Date(a.at).toLocaleString(lang)}</time></div>`
         ).join("") || empty("Không có thao tác phù hợp trong 20 mục gần nhất.|No matches in the latest 20 actions.|Нет совпадений среди последних 20 действий.");
       }
       function dashboard(previous) {
@@ -625,13 +861,31 @@
       const selected = () => Array.from(document.querySelectorAll("#products input:checked"), (x)=>x.value);
       function selection() {
         const n=selected().length;
-        $("apply").disabled=busy||!n;
+        const total=$("products").querySelectorAll("input").length;
+        $("checkAll").disabled=!total || busy;
+        $("checkAll").checked=!!total && n===total;
+        $("checkAll").indeterminate=n>0 && n<total;
+        $("apply").disabled=locked||busy||!n||catalogQuery!==$("query").value;
         $("apply").textContent=tr("Áp dụng|Apply|Применить")+" ("+n+")";
       }
       function catalog(keep=[]) {
-        const state = (p) => !p.active ? "paused" : p.stock ? "ready" : "waiting";
+        if (locked) return;
+        if (catalogQuery !== $("query").value) {
+          products = [];
+          $("products").replaceChildren();
+          $("hits").textContent = tr("Bấm Tìm để cập nhật kết quả.|Search to update results.|Нажмите «Поиск», чтобы обновить результаты.");
+          $("stockChart").hidden = $("barHint").hidden = true;
+          selection();
+          return;
+        }
+        stockChart();
+        const state = stockState;
         const filter=$("stockView").value;
         const rows = products.filter(p=>!filter || state(p)===filter);
+        const sort=$("sortMatches").value;
+        if(sort==="name") rows.sort((a,b)=>a.name.localeCompare(b.name,lang));
+        if(sort==="price") rows.sort((a,b)=>(a.price??Infinity)-(b.price??Infinity));
+        if(sort==="available") rows.sort((a,b)=>Number(state(b)==="ready")-Number(state(a)==="ready"));
         $("hits").textContent=rows.length+" / "+products.length+" · "+tr("Tối đa 100 kết quả mỗi lần tìm|First 100 results per search|До 100 результатов за поиск");
         $("products").innerHTML = rows.map((p) =>
           `<label class="line"><input type="checkbox" value="${esc(p.sku)}" ${keep.includes(p.sku)?"checked":""}>
@@ -650,8 +904,19 @@
       }
       let finishTimer;
       async function perform(task, trigger = $("reload")) {
-        if (busy) return;
+        if (locked) return;
+        if (busy) {
+          // Only coalesce explicit searches. Never queue an action that writes.
+          if (!task && trigger.form === $("search")) pendingSearch = $("query").value;
+          return;
+        }
         busy = true;
+        selection();
+        $("retry").disabled=true;
+        if (!current) {
+          $("stats").classList.add("loading");
+          $("stats").hidden=false;
+        }
         clearTimeout(finishTimer);
         document.querySelector("button.confirmed")?.classList.remove("confirmed");
         trigger.setAttribute("aria-busy", "true");
@@ -670,15 +935,19 @@
             await task();
             applied=true;
           }
-          const [data,rows]=await Promise.all([api("dashboard"),api("catalog",{query:$("query").value})]);
+          const query = $("query").value;
+          const [data,rows]=await Promise.all([api("dashboard"),api("catalog",{query})]);
+          if (locked) return;
           // Animate a genuine state transition only, never a filter or locale change.
           const previous = current && new Map(current.orders.map(o => [o.id, o.status]));
           current=data;
-          products=rows;
+          catalogQuery = query === $("query").value ? query : null;
+          products = catalogQuery === null ? [] : rows;
           stamp=new Date();
           dashboard(previous);
           catalog();
           feedback.className="";
+          $("retry").hidden=true;
           if (previous) {
             trigger.classList.add("confirmed");
             if (task && feedback.getBoundingClientRect().bottom < 0)
@@ -690,17 +959,26 @@
           }
           status(task?"Đã cập nhật dữ liệu thử.|Test data updated.|Тестовые данные обновлены.":"");
         } catch {
+          if (locked) return;
           feedback.className="issue";
+          $("retry").hidden=false;
+          $("stats").hidden=!current;
           status(applied
             ? "Đã ghi nhận. Hãy cập nhật để xem kết quả.|Saved. Refresh to view the result.|Сохранено. Обновите для просмотра."
             : "Chưa xác nhận kết quả. Kiểm tra dữ liệu và cập nhật lại.|Result unconfirmed. Check the data and refresh.|Результат не подтверждён. Проверьте данные и обновите страницу.");
           if (feedback.getBoundingClientRect().top<0) feedback.scrollIntoView({block:"center"});
         } finally {
+          $("stats").classList.remove("loading");
+          $("retry").disabled=locked;
           trigger.removeAttribute("aria-busy");
           busy=false;
           document.querySelector("main").setAttribute("aria-busy","false");
           document.body.classList.remove("busy");
           selection();
+          const queued = pendingSearch;
+          pendingSearch = null;
+          if (!locked && queued === $("query").value)
+            perform(null, $("search").querySelector("button"));
         }
       }
       const nav = Array.from(document.querySelectorAll("nav a"));
@@ -715,6 +993,19 @@
       }
       markSection();
       window.addEventListener("scroll",markSection,{passive:true});
+      $("issuesOnly").onchange=()=>current&&audit();
+      $("sortMatches").onchange=sortMatches;
+      $("checkAll").onchange=()=>{
+        for(const el of $("products").querySelectorAll("input"))
+          el.checked=$("checkAll").checked;
+        selection();
+      };
+      // Never replay the previous mutation. Refresh authorized data only.
+      $("retry").onclick=()=>perform(null,$("retry"));
+      $("query").oninput = () => {
+        pendingSearch = catalogQuery = null;
+        catalog();
+      };
       $("products").onchange=selection;
       $("stockView").onchange=()=>catalog();
       $("orderState").onchange=()=>current&&orders();
@@ -734,6 +1025,7 @@
       };
       $("visibility").onsubmit = (e) => {
         e.preventDefault();
+        if ($("apply").disabled || catalogQuery !== $("query").value) return;
         perform(() =>
           api("visibility", {
             keys: selected(),

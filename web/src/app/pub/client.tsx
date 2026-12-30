@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SeasonalSnow } from "@/components/seasonal-fx";
 import { PubFooter, PubHeader } from "./chrome";
-import { PUB_DICT, pubLocale, LANG_COOKIE, CURRENCY_COOKIE, type Lang, type PubDict } from "./i18n";
+import { PUB_DICT, pubLocale, shopHelpAddress, LANG_COOKIE, CURRENCY_COOKIE, type Lang, type PubDict } from "./i18n";
 import { formatMoney, type CurrencyCode } from "@/lib/money";
 import { PUB_CSS } from "./styles";
 import type { PubHomeData } from "./types";
@@ -102,6 +102,7 @@ export default function PubHome({ data }: { data: PubHomeData }) {
       />
       {loginOpen && (
         <LoginPopup
+          supportEmail={data.supportEmail}
           surface="user"
           onClose={() => setLoginOpen(false)}
           lang={lang}
@@ -376,6 +377,7 @@ function PubHomeInner({ data, lang, currency, onLangChange, onCurrencyChange, fi
         shopName={data.shopName}
         viewer={data.viewer}
         inviteHref={data.inviteHref}
+        supportEmail={data.supportEmail}
         seasonalTheme={data.seasonalTheme}
         lang={lang}
         onLangChange={onLangChange}
@@ -435,7 +437,7 @@ function PubHomeInner({ data, lang, currency, onLangChange, onCurrencyChange, fi
             * qua mail + Máy chủ Discord — 4 pill dịch vụ cũ đã
             * gỡ, khối intro cũng gọn lại (CSS kk-intro). */}
           <div className="kk-pills">
-            <a className="kk-pill" href={`mailto:${data.supportEmail || "support@punistore.com"}`}><IMail size={19} />{kk("kkMailBtn")}</a>
+            <a className="kk-pill" href={`mailto:${shopHelpAddress(data.supportEmail)}`}><IMail size={19} />{kk("kkMailBtn")}</a>
             <a className="kk-pill" href={data.inviteHref} target="_blank" rel="noreferrer noopener"><IDiscord size={19} />{kk("kkDiscordBtn")}</a>
           </div>
         </section>

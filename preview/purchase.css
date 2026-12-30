@@ -893,3 +893,9 @@ body #bagPeek button.bagGrip {display:none}
   body #bagPeek[open] {animation:bagUp .32s cubic-bezier(.22,.88,.35,1)}
   @keyframes bagUp{from{transform:translateY(100%)}}
 }
+
+.publicHelp{margin-top:8px;overflow-wrap:anywhere}
+.orderHelp{margin:12px 0;padding:12px 15px;background:var(--canvas);color:var(--ink);border-inline-start:3px solid var(--accent);line-height:1.5;overflow-wrap:anywhere}
+.orderHelp strong,.orderHelp small{display:block}
+.orderHelp small{color:var(--quiet);margin-top:4px;font-size:13px}
+.orderHelp a,.publicHelp a{display:inline-flex;align-items:center;min-height:36px;color:var(--accent);text-decoration:underline;text-underline-offset:3px;font-weight:650}

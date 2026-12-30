@@ -2416,7 +2416,8 @@
               .replace("T", " ") +
             " UTC"
           : t(22)) +
-        ' <a href="https://www.exchangerate-api.com/">Rates by ExchangeRate-API</a>';
+        ' <a href="https://www.exchangerate-api.com/">Rates by ExchangeRate-API</a>' +
+        `<div class="publicHelp">${tr("Hỗ trợ Puni","Puni support","Поддержка Puni")} · <a href="mailto:support@punistore.com">support@punistore.com</a></div>`;
       if (id !== "cart") cartEdit = null;
       if (id === "random") showSurprise(main);
       else if (id === "checkout") showReview(main);

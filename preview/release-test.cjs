@@ -2,12 +2,15 @@
 const {chromium}=require("playwright");
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path");
-const {spawn}=require("node:child_process");
+const {spawn,spawnSync}=require("node:child_process");
 async function run(){
   const cwd=path.resolve(process.argv[2]);
   const cmd=fs.readFileSync(path.join(cwd,"Mo-Puni-Thu.cmd"),"utf8").split(/\r?\n/).find(x=>x.startsWith("node "));
   assert.equal(cmd,"node lab-server.cjs Puni.html --admin --simulate-boost --simulate-decor");
-  const child=spawn(process.execPath,cmd.split(" ").slice(1),{cwd,windowsHide:true,stdio:["ignore","pipe","inherit"]});
+  const windows=process.platform==="win32";
+  const child=spawn(windows?process.env.ComSpec:process.execPath,
+    windows?["/d","/c","Mo-Puni-Thu.cmd"]:cmd.split(" ").slice(1),
+    {cwd,windowsHide:true,stdio:["ignore","pipe","inherit"]});
   let browser;
   try {
     const url=await new Promise((resolve,reject)=>{
@@ -43,8 +46,13 @@ async function run(){
     assert.deepEqual(errors,[]);
     console.log("PASS extracted launcher, 2 random Decor, test reservation, history, Lab admin. External traffic blocked.");
   } finally {
-    await browser?.close();
-    child.kill();
+    try { await browser?.close(); } finally {
+      if(child.pid && child.exitCode===null) {
+        // The Windows launcher owns a second process for the fixture server.
+        if(windows) assert.equal(spawnSync("taskkill.exe",["/PID",String(child.pid),"/T","/F"],{windowsHide:true}).status,0);
+        else child.kill();
+      }
+    }
   }
 }
 run().catch(err=>{console.error(err.stack.slice(0,560));process.exitCode=1;});

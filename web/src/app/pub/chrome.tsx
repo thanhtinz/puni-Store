@@ -16,13 +16,13 @@ import { usePanelFocus } from "../w/use-panel-focus";
 import { ChristmasLights } from "@/components/seasonal-fx";
 import BackToTop from "@/components/back-to-top";
 import LoginPopup from "../w/login-popup";
-import { PUB_DICT, PUB_LANGS, type Lang, type PubDict } from "./i18n";
+import { PUB_DICT, PUB_LANGS, shopHelpAddress, type Lang, type PubDict } from "./i18n";
 import { toast } from "@/components/toast";
 import { CURRENCIES, currencyShortLabel, currencySymbol, type CurrencyCode } from "@/lib/money";
 import {
   IBolt, IBook, IBox, IBriefcase, ICart, ICheck, IChev, IClose,
   IDiscord, IFacebook, IGlobe, IGrid, IHelp, IHome, ILogout, IMail, IReceipt, ISearch,
-  ITag, ITrophy, IUser, IYoutube,
+  ITag, ITrophy, IUser,
 } from "./icons";
 
 /** (ACCT_ICONS của drawer cũ đã GỠ 2026-12-04 cùng lượt bỏ
@@ -192,6 +192,7 @@ export type PubHeaderProps = {
   shopName: string;
   viewer: PubViewerProp;
   inviteHref: string;
+  supportEmail?: string;
   seasonalTheme: "off" | "christmas";
   lang: Lang;
   onLangChange: (l: Lang) => void;
@@ -657,6 +658,7 @@ export function PubHeader(p: PubHeaderProps) {
 
       {loginOpen && (
         <LoginPopup
+          supportEmail={p.supportEmail}
           surface="user"
           onClose={() => setLoginOpen(false)}
           lang={lang}
@@ -723,6 +725,7 @@ export type PubFooterProps = {
  *  nguyên cơ chế) — bộ chọn Ngôn ngữ & Tiền tệ ĐÃ LÊN HEADER
  *  (Tín lệnh 2026-12-04 15:44). */
 export function PubFooter(p: PubFooterProps) {
+  const helpAddress = shopHelpAddress(p.supportEmail);
   const t = PUB_DICT[p.lang];
   const lang = p.lang;
   const a = p.anchorBase;
@@ -756,9 +759,7 @@ export function PubFooter(p: PubFooterProps) {
             <p>{p.tagline || t.fDesc}</p>
             <div className="socials">
               <a href={p.inviteHref} aria-label="Discord"><IDiscord size={17} /></a>
-              <a href={p.inviteHref} aria-label="Facebook"><IFacebook /></a>
-              <a href={p.inviteHref} aria-label="YouTube"><IYoutube /></a>
-              <a href={p.supportEmail ? `mailto:${p.supportEmail}` : p.inviteHref} aria-label="Email"><IMail /></a>
+              <a href={`mailto:${helpAddress}`} aria-label="Email"><IMail /></a>
             </div>
           </div>
           <div className="fcol">
@@ -783,7 +784,7 @@ export function PubFooter(p: PubFooterProps) {
               * email + server Discord bên dưới; trang /tickets
               * và hệ thống ticket vẫn nguyên, chỉ bỏ mục dẫn. */}
             <a href={p.inviteHref} target="_blank" rel="noreferrer noopener">{t.joinServer}</a>
-            {p.supportEmail ? <a href={`mailto:${p.supportEmail}`}>{p.supportEmail}</a> : null}
+            <a href={`mailto:${helpAddress}`}>{helpAddress}</a>
             {/* PHÁP LÝ thành mục đàng hoàng trong cột Hỗ trợ
               * (Tín lệnh 2026-12-04 15:45): Điều khoản + Quyền
               * riêng tư từng bị nhồi vào dòng bản quyền cuối
@@ -809,7 +810,7 @@ export function PubFooter(p: PubFooterProps) {
           * Discord; link đều là đích thật từ cấu hình. */}
         <p className="kk-fsupport">
           {kk("kkFootSupport")}{" "}
-          {p.supportEmail ? <>{kk("kkFootMail")} <a href={`mailto:${p.supportEmail}`}>{p.supportEmail}</a>{" "}</> : null}
+          {kk("kkFootMail")} <a href={`mailto:${helpAddress}`}>{helpAddress}</a>{" "}
           {kk("kkFootOr")} <a href={p.inviteHref} target="_blank" rel="noreferrer noopener">{kk("kkFootDiscord")}</a>
         </p>
       </div>

@@ -379,6 +379,9 @@ function showAccount(main) {
  <div class="orderTitle"><h2>${historyTitle()} <span class="lineCount">${orders.length}</span></h2>
  ${localLab ? `<button id="reloadAccount" class="soft">${tr("Làm mới", "Refresh", "Обновить")}</button>` : ""}</div>
  ${orderFilter(orders)}
+ <div class="orderHelp"><strong>${tr("Không vào được Discord?","Can’t access Discord?","Нет доступа к Discord?")}</strong>
+ <a href="mailto:support@punistore.com">support@punistore.com</a>
+ <small>${tr("Đây là đơn thử trên máy. Không gửi mã thử, mật khẩu hoặc mã xác minh.","These orders are local tests. Never send test IDs, passwords or verification codes.","Заказы здесь тестовые. Не отправляйте тестовые номера, пароли или коды подтверждения.")}</small></div>
  <p id="accountStatus" role="status">${localLab && !labAccount ? tr("Đang tải đơn hàng…", "Loading orders…", "Загрузка заказов…") : ""}</p>
  ${
    orders

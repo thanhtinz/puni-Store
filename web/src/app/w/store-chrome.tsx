@@ -169,6 +169,7 @@ function StoreChromeInner({
         shopName={extras.siteName}
         viewer={{ name: profile.username || "", avatarUrl: profile.avatarUrl, rankName: profile.rankName ?? null }}
         inviteHref={extras.inviteHref}
+        supportEmail={extras.supportEmail}
         seasonalTheme={extras.seasonalTheme}
         lang={lang}
         onLangChange={onLangChange}

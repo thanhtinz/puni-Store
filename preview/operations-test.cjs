@@ -33,7 +33,8 @@ async function run() {
       admin:true, offerFeed:()=>[{sku:sample.slug, price, packages:5}]
     });
     browser = await chromium.launch({channel:"msedge"});
-    const page = await browser.newPage({ reducedMotion:"reduce", viewport:{width:1440,height:950} });
+    const context = await browser.newContext({ reducedMotion:"reduce", viewport:{width:1440,height:950} });
+    const page = await context.newPage();
     page.setDefaultTimeout(6000);
     page.on("pageerror",e=>errors.push(e.message.slice(0,100)));
     await page.route("https://**/*",r=>{
@@ -51,7 +52,16 @@ async function run() {
       await page.evaluate(()=>scrollTo(0,0));
       await page.screenshot({ path:path.join(out,theme,name+"-"+width+".jpg"),quality:91 });
     };
-    await page.goto(lab.url+"/admin");
+    let reveal;
+    const firstResponse = new Promise(resolve=>{reveal=resolve});
+    await page.route(lab.url+"/manage",async route=>{
+      await firstResponse;
+      await route.continue();
+    },{times:1});
+    await page.goto(lab.url+"/admin",{waitUntil:"domcontentloaded"});
+    await page.waitForSelector("#stats.loading");
+    assert.equal(await page.locator("#stats b").count(),0);
+    reveal();
     await page.waitForSelector("#products label");
     await page.waitForSelector("#stats b");
     await shot("admin",1440);
@@ -86,6 +96,42 @@ async function run() {
     await page.reload();
     await page.waitForSelector("#products label");
     assert.equal(await page.getAttribute("html","data-theme"),"dark");
+    assert(await page.isHidden("#orderChart"));
+    await page.check("#checkAll");
+    const returned = await page.locator("#products input").count();
+    assert.equal(await page.locator("#products input:checked").count(),returned);
+    // A submitted search may still be returning while the operator changes
+    // scope. A late result must not restore an older bulk selection.
+    await page.fill("#query",sample.slug);
+    assert(await page.isDisabled("#apply"));
+    assert.equal(await page.locator("#products input:checked").count(),0);
+    let releaseResults;
+    const delayed = new Promise(resolve=>{releaseResults=resolve});
+    await page.route(lab.url+"/manage",async route=>{
+      if (route.request().postDataJSON().action==="catalog") await delayed;
+      await route.continue();
+    });
+    await page.press("#query","Enter");
+    await page.waitForSelector("main[aria-busy=true]");
+    await page.fill("#query","not-a-product-test");
+    await page.press("#query","Enter");
+    releaseResults();
+    await page.waitForSelector("#products .empty");
+    await page.unroute(lab.url+"/manage");
+    assert.equal(await page.locator("#products label").count(),0);
+    assert(await page.isDisabled("#apply"));
+    await page.fill("#query","");
+    await page.press("#query","Enter");
+    await page.waitForSelector("#products label");
+    const first = page.locator("#products input").first();
+    const sku = await first.inputValue();
+    await first.check();
+    assert(await page.$eval("#checkAll",e=>e.indeterminate));
+    await motion(true);
+    await page.selectOption("#sortMatches","name");
+    assert.equal(await page.inputValue("#products input:checked"),sku);
+    assert.equal(await animation("#products .moved"),"sortRow");
+    await motion(false);
     await page.fill("#query","no-match-for-this-qa-search");
     await page.press("#query","Enter");
     await page.waitForSelector("#products .empty");
@@ -93,6 +139,19 @@ async function run() {
     await page.click("#search button");
     await page.waitForSelector("#products .ready");
     assert(await page.isDisabled("#apply"));
+    assert.equal(await page.innerText('#stockChart [data-status="ready"] b'),"1");
+    const detailShot=async(name,region,width)=>{
+      await size(width);
+      await page.locator(region).scrollIntoViewIfNeeded();
+      await page.locator(region).evaluate(el=>el.scrollIntoView({block:"start"}));
+      if (out) await page.screenshot({path:path.join(out,theme,name+"-"+width+".jpg"),quality:92});
+    };
+    await detailShot("stock","#inventory",390);
+    await page.click('#stockChart [data-status="waiting"]');
+    await page.waitForSelector("#products .empty");
+    assert.equal(await page.inputValue("#stockView"),"waiting");
+    await page.click('#stockChart [data-status="waiting"]');
+    await page.waitForSelector("#products .ready");
     await page.focus("#products input");
     await page.keyboard.press("Space");
     await page.selectOption("#active","0");
@@ -128,6 +187,23 @@ async function run() {
     assert.equal(await animation("#message"),"statusArrival");
     await motion(false);
     assert.equal(await animation("#message"),"none");
+    lab.store.handle(customer,"reserve",{keys:[key],total:price,request:"stock-check-002"});
+    await page.click("#reload");
+    await page.waitForSelector("#orderAmount:has-text('2')");
+    for (const lang of ["ru","en","vi"]) {
+      await page.selectOption("#locale",lang);
+      for (const w of [320,390,768,1024,1440]) await size(w);
+      const total=await page.locator(".legend b").allTextContents();
+      assert.equal(total.reduce((sum,value)=>sum+Number(value),0),2);
+    }
+    await shot("orders",1440);
+    await size(390);
+    const paid='#orderChart button[data-status="paid"]';
+    await page.focus(paid);
+    assert.equal(await page.innerText("#orderShare"),"50%");
+    await page.keyboard.press("Enter");
+    assert.equal(await page.locator("#orderList .order").count(),1);
+    assert.equal(await page.inputValue("#orderState"),"paid");
     await page.selectOption("#orderState","delivered");
     await page.waitForSelector("#orderList .empty");
     await page.selectOption("#orderState","paid");
@@ -137,10 +213,10 @@ async function run() {
     const refused=lab.store.discord(command);
     assert.equal(refused.flags,64);
     assert(!refused.content.includes(order.id));
-    assert.equal(lab.store.handle(staff,"dashboard").orders[0].status,"paid");
+    assert.equal(lab.store.handle(staff,"dashboard").orders.find(x=>x.id===order.id).status,"paid");
     const roles=["fixture-fulfillment"];
     assert(!lab.store.discord({...command,roles,guild:"wrong"}).content.includes(order.id));
-    assert.equal(lab.store.handle(staff,"dashboard").orders[0].status,"paid");
+    assert.equal(lab.store.handle(staff,"dashboard").orders.find(x=>x.id===order.id).status,"paid");
     const result=lab.store.discord({...command,roles});
     assert.deepEqual(result,{content:"delivered",flags:64,allowedMentions:{parse:[]}});
     await page.selectOption("#orderState","delivered");
@@ -149,14 +225,42 @@ async function run() {
     await page.selectOption("#actor","staff");
     await page.waitForSelector("#log .line:has-text('Nhân viên')");
     assert.equal(await page.locator("#log .line").count(),1);
+    await page.check("#issuesOnly");
+    await page.waitForSelector("#log .empty");
+    await page.uncheck("#issuesOnly");
+    await page.waitForSelector("#log .line");
     assert(!(await page.innerText("body")).includes(command.user));
     assert(!(await page.innerText("body")).includes(customer.id));
     await page.route(lab.url+"/manage",r=>r.fulfill({status:409,body:""}));
     await page.click("#reload");
     await page.waitForSelector("#message.issue");
     await page.unroute(lab.url+"/manage");
-    await page.click("#reload");
+    const retries=[];
+    const collect=req=>{
+      if(req.url()===lab.url+"/manage")retries.push(req.postDataJSON().action);
+    };
+    page.on("request",collect);
+    await page.click("#retry");
+    await page.waitForSelector("#retry",{state:"hidden"});
+    page.off("request",collect);
+    assert.deepEqual(retries.sort(),["catalog","dashboard"]);
     await page.waitForSelector("#message.issue",{state:"detached"});
+    // A second real admin tab rotates the Lab session. No old data or
+    // actionable controls should survive the first tab's authorization denial.
+    const nextTab=await page.context().newPage();
+    await nextTab.goto(lab.url+"/admin");
+    await nextTab.waitForSelector("#products label");
+    await page.click("#reload");
+    await page.waitForSelector("#message.issue");
+    assert.equal(await page.locator("#stats b,#products label,#log .line,#buyers .line,#orderList .order").count(),0);
+    assert.equal(await page.locator("#orderChart [data-status],#stockChart [data-status]").count(),0);
+    assert(await page.isDisabled("#sync"));
+    assert(await page.isDisabled("#apply"));
+    await page.selectOption("#locale","en");
+    assert.match(await page.innerText("#message"),/expired/);
+    assert(!(await page.innerText("body")).includes(order.id));
+    await nextTab.close();
+    console.log("PASS cleared scope on query edit, latest submitted search wins, stale admin tab locked and cleared");
     await page.goto(pathToFileURL(report).href);
     await page.waitForSelector("#grid .item");
     assert(fresh.length);
@@ -180,7 +284,9 @@ async function run() {
     assert.equal(await page.locator("#grid input:checked").count(),1);
     await page.fill("#query","empty-not-found-qa-only");
     await page.waitForSelector("#empty");
-    await page.click("#reset");
+    await page.click('[data-relax="query"]');
+    assert.equal(await page.inputValue("#query"),"");
+    assert.equal(await page.locator("#grid label").count(),fresh.length);
     await page.click("#all");
     assert.equal(await page.locator("#grid input:checked").count(),fresh.length);
     await shot("review-dark",390);
@@ -198,7 +304,29 @@ async function run() {
     if (process.argv.includes("--pricing")) {
       const pricing = path.resolve(path.dirname(process.argv[2]),"Puni-pricing.html");
       await page.goto(pathToFileURL(pricing).href,{waitUntil:"domcontentloaded"});
+      await page.waitForSelector("#priceDistribution summary");
+      await shot("pricing",1440);
+      await shot("pricing",390);
       await motion(true);
+      await page.click("#priceDistribution summary");
+      assert.equal(await page.locator("#priceBars button").count(),4);
+      await page.selectOption("#binCount","8");
+      assert.equal(await page.locator("#priceBars button").count(),8);
+      const counts = await page.locator("#priceBars b").allTextContents();
+      assert.equal(counts.reduce((n,x)=>n+Number(x),0),694);
+      await page.click("#priceBars button:first-child");
+      assert.equal(await page.innerText("#count"),counts[0]+" / 694");
+      await page.click("#fullRange");
+      await page.selectOption("#price","128");
+      assert.equal(await page.inputValue("#fromPrice"),"128");
+      assert.equal(await page.inputValue("#toPrice"),"128");
+      assert.equal(await page.innerText("#count"),"541 / 694");
+      await page.focus("#toPrice");
+      await page.keyboard.press("End");
+      assert.equal(await page.innerText("#count"),"694 / 694");
+      assert.equal(await page.inputValue("#price"),"");
+      await shot("pricing-histogram",390);
+      await detailShot("price-range","#priceDistribution",390);
       await page.fill("#percent","0");
       await page.click("#apply");
       assert.equal(await page.getAttribute("#percent","aria-invalid"),"true");
@@ -216,6 +344,7 @@ async function run() {
       await layouts();
     }
     assert.deepEqual(errors,[]);
+    console.log("PASS controls, data-bound order and stock charts, sorting, bulk selection, errors-only log, scoped refresh and filter recovery");
     console.log("PASS",theme,"Lab admin, local read-only Decor review",fresh.length,"snapshot items");
   }finally{
     await browser?.close();

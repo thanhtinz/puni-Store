@@ -270,7 +270,7 @@ export function DetailChrome({
         </DetailChromeInner>
       </DetailApiCtx.Provider>
       {loginOpen && (
-        <LoginPopup surface="user" onClose={() => setLoginOpen(false)} lang={lang} />
+        <LoginPopup surface="user" supportEmail={supportEmail} onClose={() => setLoginOpen(false)} lang={lang} />
       )}
     </CartProvider>
   );
@@ -307,6 +307,7 @@ function DetailChromeInner({
         shopName={shopName}
         viewer={viewer}
         inviteHref={inviteHref}
+        supportEmail={supportEmail}
         seasonalTheme={seasonalTheme}
         lang={lang}
         onLangChange={onLangChange}
